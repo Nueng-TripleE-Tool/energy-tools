@@ -264,6 +264,7 @@ body.nohints .hint{display:none}
         <button class="sec" onclick="document.getElementById('fileProj').click()">📂 โหลด</button>
         <input type="file" id="fileProj" accept=".json" style="display:none" onchange="loadProject(event)"></div>
     </div>
+    <div id="projKeep" class="no-print"></div><!-- [แก้ไข 3 ธ.ค. 2569] B9 ข้อความรายการห้องคงไว้ + ปุ่มล้างรายการห้องทั้งหมด (ตรงกับ Pro HV-CLD-01) -->
     <div class="scroll-x" id="projTable"></div>
     <div class="kpirow" id="projKPI"></div>
     <div id="projReco"></div>
@@ -570,10 +571,41 @@ function teSVal(s){try{return (window.TE_I18N&&TE_I18N.sv)?TE_I18N.sv(s):s;}catc
 function addRoom(){
   if(!lastCalc||!(lastCalc.total>0)){alert('ยังไม่มีผลคำนวณ');return;}
   rooms.push(JSON.parse(JSON.stringify(lastCalc)));
+  roomsMsg=null;roomsClrAsk=false;roomsUndoAll=null;roomsPersist(); /* [แก้ไข 3 ธ.ค. 2569] B9 เก็บสำเนารายการห้องในแท็บนี้ */
   renderProj();showTab('proj');
 }
-function delRoom(i){rooms.splice(i,1);renderProj();}
+function delRoom(i){rooms.splice(i,1);roomsMsg=null;roomsUndoAll=null;roomsPersist(); /* [แก้ไข 3 ธ.ค. 2569] B9 */renderProj();}
+/* [แก้ไข 3 ธ.ค. 2569] B9 ปุ่ม "↺ คืนค่าตั้งต้น" (โหลดหน้าใหม่) และการสลับภาษา EN → ไทย (โหลดหน้าใหม่) ทำให้รายการห้องในโครงการ (rooms) หายทั้งชุด
+   → เก็บสำเนารายการห้องใน sessionStorage ของแท็บนี้ทุกครั้งที่รายการเปลี่ยน (เพิ่ม/ลบ/โหลดไฟล์โครงการ/ล้าง/เลิกทำ) แล้วกู้กลับตอนเปิดหน้า (ตรงกับ Pro HV-CLD-01)
+   · คืนค่าตั้งต้นคืนเฉพาะช่องกรอก รายการห้องคงไว้ · ล้างรายการทั้งชุด = ปุ่มแยก ยืนยันในหน้า (ไม่ใช้ confirm) และเลิกทำได้ · ไฟล์โครงการ/คีย์ JSON ไม่เปลี่ยน · ไม่แตะสูตร */
+const ROOMS_SKEY='te.cld-free.rooms.v1';
+let roomsMsg=null,roomsClrAsk=false,roomsUndoAll=null;
+function roomsL(th,en){return (window.TE_I18N&&TE_I18N.lang==='en')?en:th;}
+function roomsEsc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function roomsPersist(){try{sessionStorage.setItem(ROOMS_SKEY,JSON.stringify({v:1,rooms:rooms}));}catch(e){}}
+function roomOk(r){return !!r&&typeof r==='object'&&isFinite(r.total)&&r.total>0&&isFinite(r.area)&&isFinite(r.shr);}
+function roomsBoot(){try{const s=sessionStorage.getItem(ROOMS_SKEY);if(!s)return;const j=JSON.parse(s),src=j&&Array.isArray(j.rooms)?j.rooms:[];
+  const ok=src.filter(roomOk),bad=src.length-ok.length;if(!ok.length)return;rooms=ok;
+  roomsMsg={k:bad?'warn':'ok',th:'รายการห้องในโครงการคงไว้ '+ok.length+' ห้อง (กู้จากแท็บนี้ — ปุ่ม “↺ คืนค่าตั้งต้น” คืนเฉพาะช่องกรอก ไม่ล้างรายการห้อง)'+(bad?' · ข้าม '+bad+' รายการที่รูปแบบไม่ถูกต้อง':''),
+   en:'The project room list is kept: '+ok.length+' rooms (restored from this tab — “↺ Reset to defaults” restores the input fields only and does not clear the room list)'+(bad?' · skipped '+bad+' entries with an invalid format':'')};}catch(e){}}
+function roomsAskClear(){roomsClrAsk=true;roomsMsg=null;renderProj();}
+function roomsCancel(){roomsClrAsk=false;renderProj();}
+function roomsClear(){const n=rooms.length;if(!n){roomsClrAsk=false;renderProj();return;}roomsUndoAll=rooms.slice();rooms=[];roomsClrAsk=false;roomsPersist();
+  roomsMsg={k:'warn',undo:true,th:'ล้างรายการห้องแล้ว ('+n+' ห้อง)',en:'Cleared the room list ('+n+' rooms)'};renderProj();}
+function roomsUnclear(){if(!roomsUndoAll)return;rooms=roomsUndoAll.concat(rooms);roomsUndoAll=null;roomsPersist();
+  roomsMsg={k:'ok',th:'คืนรายการห้องแล้ว ('+rooms.length+' ห้อง)',en:'Restored the room list ('+rooms.length+' rooms)'};renderProj();}
+function roomsBar(){const b=$('projKeep');if(!b)return;let h='';
+  if(roomsMsg)h+='<div class="note rooms-msg" style="margin:6px 0'+(roomsMsg.k==='ok'?';background:#eefaf3;border-color:#b7e4c7':'')+'">'+roomsEsc(roomsL(roomsMsg.th,roomsMsg.en))+
+    (roomsMsg.undo&&roomsUndoAll?' <button class="sec rooms-undo" style="padding:4px 10px;margin:0 0 0 6px" onclick="roomsUnclear()">↶ '+roomsEsc(roomsL('เลิกทำ','Undo'))+'</button>':'')+'</div>';
+  if(rooms.length)h+='<button class="sec rooms-clr" style="padding:5px 12px;margin:4px 0" onclick="roomsAskClear()">🗑 '+roomsEsc(roomsL('ล้างรายการห้องทั้งหมด','Clear the whole room list'))+'</button>';
+  if(roomsClrAsk&&rooms.length)h+='<div class="note rooms-clrask" style="margin:6px 0">'+roomsEsc(roomsL('ล้างรายการห้องทั้ง '+rooms.length+' ห้อง? รายการทั้งหมดจะถูกลบจากหน้านี้ (เลิกทำได้ทันทีหลังล้าง · บันทึกโครงการ (JSON) ไว้ก่อนถ้ายังต้องใช้)',
+    'Clear all '+rooms.length+' rooms from the list? Every entry will be removed from this page (you can undo right after · save the project (JSON) first if you still need them)'))+
+    ' <button class="danger rooms-yes" style="padding:4px 10px;margin:0 0 0 6px" onclick="roomsClear()">'+roomsEsc(roomsL('ล้างรายการ','Clear list'))+'</button> <button class="sec rooms-no" style="padding:4px 10px;margin:0" onclick="roomsCancel()">'+roomsEsc(roomsL('ยกเลิก','Cancel'))+'</button></div>';
+  b.innerHTML=h;}
+document.addEventListener('te-lang',()=>{setTimeout(()=>{try{roomsBar();}catch(e){}},60);});
+(function(){const go=()=>setTimeout(()=>{roomsBoot();try{renderProj();}catch(e){}},0);if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();})();
 function renderProj(){
+  try{roomsBar();}catch(e){} /* [แก้ไข 3 ธ.ค. 2569] B9 */
   let h='<table><tr><th>#</th><th>ห้อง</th><th>ประเภท</th><th class="num">พื้นที่ (m²)</th><th class="num">kW</th><th class="num">BTU/hr</th><th class="num">TR</th><th class="num">SHR</th><th>Class</th><th class="no-print"></th></tr>';
   let tot=0,totCrit=0;
   rooms.forEach((r,i)=>{tot+=r.total;if(r.cls==='critical')totCrit+=r.total;
@@ -783,6 +815,7 @@ function loadProject(ev){
     const j=JSON.parse(rd.result);
     if(!Array.isArray(j.rooms))throw new Error('ไม่ใช่ไฟล์โครงการของเครื่องมือนี้');
     rooms=j.rooms;$('projName').value=j.name||teSVal('โครงการ');$('divF').value=j.divF||0.9;
+    roomsMsg=null;roomsClrAsk=false;roomsUndoAll=null;roomsPersist(); /* [แก้ไข 3 ธ.ค. 2569] B9 รายการห้องจากไฟล์โครงการ → เก็บสำเนาในแท็บนี้ */
     // [แก้ไข 3 ต.ค. 2569 audit] คืนค่าฟอร์มข้อมูลห้อง (ไฟล์เก่าไม่มีคีย์ form → ข้าม)
     const hasForm=j.form&&typeof j.form==='object';
     if(hasForm){Object.keys(j.form).forEach(id=>{const e=$(id);if(!e||e.type==='file')return;if(e.type==='checkbox'||e.type==='radio')e.checked=!!j.form[id];else e.value=j.form[id];});}
@@ -1421,7 +1454,7 @@ if(window.TE_I18N)TE_I18N.set({
 (function(){
   if(window.__teExampleBtn) return; window.__teExampleBtn = 1;
   function go(){
-    if(!confirm('คืนค่าตั้งต้นของเครื่องมือทุกช่อง? ค่าที่กรอกไว้จะหาย — บันทึก JSON ไว้ก่อนถ้ายังต้องใช้')) return;
+    if(!confirm('คืนค่าตั้งต้นของเครื่องมือทุกช่อง? ค่าที่กรอกไว้จะหาย (รายการห้องในโครงการคงไว้) — บันทึก JSON ไว้ก่อนถ้ายังต้องใช้')) return; /* [แก้ไข 3 ธ.ค. 2569] B9 บอกว่ารายการห้องคงไว้ */
     location.assign(location.href.split('#')[0]);
   }
   function add(){
@@ -1435,7 +1468,7 @@ if(window.TE_I18N)TE_I18N.set({
     document.body.insertBefore(b, document.body.firstChild);
   }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', add); else add();
-  if(window.TE_I18N) TE_I18N.set({'↺ คืนค่าตั้งต้น':'↺ Reset to defaults','คืนทุกช่องเป็นค่าตั้งต้นของเครื่องมือ':'Reset every field to the tool defaults','คืนค่าตั้งต้นของเครื่องมือทุกช่อง? ค่าที่กรอกไว้จะหาย — บันทึก JSON ไว้ก่อนถ้ายังต้องใช้':'Reset every field to the tool defaults? Your entries will be lost — save a JSON file first if you still need them'});
+  if(window.TE_I18N) TE_I18N.set({'↺ คืนค่าตั้งต้น':'↺ Reset to defaults','คืนทุกช่องเป็นค่าตั้งต้นของเครื่องมือ':'Reset every field to the tool defaults','คืนค่าตั้งต้นของเครื่องมือทุกช่อง? ค่าที่กรอกไว้จะหาย — บันทึก JSON ไว้ก่อนถ้ายังต้องใช้':'Reset every field to the tool defaults? Your entries will be lost — save a JSON file first if you still need them','คืนค่าตั้งต้นของเครื่องมือทุกช่อง? ค่าที่กรอกไว้จะหาย (รายการห้องในโครงการคงไว้) — บันทึก JSON ไว้ก่อนถ้ายังต้องใช้':'Reset every field to the tool defaults? Your entries will be lost (the project room list is kept) — save a JSON file first if you still need them'});
 })();
 </script>
 <script>/* [แก้ไข 18 พ.ย. 2569] #330 โหมด en: ค่าตัวอย่างในช่องข้อความเป็นภาษาอังกฤษ (เฉพาะช่องที่ยังเป็นค่าตั้งต้น — ไม่แตะค่าที่ผู้ใช้กรอก/ไฟล์ที่โหลด) */ if(window.TE_I18N&&TE_I18N.vals){TE_I18N.vals({"ห้องตัวอย่าง 1": "Sample room 1", "โครงการตัวอย่าง": "Sample project", "โครงการ": "Project"});}</script>
