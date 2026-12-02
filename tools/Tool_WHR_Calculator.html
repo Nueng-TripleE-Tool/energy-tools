@@ -2384,12 +2384,36 @@ function selectDryMat(btn, key) {
   document.querySelectorAll('#drying_mat_grid .hx-type-btn').forEach(b => b.classList.remove('selected'));
   btn.classList.add('selected');
   currentDryMat = key;
-  const d = DRY_MAT_DEFAULTS[key];
-  document.getElementById('d_mc_in').value   = d.mc_in;
-  document.getElementById('d_mc_out').value  = d.mc_out;
-  document.getElementById('d_ncv_dry').value = d.ncv_dry;
+  /* [แก้ไข 2 ธ.ค. 2569] ผู้ตรวจ Gemini ข้อ 5 · มติ อ.หนึ่ง "แก้ไขเลย": เลือกวัสดุแล้วไม่เขียนทับช่องที่ผู้ใช้แก้เอง
+     (ความชื้นเข้า/ออก · NCV แห้ง) — เติมค่าตั้งต้นเฉพาะช่องที่ยังไม่ได้แก้ · มีปุ่มใช้ค่าของวัสดุทั้งหมด */
+  const d = DRY_MAT_DEFAULTS[key], kept = [];
+  [['d_mc_in','mc_in','ความชื้นเข้า'],['d_mc_out','mc_out','ความชื้นออก'],['d_ncv_dry','ncv_dry','NCV แห้ง']].forEach(function(a){
+    var el=document.getElementById(a[0]); if(!el) return;
+    if(el.dataset.userSet==='1') kept.push(a[2]); else el.value=d[a[1]];
+  });
+  dryMatNote(kept);
   dryCalcAuto();
 }
+function dryMatTrack(){['d_mc_in','d_mc_out','d_ncv_dry'].forEach(function(id){var el=document.getElementById(id);
+  if(el&&!el._dmTrack){el._dmTrack=1;el.addEventListener('input',function(e){if(e.isTrusted)el.dataset.userSet='1';});}});}
+function dryMatNote(kept){
+  var g=document.getElementById('drying_mat_grid'); if(!g) return;
+  var n=document.getElementById('dryMatNote');
+  if(!kept||!kept.length){ if(n) n.style.display='none'; return; }
+  if(!n){ n=document.createElement('div'); n.id='dryMatNote'; n.className='hint';
+    n.style.cssText='margin:6px 0;padding:6px 10px;border-left:3px solid #d4ac0d;background:#fffbea;font-size:12.5px';
+    g.parentNode.insertBefore(n,g.nextSibling); }
+  n.style.display='';
+  var T=function(th,en){return (window.TE_I18N&&TE_I18N.lang==='en')?en:th;}, EN={'ความชื้นเข้า':'Moisture in','ความชื้นออก':'Moisture out','NCV แห้ง':'Dry NCV'};
+  n.innerHTML=T('คงค่าที่ท่านแก้ไว้: ','Kept your edited values: ')+kept.map(function(k){return T(k,EN[k]);}).join(' · ')+' — <a href="javascript:void(0)" onclick="applyDryMatDefaults()">'+T('ใช้ค่าของวัสดุนี้ทั้งหมด','Use this material\'s values for all')+'</a>';
+}
+function dryMatClearFlags(){['d_mc_in','d_mc_out','d_ncv_dry'].forEach(function(id){var el=document.getElementById(id);if(el)delete el.dataset.userSet;});}
+function applyDryMatDefaults(){
+  var d=DRY_MAT_DEFAULTS[currentDryMat]; if(!d) return;
+  document.getElementById('d_mc_in').value=d.mc_in; document.getElementById('d_mc_out').value=d.mc_out; document.getElementById('d_ncv_dry').value=d.ncv_dry;
+  dryMatClearFlags(); dryMatNote([]); dryCalcAuto();
+}
+document.addEventListener('DOMContentLoaded',dryMatTrack); if(document.readyState!=='loading') dryMatTrack();
 
 function dryCalcAuto() {
   // live auto calc on input changes — silent fail if invalid
@@ -2397,6 +2421,7 @@ function dryCalcAuto() {
 }
 
 function resetDrying() {
+  try{dryMatClearFlags();dryMatNote([]);}catch(e){} /* [แก้ไข 2 ธ.ค. 2569] รีเซ็ต = กลับใช้ค่าของวัสดุ */
   const d = DRY_MAT_DEFAULTS[currentDryMat];
   document.getElementById('d_mc_in').value    = d.mc_in;
   document.getElementById('d_mc_out').value   = d.mc_out;
@@ -3214,6 +3239,6 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
 [/เกณฑ์: ไอเสียเข้า (\S+) °C อยู่ในช่วงใช้งานของชนิด HX ตามเอกสาร · ช่วงเดียวกันเรียง recuperator แบบพาความร้อนก่อนแบบรังสี \(กะทัดรัดกว่า effectiveness สูงกว่า\) · ลำดับอื่นเป็นค่าแนวทางของเครื่องมือ/g,"Criterion: inlet flue gas $1 °C within the documented operating range of the HX type · within the same range, convection recuperators are listed before radiation recuperators (more compact, higher effectiveness) · other ordering is tool guidance"],
 [/^(\s*)⚠️ ไอเสียเข้า (\S+) °C อยู่นอกช่วงใช้งานของ (.+?) ตามเอกสาร \((.+?)\) — ใช้เพื่อเปรียบเทียบเท่านั้น(\s*)$/,"$1⚠️ Inlet flue gas $2 °C is outside the documented operating range of $3 ($4) — for comparison only$5"]
 ]);</script>
-<script>/* [แก้ไข 27 พ.ย. 2569] #1758 ชุด 30 EN — หมายเหตุแหล่งอ้างอิงของวิธีคำนวณ */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"หมายเหตุแหล่งอ้างอิงของวิธีคำนวณ: ΔcH° ที่ 25 °C ของก๊าซ — GRI-Mech 3.0 ตามข้อมูลของ Cantera · cp ก๊าซอุดมคติของ O₂ CO₂ H₂O SO₂ ตรวจเทียบกับ CoolProp 8.0":"Method source note: gas ΔcH° at 25 °C — GRI-Mech 3.0 as distributed with Cantera · ideal-gas cp of O₂ CO₂ H₂O SO₂ checked against CoolProp 8.0"});</script>
+<script>/* [แก้ไข 27 พ.ย. 2569] #1758 ชุด 30 EN — หมายเหตุแหล่งอ้างอิงของวิธีคำนวณ */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"คงค่าที่ท่านแก้ไว้: ": "Kept your edited values: ", "ใช้ค่าของวัสดุนี้ทั้งหมด": "Use this material's values for all", "ความชื้นเข้า": "Moisture in", "ความชื้นออก": "Moisture out", "NCV แห้ง": "Dry NCV", "หมายเหตุแหล่งอ้างอิงของวิธีคำนวณ: ΔcH° ที่ 25 °C ของก๊าซ — GRI-Mech 3.0 ตามข้อมูลของ Cantera · cp ก๊าซอุดมคติของ O₂ CO₂ H₂O SO₂ ตรวจเทียบกับ CoolProp 8.0":"Method source note: gas ΔcH° at 25 °C — GRI-Mech 3.0 as distributed with Cantera · ideal-gas cp of O₂ CO₂ H₂O SO₂ checked against CoolProp 8.0"});</script>
 </body>
 </html>
