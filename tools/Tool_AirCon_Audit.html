@@ -22,8 +22,8 @@ function block(ev){var t=ev.target;if(t&&t.closest&&t.closest('#teL0bar'))return
 function arm(){banner();kill();setInterval(function(){banner();kill();},1500);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',arm);else arm();
 })();</script>
-<script src="../lib/te-core.js"></script>
-<script src="../lib/te-psychart.js"></script><!-- [แก้ไข 12 พ.ย. 2569] แผนภูมิไซโครเมตริกครบทุกแกน (lib กลาง) -->
+<script src="../lib/te-core.js?v=20261203a"></script>
+<script src="../lib/te-psychart.js?v=20261203a"></script><!-- [แก้ไข 12 พ.ย. 2569] แผนภูมิไซโครเมตริกครบทุกแกน (lib กลาง) -->
 <script>
 /* [ระยะ 4 10 ก.ย. 2569] TE_JSON — บันทึก/โหลดทุกช่องกรอก (input/select/textarea ที่มี id) + state เพิ่มเติม */
 var TE_JSON=(function(){
@@ -529,7 +529,7 @@ canvas{width:100%;display:block;}
     <div class="csub">อ้างอิง: ASHRAE Handbook—Fundamentals (SI) 2017 | Pita (2002) | Arora Chapter 14</div><!-- [แก้ไข 26 พ.ย. 2569] #1336 (WP-49G) ระบุฉบับของ ASHRAE ที่เครื่องมืออ้าง -->
     <div class="info-box" style="margin-bottom:10px">
       &#8505;&#65039; <b>Comfort Zone (ค่าแนวทางของเครื่องมือ):</b> T = 22–27°C, RH = 20–75% | ทั่วไปออกแบบที่ 24°C / 55%RH<br>
-      &#8505;&#65039; <b>Cooling Load Components:</b> Sensible Heat (SHF) + Latent Heat | SHR = Q_sensible/Q_total<br>
+      &#8505;&#65039; <b>Cooling Load Components:</b> Sensible Heat (SHF) + Latent Heat | <span>SHR คอยล์ = Q_sensible/Q_total (รวมอากาศภายนอก — ใช้เลือกเครื่อง) · SHR ห้อง = ความร้อนสัมผัสของห้อง ÷ (สัมผัส + แฝงของห้อง) ไม่รวมอากาศภายนอก — ใช้กับเส้นภาระห้องบนแผนภูมิไซโครเมตริก</span><!-- [แก้ไข 3 ธ.ค. 2569] แยก SHR คอยล์ (เดิมเขียน SHR = Q_sensible/Q_total) กับ SHR ห้อง --><br>
       <span id="acaLoadRef">&#128214; ที่มาของค่า (ASHRAE Handbook—Fundamentals (SI) 2017 · ชุดเดียวกับ Split AC): ความร้อนจากคน สัมผัส + แฝง ตามแถวของตาราง 18-1 หน้า 18.4 · อากาศบริสุทธิ์ q_s = 1.23·Q·Δt และ q_l = 3010·Q·ΔW บทที่ 18 สมการ (9)–(10) หน้า 18.15 (Q หน่วย L/s = m³/h ÷ 3.6 · ค่าคงที่ระดับน้ำทะเล ใช้ได้ถึงราว 300 m) · ลมจ่าย = q_s,room ÷ [1.23·(T_room − T_supply)] (q_s,room = ภาระความร้อนสัมผัสของห้อง: คน + ไฟฟ้าภายใน + Envelope — ไม่รวมอากาศภายนอกซึ่งเป็นภาระของคอยล์ · ก่อนคูณ safety factor · บทที่ 18 สมการ (9) กลับข้าง) · SHR ที่แสดง = ความร้อนสัมผัสรวม ÷ ภาระรวมที่คอยล์ (รวมอากาศภายนอก) · อากาศภายนอกตั้งต้น 36.4 °C DB / 26.4 °C WB = คู่ค่าออกแบบกรุงเทพ ระดับ 1 % (บทที่ 14 — ผู้ใช้ควรแทนด้วยค่าวัดจริงเมื่อมี) · W และ h ของอากาศจาก DB/WB: บทที่ 1 (Hyland–Wexler) · RH ลมจ่าย 92 % = ค่าแนวทางของเครื่องมือ</span><!-- [แก้ไข 26 พ.ย. 2569] #1336 (WP-49G) --><!-- [แก้ไข 2 ธ.ค. 2569] ลมจ่ายคิดจากภาระความร้อนสัมผัสของห้อง (ไม่รวมอากาศภายนอก) + ระบุว่า SHR ที่แสดงเป็นของภาระรวมที่คอยล์ · คู่คำแปล EN แก้คู่กัน -->
     </div>
     <button class="btn-calc" onclick="calcCoolingLoad()">&#10052; คำนวณ Cooling Load &amp; Psychrometrics</button>
@@ -959,7 +959,10 @@ function makeReport(){
     rpt+='Sensible : '+fN(l.Q_s,1)+' kW\n';
     rpt+='Latent   : '+fN(l.Q_l,1)+' kW\n';
     rpt+='Total    : '+fN(l.Q_total,1)+' kW = '+fN(l.Q_total/KW_PER_TON,1)+' RT\n';
-    rpt+='SHR      : '+fN(l.SHR,3)+'\n\n';
+    /* [แก้ไข 3 ธ.ค. 2569] SHR เดิม = SHR ของคอยล์ (รวมอากาศภายนอก) · เพิ่ม SHR ของห้อง (ไม่รวมอากาศภายนอก — เส้นภาระห้องบนแผนภูมิ) */
+    rpt+='SHR coil : '+fN(l.SHR,3)+' (incl. outdoor air)\n';
+    if(l.SHR_room!=null&&isFinite(l.SHR_room)) rpt+='SHR room : '+fN(l.SHR_room,3)+' (room sensible / room total)\n';
+    rpt+='\n';
   }
   if(p.cop){
     rpt+='-- PERFORMANCE --\n';
@@ -1078,7 +1081,7 @@ document.addEventListener('DOMContentLoaded',function(){
 </script>
 <!-- [แก้ไข 4 ต.ค. 2569] ก้อน 0A: สถิติการใช้งาน -->
 <script src="../te-insight.js" defer></script>
-<script src="../lib/te-i18n.js?v=r6"></script>
+<script src="../lib/te-i18n.js?v=20261203a"></script>
 <script>
 /* ═════ EN r1 (5 พ.ย. 2569) — นำร่องฝั่ง Free · ?lang=en หรือชิป 🌐 ═════ */
 if(window.TE_I18N)TE_I18N.set({
@@ -1285,16 +1288,22 @@ if(window.TE_I18N)TE_I18N.set({
   var P=null;
   function run(){
     var r=window._lastLoad, el=document.getElementById('PSYCHRO_FULL'); if(!r||!el||!window.TE_PSYCHART||!window.TE_PSY) return;
-    if(!P) P=TE_PSYCHART.panel(el,{id:'psyAC',file:'AirCon_Load_Psychro',note:['ชี้เมาส์บนแผนภูมิเพื่ออ่านค่า · เส้นประ OA–RA = เส้นผสม · M→SA = คอยล์เย็น · SA→RA = เส้นภาระห้อง (SHR) · อากาศภายนอกจาก DB/WB ที่กรอก และลมจ่าย RH 92 % (ค่าแนวทางของเครื่องมือ) ตามการคำนวณภาระ','Hover to read values · dashed OA–RA = mixing line · M→SA = cooling coil · SA→RA = room load line (SHR) · outdoor air from the entered DB/WB and supply RH 92 % (tool guideline value) as used by the load calculation']});
-    var p=101.325, S=function(t,W){ return TE_PSY.state(t,W,p); }, oa=S(r.tOut,r.W_out), ra=S(r.tRoom,r.W_room), sa=S(r.tSup,r.W_sup);
+    if(!P) P=TE_PSYCHART.panel(el,{id:'psyAC',file:'AirCon_Load_Psychro',note:['ชี้เมาส์บนแผนภูมิเพื่ออ่านค่า · เส้นประ OA–RA = เส้นผสม · M→SA = คอยล์เย็น · SA→RA = เส้นภาระห้อง ความชันตาม SHR ห้อง (ความร้อนสัมผัสของห้อง ÷ ความร้อนรวมของห้อง · ไม่รวมอากาศภายนอก) · ลมจ่าย (SA) = จุดบนเส้นภาระห้องที่ T_supply · ถ้าจุดนั้นอยู่เหนือเส้นอิ่มตัว วาง SA ที่ RH 92 % (ค่าแนวทางของเครื่องมือ) และ RA′ = สภาวะห้องที่ได้ · อากาศภายนอกจาก DB/WB ที่กรอก','Hover to read values · dashed OA–RA = mixing line · M→SA = cooling coil · SA→RA = room load line, slope from room SHR (room sensible ÷ room total heat · outdoor air excluded) · supply air (SA) = the point on the room load line at T_supply · if that point lies above the saturation curve, SA is placed at RH 92 % (tool guideline value) and RA′ = the resulting room state · outdoor air from the entered DB/WB']});
+    /* [แก้ไข 3 ธ.ค. 2569] เส้นภาระห้อง SA→RA ใช้ SHR ของห้อง (r.SHR_room — ไม่รวมอากาศภายนอก) แทน SHR ของคอยล์ (r.SHR) ที่เดิมติดป้ายไว้ · จุด SA = จุดบนเส้นภาระห้องที่ T_supply (r.W_sup_chart)
+       r.sup_state = 'guide' (จุดบนเส้นอยู่เหนือเส้นอิ่มตัว): SA อยู่ที่ RH 92 % ค่าแนวทางของเครื่องมือ และเส้นภาระห้องจบที่ RA′ = (T_room, r.W_room_res) · ค่าทั้งหมดคำนวณใน ../lib/te-core.js calcCoolingLoad
+       หลัก: ASHRAE Handbook—Fundamentals บท Psychrometrics หัวข้อ Space Heat Absorption and Moist Air Moisture Gains (สภาวะลมจ่ายอยู่บนเส้นที่ผ่านสภาวะห้อง ทิศตามความร้อนสัมผัส/ความชื้นที่ห้องได้รับ) · ป้ายเส้นเลือกภาษาตอนวาด และวาดใหม่เมื่อสลับภาษา */
+    var p=101.325, S=function(t,W){ return TE_PSY.state(t,W,p); }, oa=S(r.tOut,r.W_out), ra=S(r.tRoom,r.W_room), sa=S(r.tSup,(r.W_sup_chart!=null&&isFinite(r.W_sup_chart))?r.W_sup_chart:r.W_sup);
+    var en=!!(window.TE_I18N&&TE_I18N.lang==='en'), rr=(r.sup_state==='guide'&&r.W_room_res!=null&&isFinite(r.W_room_res))?S(r.tRoom,r.W_room_res):ra;
     var pts=[{t:oa.t,W:oa.W,label:'OA',color:'#b45309'},{t:ra.t,W:ra.W,label:'RA'},{t:sa.t,W:sa.W,label:'SA',color:'#1d4ed8'}], lines=[{a:oa,b:ra,color:'#b45309',width:1.6,dash:'6 4'}];
     var f=(r.m_sa>0&&r.fa>0)?Math.min(1,r.fa/r.m_sa):0;
     if(f>0&&f<1){ var Wm=ra.W+f*(oa.W-ra.W), hm=ra.h+f*(oa.h-ra.h), m=S((hm-2501*Wm)/(1.006+1.86*Wm),Wm); pts.push({t:m.t,W:m.W,label:'M',color:'#7b3fa0',dx:4,dy:-12}); lines.push({a:m,b:sa,arrow:true}); }
     else lines.push({a:ra,b:sa,arrow:true});
-    lines.push({a:sa,b:ra,color:'#0f766e',width:1.8,label:'SHR '+(r.SHR||0).toFixed(2)});
+    if(rr!==ra) pts.push({t:rr.t,W:rr.W,label:'RA′',color:'#0f766e',dx:4,dy:20});
+    lines.push({a:sa,b:rr,color:'#0f766e',width:1.8,label:(r.SHR_room!=null&&isFinite(r.SHR_room))?(en?'Room SHR ':'SHR ห้อง ')+r.SHR_room.toFixed(2):''});
     P.update({p:p,points:pts,lines:lines,guides:[{s:ra},{s:sa,color:'#1d4ed8'}]});
   }
   var c=window.calcCoolingLoad; if(typeof c==='function') window.calcCoolingLoad=function(){ var x=c.apply(this,arguments); setTimeout(function(){ try{ run(); }catch(e){} },150); return x; };
+  document.addEventListener('te-lang',function(){ setTimeout(function(){ try{ if(P) run(); }catch(e){} },0); }); /* [แก้ไข 3 ธ.ค. 2569] ป้าย SHR ห้อง / Room SHR ตามภาษา */
 })();
 </script>
 <script>// [แก้ไข 2 ธ.ค. 2569] คู่คำแปล EN — คำเตือนใต้ผลลมจ่าย (ข้อความสร้างใน ../lib/te-core.js calcCoolingLoad · ลมจ่ายคิดจากภาระความร้อนสัมผัสของห้อง ไม่รวมอากาศภายนอก)
@@ -1306,8 +1315,21 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
 "ต่ำกว่าช่วงที่พบทั่วไป 8–14 °C (ค่าแนวทางของเครื่องมือ) — ลมจ่ายที่ได้จะมากกว่าปกติ · ตรวจ T_room และ T_supply ที่กรอก":"is below the typical 8–14 °C range (tool guideline value) — the resulting supply air is higher than usual · check the entered T_room and T_supply",
 "สูงกว่าช่วงที่พบทั่วไป 8–14 °C (ค่าแนวทางของเครื่องมือ) — ลมจ่ายที่ได้จะน้อยกว่าปกติ · ตรวจ T_room และ T_supply ที่กรอก":"is above the typical 8–14 °C range (tool guideline value) — the resulting supply air is lower than usual · check the entered T_room and T_supply"
 });</script>
+<script>// [แก้ไข 3 ธ.ค. 2569] คู่คำแปล EN — SHR คอยล์ / SHR ห้อง · จุดลมจ่ายบนเส้นภาระห้อง · หมายเหตุเมื่อจุดบนเส้นอยู่เหนือเส้นอิ่มตัว (ข้อความสร้างใน ../lib/te-core.js calcCoolingLoad)
+if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
+"SHR คอยล์ (รวมอากาศภายนอก)":"Coil SHR (incl. outdoor air)",
+"SHR ห้อง":"Room SHR",
+"(จุดบนเส้นภาระห้อง)":"(point on the room load line)",
+"(สัมผัสของห้อง ÷ (สัมผัส + แฝงของห้อง) · ไม่รวมอากาศภายนอก)":"(room sensible ÷ (room sensible + room latent) · outdoor air excluded)",
+"สภาวะห้องที่ได้ (RA′)":"Resulting room state (RA′)",
+"ℹ️ เส้นภาระห้อง (SHR ห้อง) จากสภาวะห้องที่กรอก ต้องการลมจ่ายที่ T_supply มีอัตราส่วนความชื้น":"ℹ️ The room load line (room SHR) from the entered room state needs supply air at T_supply with a humidity ratio of",
+"สูงกว่าค่าอิ่มตัวที่อุณหภูมินั้น":"which is above saturation at that temperature,",
+"— ลมจ่ายจริงแห้งกว่าจุดนั้น ห้องจึงแห้งกว่า RH ที่กรอก · แผนภูมิวางลมจ่ายที่ RH 92 % (ค่าแนวทางของเครื่องมือ) แล้วลากเส้นภาระห้องตาม SHR ห้อง ได้สภาวะห้อง (RA′) ราว":"— real supply air is drier than that point, so the room ends up drier than the entered RH · the chart places supply air at RH 92 % (tool guideline value) and draws the room load line at the room SHR, giving a room state (RA′) of about",
+"· ภาระความเย็นและลมจ่ายที่คำนวณไม่เปลี่ยน (ยังคิดจากสภาวะห้องที่กรอก)":"· the calculated cooling load and supply air are unchanged (still based on the entered room state)",
+"SHR คอยล์ = Q_sensible/Q_total (รวมอากาศภายนอก — ใช้เลือกเครื่อง) · SHR ห้อง = ความร้อนสัมผัสของห้อง ÷ (สัมผัส + แฝงของห้อง) ไม่รวมอากาศภายนอก — ใช้กับเส้นภาระห้องบนแผนภูมิไซโครเมตริก":"Coil SHR = Q_sensible/Q_total (incl. outdoor air — used to select equipment) · Room SHR = room sensible ÷ (room sensible + room latent), outdoor air excluded — used for the room load line on the psychrometric chart"
+});</script>
 <script>/* [แก้ไข 12 พ.ย. 2569] EN — แผนภูมิครบทุกแกน */ if(window.TE_I18N)TE_I18N.set({"🌊 แผนภูมิไซโครเมตริกครบทุกแกน":"🌊 Full-scale psychrometric chart","แผนภูมิไซโครเมตริกครบทุกแกน":"Full-scale psychrometric chart","อากาศภายนอก (OA) + อากาศกลับ (RA) → อากาศผสม (M) → คอยล์ → ลมจ่าย (SA) → ห้อง (RA)":"Outdoor air (OA) + return air (RA) → mixed air (M) → coil → supply air (SA) → room (RA)"});</script>
-<script src="../lib/te-scene.js?v=r8"></script>
+<script src="../lib/te-scene.js?v=20261203a"></script>
 <script>
 /* ═════ [G3–G4 · 7 พ.ย. 2569] วิธีกรอกทีละขั้น — Pro ที่เหลือ + Free (ชั้น UI ล้วน ใช้ TE_GUIDE ใน te-scene.js · หาตารางจากหัวคอลัมน์) ═════ */
 (function(){

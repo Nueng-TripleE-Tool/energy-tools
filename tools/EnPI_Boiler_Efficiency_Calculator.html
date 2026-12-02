@@ -27,7 +27,7 @@ function block(ev){var t=ev.target;if(t&&t.closest&&t.closest('#teL0bar'))return
 function arm(){banner();kill();setInterval(function(){banner();kill();},1500);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',arm);else arm();
 })();</script>
-<script src="../lib/te-core.js"></script>
+<script src="../lib/te-core.js?v=20261203a"></script>
     <script>
     window.MathJax = {
       tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
@@ -384,7 +384,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
                 <hr style="border: 0; border-top: 1px dashed #ccc; margin: 15px 0;">
 
                 <label><span class="marker-badge c-fuel mk-sm">B</span> ปริมาณเชื้อเพลิง ($F$) <span class="unit-label">kg/h</span></label>
-                <input type="number" id="fuel_flow" value="1350"><div class="hint">อัตราป้อนเชื้อเพลิงจริง (kg/h) — ตาชั่งสายพาน/เครื่องชั่งรถ ÷ ชั่วโมงเดิน, มิเตอร์น้ำมัน หรือมิเตอร์ก๊าซ (แปลงเป็น kg/h)</div>
+                <input type="number" id="fuel_flow" value="1350"><div class="hint">อัตราป้อนเชื้อเพลิงจริง (kg/h) — ตาชั่งสายพาน/เครื่องชั่งรถ ÷ ชั่วโมงเดิน, มิเตอร์น้ำมัน หรือมิเตอร์ก๊าซ (แปลงเป็น kg/h)</div><!-- [แก้ไข 3 ธ.ค. 2569] A6 --><div class="hint" id="fuel_flow_warn" style="display:none; color:#9a3412; background:#fff4e5; border-left:4px solid #e67e22; padding:4px 8px; border-radius:4px;">⚠ เปลี่ยนเชื้อเพลิงแล้ว — ล้างอัตราป้อนเชื้อเพลิงเดิมออก (ระบบไม่เดาค่า) กรุณากรอกอัตราป้อนเชื้อเพลิงที่วัดจริงจากมิเตอร์/ตาชั่ง (kg/h) · ผลวิธีตรงแสดง — จนกว่าจะกรอก</div>
                 
                 <div id="steamBlock">
                 <label><span class="marker-badge c-steam mk-sm">D</span> ปริมาณไอน้ำ ($W_2$) <span class="unit-label">ton/h</span></label>
@@ -1033,6 +1033,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
             dir_HHV = (Q_out / (F * mix.hhv * 1000)) * 100;
             dir_LHV = (Q_out / (F * mix.lhv * 1000)) * 100;
         }
+        /* [แก้ไข 3 ธ.ค. 2569] A6 ไม่มีอัตราป้อนเชื้อเพลิง (ถูกล้างหลังเปลี่ยนเชื้อเพลิง หรือเว้นว่าง) → ไม่เดาค่า แจ้งให้กรอกค่าที่วัดจริง · วิธีตรงแสดง — */
+        if(!(F > 0)) boilerWarns.push('ยังไม่ได้กรอกอัตราป้อนเชื้อเพลิง (F) — กรอกค่าที่วัดจริงจากมิเตอร์/ตาชั่ง (kg/h) · ผลวิธีตรง (Direct) แสดง — จนกว่าจะกรอก');
 
         // [แก้ไข 3 ต.ค. 2569 audit] ตรวจผลลัพธ์ที่เป็นไปไม่ได้ (η > 100 % หรือ ≤ 0)
         [['ASME PTC 4 (GCV)', runASME ? asme_Eff : NaN], ['BS 845-1 (GCV)', runBS ? bs_Eff_G : NaN], ['BS 845-1 (NCV)', runBS ? bs_Eff_N : NaN], ['JIS (GCV)', runJIS ? jis_Eff_H : NaN], ['JIS (NCV)', runJIS ? jis_Eff_L : NaN], ['Direct (HHV)', dir_HHV > 0 ? dir_HHV : NaN], ['Direct (LHV)', dir_LHV > 0 ? dir_LHV : NaN]]
@@ -1073,8 +1075,12 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         addRow('1. Heat Loss Method (Indirect)', '', '', '', 'sub-header');
         addRow('1. สูญเสียก๊าซไอเสีย (Q<sub>loss1</sub>)', runASME?asme_L1.toFixed(2)+'%':'', runBS?bs_L1.toFixed(2)+'%':'', runJIS?jis_Q_loss1_GCV.toFixed(2)+'%':'');
         addRow('2. สูญเสียความชื้น (Q<sub>loss2</sub>)', runASME?asme_L2.toFixed(2)+'%':'', runBS?bs_L2.toFixed(2)+'%':'', runJIS?jis_Q_loss2_GCV.toFixed(2)+'%':'');
+        /* [แก้ไข 3 ธ.ค. 2569] A5 มติ อ.หนึ่ง: คง X (BS 845-1 §6.3.2 Note 1) แต่แสดงเป็นแถวแยก + แถวสูญเสียทางผนัง → แถวความสูญเสียรวมกัน = 100 − η (ฐาน GCV) ทุกคอลัมน์
+           ASME รวมความชื้นอากาศไว้ใน Q₂ · JIS รวมไว้ในปริมาณก๊าซของ Q₁ — แสดงเป็นข้อความ ไม่แยกตัวเลข (ไม่แตะสูตร/ผล η) */
+        addRow('2.1 ความชื้นในอากาศเผาไหม้ (X)', runASME?'รวมใน Q₂':'', runBS?(bs_LX>0?bs_LX.toFixed(2)+'%':'0.00%'):'', runJIS?'รวมใน Q₁':'');
         addRow('3. สูญเสียเผาไหม้ไม่สมบูรณ์ (Q<sub>loss3</sub>)', runASME?asme_L3.toFixed(2)+'%':'', runBS?bs_L3.toFixed(2)+'%':'', runJIS?jis_Q_loss3_GCV.toFixed(2)+'%':'');
         if(runASME && asme_Luc>0) addRow('4. คาร์บอนไม่เผาไหม้ในเถ้า (Q<sub>uc</sub>) — ASME เท่านั้น', asme_Luc.toFixed(2)+'%', '', ''); // [แก้ไข 5 ต.ค. 2569 MAJOR v2.0]
+        addRow('5. สูญเสียทางผนังและอื่นๆ (L<sub>rad</sub>)', runASME?LossRad.toFixed(2)+'%':'', runBS?LossRad.toFixed(2)+'%':'', runJIS?LossRad.toFixed(2)+'%':''); /* [แก้ไข 3 ธ.ค. 2569] A5 */
         if(aphCr) addRow('<span>เครดิตอุ่นอากาศ (หักออก)</span> B<sub>aph</sub>', '−'+aphCr.pG.toFixed(2)+'%', '−'+aphCr.pG.toFixed(2)+'%', '−'+aphCr.pG.toFixed(2)+'%'); /* [แก้ไข 18 พ.ย. 2569] #340 เท่ากันทุกมาตรฐาน (ฐาน GCV) */
         { const _ar = document.getElementById('aphRes'); if(_ar) { if(aphCr) { const _L = (th, en) => (window.TE_I18N && TE_I18N.lang === 'en') ? en : th;
             _ar.innerHTML = '<b>' + _L('โหมดอุ่นอากาศด้วยไอเสีย (air preheater)', 'Flue-gas air preheat mode (air preheater)') + '</b> — ' + _L('ความสูญเสียทุกข้อคิดที่อากาศภายนอก', 'all losses are taken at ambient air') + ' T<sub>a</sub> = ' + aphCr.ta.toFixed(1) + ' °C · ' +
@@ -1112,9 +1118,19 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
             box.style.display = 'block';
         })();
 
+        /* [แก้ไข 3 ธ.ค. 2569] A5 ป้ายฐานของแต่ละมาตรฐาน + ผลรวมแถวความสูญเสีย (แสดงผลอย่างเดียว) */
+        { const _nc = 1 + (runASME?1:0) + (runBS?1:0) + (runJIS?1:0);
+          body.insertAdjacentHTML('beforeend', '<tr class="te-basis-note"><td colspan="' + _nc + '" style="text-align:left; font-size:0.82em; color:#4a5a6a; background:#f6f9fc; line-height:1.5;">' +
+            '<div>แถวความสูญเสียทุกแถวเป็น % ของ GCV — รวมกันได้ 100 − η (ฐาน HHV) ของแต่ละคอลัมน์ (ต่างได้ ±0.02 จุดจากการปัดเศษทศนิยม 2 ตำแหน่ง)</div>' +
+            (runASME ? '<div>ASME PTC 4: ฐาน GCV (gross) — ความชื้นในอากาศเผาไหม้รวมอยู่ใน Q₂</div>' : '') +
+            (runBS ? '<div>BS 845-1: ฐาน GCV (gross) และ NCV (net) ตามตัวบท — ความชื้นในอากาศเผาไหม้ X (§6.3.2 Note 1) แสดงเป็นแถวแยก</div>' : '') +
+            (runJIS ? '<div>JIS B 8222: คำนวณฐาน NCV (net) แล้วแสดงเทียบฐาน GCV — ความชื้นในอากาศเผาไหม้รวมอยู่ในปริมาณก๊าซของ Q₁</div>' : '') +
+            '</td></tr>'); }
+
         addRow('2. Input-Output Method (Direct)', '', '', '', 'sub-header');
-        let dH = (dir_HHV > 0) ? dir_HHV.toFixed(2)+'%' : '-';
-        let dL = (dir_LHV > 0) ? dir_LHV.toFixed(2)+'%' : '-';
+        /* [แก้ไข 3 ธ.ค. 2569] A6 ยังไม่กรอกอัตราป้อนเชื้อเพลิง → แสดง — (เดิม -) */
+        let dH = (dir_HHV > 0) ? dir_HHV.toFixed(2)+'%' : '—';
+        let dL = (dir_LHV > 0) ? dir_LHV.toFixed(2)+'%' : '—';
         addRow('Efficiency (HHV Basis)', dH, dH, dH, 'dir');
         addRow('Efficiency (LHV Basis)', dL, dL, dL, 'dir');
 
@@ -1746,6 +1762,28 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         applyEquipMode();
     };
 </script>
+<script>/* [แก้ไข 3 ธ.ค. 2569] A6 (R7T-02) มติ อ.หนึ่ง: ผู้ใช้เปลี่ยนเชื้อเพลิง (ชนิด/กลุ่ม/สัดส่วนผสม) → ล้างช่องอัตราป้อนเชื้อเพลิง (fuel_flow) ไม่เดาค่า
+   + แจ้งเตือนให้กรอกค่าที่วัดจริง · วิธีตรงแสดง — จนกว่าจะกรอก · โหลดไฟล์ .json / Reset ไม่ล้าง (ค่าในไฟล์เป็นของเชื้อเพลิงในไฟล์)
+   ข้อยกเว้นเดียว: ผู้ใช้กรอกอัตราป้อนเองก่อนเลือกเชื้อเพลิงชนิดแรก → ถือว่าตั้งใจใช้กับเชื้อเพลิงนั้น ไม่ล้าง */
+(function(){
+  var last = '';
+  function sig(){ var s = []; for(var i = 1; i <= 5; i++){ var f = document.getElementById('f_' + i), p = document.getElementById('p_' + i);
+      if(f && f.value){ var id; try { id = JSON.parse(f.value).id; } catch(e) { id = f.value; } s.push(id + '@' + (p ? p.value : '')); } }
+    return s.join('|'); }
+  function warn(on){ var w = document.getElementById('fuel_flow_warn'); if(w) w.style.display = on ? 'block' : 'none'; }
+  document.addEventListener('change', function(e){ var t = e.target; if(!t || !t.classList) return;
+    if(!(t.classList.contains('fuel-sel') || t.classList.contains('type-sel') || t.classList.contains('pct-inp'))) return;
+    var s = sig(), prev = last; if(s === prev) return; last = s;
+    var el = document.getElementById('fuel_flow'); if(!el) return;
+    if(prev === '' && el.dataset.fsig === '' && el.value !== '') return;
+    el.value = ''; delete el.dataset.fsig; warn(true); });
+  document.addEventListener('input', function(e){ var t = e.target; if(!t || t.id !== 'fuel_flow') return;
+    t.dataset.fsig = sig(); warn(!(parseFloat(t.value) > 0)); });
+  function wrap(n){ var f = window[n]; if(typeof f !== 'function') return;
+    window[n] = function(){ var r = f.apply(this, arguments); last = sig(); var el = document.getElementById('fuel_flow'); if(el) delete el.dataset.fsig; warn(false); return r; }; }
+  wrap('applyInputData'); wrap('resetForm');
+})();
+</script>
 
 <!-- [แก้ไข 3 ต.ค. 2569] TE_ECM_IO export -->
 <script>
@@ -1844,7 +1882,7 @@ window.teExportECM = teExportECM;
 </script>
 <!-- [แก้ไข 4 ต.ค. 2569] ก้อน 0A: สถิติการใช้งาน -->
 <script src="../te-insight.js" defer></script>
-<script src="../lib/te-i18n.js?v=r5"></script>
+<script src="../lib/te-i18n.js?v=20261203a"></script>
 <script>
 /* ═════ EN r1 (Free · 5 พ.ย. 2569) ═════ */
 if(window.TE_I18N)TE_I18N.set({
@@ -2120,7 +2158,7 @@ if(window.TE_I18N)TE_I18N.set({
 ]);
 </script>
 <!-- [R0 7 พ.ย. 2569] เปิดชั้น UI กลาง: ⓘ ตามป้าย + แถบเปิดครั้งแรก -->
-<script src="../lib/te-scene.js?v=r11"></script>
+<script src="../lib/te-scene.js?v=20261203a"></script>
 <script>/* [แก้ไข 14 พ.ย. 2569 · U6] EN */ if(window.TE_I18N)TE_I18N.set({"★ แนะนำให้รายงาน":"★ Recommended for reporting","★ มาตรฐานที่แนะนำให้ใช้รายงาน:":"★ Recommended standard for reporting:","— ลำดับ BS 845-1 → ASME PTC 4 → JIS B 8222 (ใช้ตัวถัดไปเมื่อตัวก่อนหน้าไม่ได้เลือกหรือคำนวณไม่ได้) · ตัวอื่นใช้ตรวจไขว้":"— order BS 845-1 → ASME PTC 4 → JIS B 8222 (the next one is used when the previous one is not selected or cannot be calculated) · the others serve as cross-checks"});</script>
 <script>/* [แก้ไข 12 พ.ย. 2569] EN — BS 845 กับเชื้อเพลิงไม่มีคาร์บอน */ if(window.TE_I18N)TE_I18N.set({"ความชื้นสัมพัทธ์อากาศ (%) จาก hygrometer — ประเทศไทย 55–80 % · เว้นว่าง = ใช้ RH 70 % ที่ Ta (ค่าแทนภูมิอากาศไทย) — ใช้ทั้ง 3 วิธี: ASME (ความชื้นอากาศ) · BS 845 (เทอม X) · JIS (1.61·z·m·A₀)":"Air relative humidity (%) from a hygrometer — Thailand 55–80 % · blank = RH 70 % at Ta (Thai climate default) — used by all 3 methods: ASME (air moisture) · BS 845 (term X) · JIS (1.61·z·m·A₀)",
 "% Vol แห้ง":"% vol dry","71. Lignite (Mae Moh, 30%M) (ถ่านหินลิกไนต์ (แม่เมาะ ชื้น 30 %))":"71. Lignite (Mae Moh, 30%M)","72. Wood pellet ENplus A1 (8%M) (ไม้อัดเม็ดเชิงพาณิชย์ ENplus A1 (ชื้น 8 %))":"72. Wood pellet ENplus A1 (8%M)","73. LNG (regasified, import avg.) (แอลเอ็นจี (นำเข้า แปรสภาพเป็นก๊าซ))":"73. LNG (regasified, import avg.)",
@@ -2213,6 +2251,19 @@ if(window.TE_I18N)TE_I18N.set({
    "ด้านบน | ค่า C,H,O,S, อัตราเชื้อเพลิง," ที่ไม่มีคำแปล → เพิ่มคำแปลรายท่อน (ข้อความไทยและการคำนวณไม่เปลี่ยน) */
 if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"ปริมาณ":"Amount of","ที่วัดได้ (ไม่บังคับ)":"measured (optional)"},[
 [/^(\s*)ด้านบน\s*\|\s*ค่า C,H,O,S,\s*อัตราเชื้อเพลิง,(\s*)$/,"$1above | C, H, O, S, fuel rate,$2"]
+]);</script>
+<script>/* [แก้ไข 3 ธ.ค. 2569] A5 + A6 EN — แถวความชื้นในอากาศ X / สูญเสียทางผนัง / ป้ายฐานมาตรฐาน / ล้างอัตราป้อนเชื้อเพลิงเมื่อเปลี่ยนเชื้อเพลิง */
+if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
+"2.1 ความชื้นในอากาศเผาไหม้ (X)":"2.1 Moisture in combustion air (X)",
+"รวมใน Q₂":"incl. in Q₂","รวมใน Q₁":"incl. in Q₁",
+"5. สูญเสียทางผนังและอื่นๆ (L":"5. Wall & other losses (L",
+"แถวความสูญเสียทุกแถวเป็น % ของ GCV — รวมกันได้ 100 − η (ฐาน HHV) ของแต่ละคอลัมน์ (ต่างได้ ±0.02 จุดจากการปัดเศษทศนิยม 2 ตำแหน่ง)":"All loss rows are % of GCV — they add up to 100 − η (HHV basis) of each column (within ±0.02 points from rounding to 2 decimals)",
+"ASME PTC 4: ฐาน GCV (gross) — ความชื้นในอากาศเผาไหม้รวมอยู่ใน Q₂":"ASME PTC 4: GCV (gross) basis — moisture in combustion air is included in Q₂",
+"BS 845-1: ฐาน GCV (gross) และ NCV (net) ตามตัวบท — ความชื้นในอากาศเผาไหม้ X (§6.3.2 Note 1) แสดงเป็นแถวแยก":"BS 845-1: GCV (gross) and NCV (net) bases per the standard — moisture in combustion air X (§6.3.2 Note 1) is shown as a separate row",
+"JIS B 8222: คำนวณฐาน NCV (net) แล้วแสดงเทียบฐาน GCV — ความชื้นในอากาศเผาไหม้รวมอยู่ในปริมาณก๊าซของ Q₁":"JIS B 8222: computed on NCV (net) basis and shown converted to GCV — moisture in combustion air is included in the gas quantity of Q₁",
+"⚠ เปลี่ยนเชื้อเพลิงแล้ว — ล้างอัตราป้อนเชื้อเพลิงเดิมออก (ระบบไม่เดาค่า) กรุณากรอกอัตราป้อนเชื้อเพลิงที่วัดจริงจากมิเตอร์/ตาชั่ง (kg/h) · ผลวิธีตรงแสดง — จนกว่าจะกรอก":"⚠ Fuel changed — the previous fuel feed rate was cleared (the tool does not guess it). Enter the measured fuel feed rate from the meter/scale (kg/h) · direct-method results show — until it is entered"
+},[
+[/ยังไม่ได้กรอกอัตราป้อนเชื้อเพลิง \(F\) — กรอกค่าที่วัดจริงจากมิเตอร์\/ตาชั่ง \(kg\/h\) · ผลวิธีตรง \(Direct\) แสดง — จนกว่าจะกรอก/g,"Fuel feed rate (F) not entered — enter the measured value from the meter/scale (kg/h) · direct-method results show — until it is entered"]
 ]);</script>
 </body>
 </html>
