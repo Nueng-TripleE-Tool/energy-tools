@@ -51,6 +51,7 @@ tbody tr:hover{background:#f0f9f9}
 tbody tr.sel{background:#dff3f3}
 tbody tr{cursor:pointer}
 .mat{max-width:320px;overflow:hidden;text-overflow:ellipsis}
+.mat .en-sub{font-size:11px;color:var(--text3,#8a94a3);overflow:hidden;text-overflow:ellipsis} /* [แก้ไข 3 ธ.ค. 2569] */
 .grp{color:var(--muted);font-size:12px}
 .detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
 .pane{border:1px solid var(--line);border-radius:11px;padding:13px}
@@ -230,6 +231,7 @@ function arm(){banner();kill();setInterval(function(){banner();kill();},1500);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',arm);else arm();
 })();</script>
 <script src="../lib/te-core.js"></script>
+<script src="../lib/te-fuelnames-th.js"></script><!-- [แก้ไข 3 ธ.ค. 2569] ชื่อเชื้อเพลิงภาษาไทย -->
 <script src="../lib/te-fuelphyllis.js"></script>
 <script>
 const COLS=['id','mat','cls','yr','M','ASH','VM','FC','C','H','O','N','S','CL','LHV','HHV',
@@ -262,9 +264,17 @@ const ROWS=TE_FUELPHYLLIS.data.trim().split('\n').map(l=>{
 });
 document.getElementById('bTotal').textContent=ROWS.length.toLocaleString()+' รายการ';
 
+/* [แก้ไข 3 ธ.ค. 2569] ชื่อวัสดุ/หมวด/กลุ่มย่อยภาษาไทย (te-fuelnames-th.js) · โหมดอังกฤษ = ชื่อต้นฉบับ · ค้นหาได้ทั้งสองภาษา */
+const TH_N=(typeof SFD_TH!=='undefined'&&SFD_TH)?SFD_TH:{mat:{},g1:{},g2:{}};
+const isEN=()=>!!(window.TE_I18N&&TE_I18N.lang==='en');
+const tN=s=>isEN()?s:(TH_N.mat[s]||s);
+const tG=s=>isEN()?(s==='ไม่ระบุ'?'Not specified':s):(TH_N.g1[s]||TH_N.g2[s]||s);
+const nameCell=r=>{const t=tN(r.mat);return t===r.mat?t:t+'<div class="en-sub">'+r.mat+'</div>';};
+ROWS.forEach(o=>{o.search+=' '+((TH_N.mat[o.mat]||'')+' '+(TH_N.g1[o.g1]||'')+' '+(TH_N.g2[o.g2]||'')).toLowerCase();});
 const $=id=>document.getElementById(id);
 const g1s=[...new Set(ROWS.map(r=>r.g1))].sort();
-$('g1').innerHTML='<option value="">— ทุกหมวด —</option>'+g1s.map(g=>`<option>${g}</option>`).join('');
+function fillG1(){$('g1').innerHTML='<option value="">— ทุกหมวด —</option>'+g1s.map(g=>`<option value="${g}">${tG(g)}</option>`).join('');}
+fillG1();
 const SORTS=[['g1','หมวด → กลุ่มย่อย'],['mat','ชื่อวัสดุ'],['id','ID'],
   ['HHV','HHV สูง→ต่ำ'],['LHV','LHV สูง→ต่ำ'],['ASH','เถ้า สูง→ต่ำ'],
   ['CL','คลอรีน สูง→ต่ำ'],['M','ความชื้น สูง→ต่ำ']];
@@ -274,7 +284,7 @@ function fillG2(){
   const g1=$('g1').value;
   const pool=g1?ROWS.filter(r=>r.g1===g1):ROWS;
   const l=[...new Set(pool.map(r=>r.g2))].sort();
-  $('g2').innerHTML='<option value="">— ทุกกลุ่มย่อย —</option>'+l.map(g=>`<option>${g}</option>`).join('');
+  $('g2').innerHTML='<option value="">— ทุกกลุ่มย่อย —</option>'+l.map(g=>`<option value="${g}">${tG(g)}</option>`).join('');
 }
 fillG2();
 
@@ -290,6 +300,10 @@ $('clear').onclick=()=>{
 };
 $('q').oninput=render; $('g2').onchange=render; $('sortby').onchange=render;
 $('g1').onchange=()=>{fillG2();render();};
+document.addEventListener('te-lang',function(){try{ /* [แก้ไข 3 ธ.ค. 2569] สลับภาษา → วาดชื่อใหม่ */
+  const v1=$('g1').value,v2=$('g2').value;fillG1();$('g1').value=v1;fillG2();$('g2').value=v2;render();renderCmp();
+  if(typeof curId!=='undefined'&&curId!=null&&!$('detailCard').classList.contains('hide')){const r=ROWS.find(x=>x.id===curId);if(r)detail(r,true);}
+}catch(e){}});
 
 let sortKey='g1', sortDir=1, filtered=[];
 document.querySelectorAll('#tbl thead th').forEach(th=>th.onclick=()=>{
@@ -342,8 +356,8 @@ function render(){
   const K=['M','ASH','VM','FC','C','H','O','N','S','CL','LHV','HHV'];
   $('tb').innerHTML=show.map(r=>`<tr data-id="${r.id}" class="${selected.has(r.id)?'sel':''}">
     <td class="num">${r.id}</td>
-    <td class="mat" title="${r.full}">${r.mat}</td>
-    <td class="grp">${r.g2}</td>
+    <td class="mat" title="${r.full}">${nameCell(r)}</td>
+    <td class="grp">${tG(r.g2)}</td>
     ${K.map(k=>`<td class="num">${fmt(r[k], k==='CL'?0:2)}</td>`).join('')}
   </tr>`).join('');
   document.querySelectorAll('#tb tr').forEach(tr=>tr.onclick=(e)=>{
@@ -397,7 +411,7 @@ const SFD_MUSE={}; /* [แก้ไข 2 ธ.ค. 2569] ความชื้น
 function detail(r,keep){
   if(!r) return;
   $('detailCard').classList.remove('hide');
-  $('dTitle').textContent=`#${r.id} — ${r.mat}`;
+  $('dTitle').textContent=`#${r.id} — ${tN(r.mat)}${tN(r.mat)!==r.mat?' ('+r.mat+')':''}`;
   curId=r.id; setCmpBtn();
   const kv=(k,v,u,d)=> v===null||v===undefined?'':`<div class="kv"><span>${k}</span><span>${fmt(v,d===undefined?2:d)} <span class="unit">${u||''}</span></span></div>`;
   /* [แก้ไข 26 พ.ย. 2569] #1565 (WP-50C) ค่าที่คิดมาจาก fuelIdx(r) (ฟังก์ชันร่วมกับชั้น Pro) — ชื่อตัวแปรเดิม · ผลเท่าเดิม */
@@ -407,8 +421,8 @@ function detail(r,keep){
   const missList=[['B/A',tiOnly?[]:mBA],['Alkali Index',mAI],['Silica ratio',mSR]].filter(x=>x[1].length).map(x=>x[0]+' — '+x[1].map(k=>OXN[k]).join(', ')).join(' · ');
   let panes='';
   panes+=`<div class="pane"><h3>ข้อมูลทั่วไป</h3>
-    <div class="kv"><span>หมวดหลัก</span><span style="font-family:inherit">${r.g1}</span></div>
-    <div class="kv"><span>กลุ่มย่อย</span><span style="font-family:inherit">${r.g2}</span></div>
+    <div class="kv"><span>หมวดหลัก</span><span style="font-family:inherit">${tG(r.g1)}</span></div>
+    <div class="kv"><span>กลุ่มย่อย</span><span style="font-family:inherit">${tG(r.g2)}</span></div>
     ${r.yr?`<div class="kv"><span>ปีที่บันทึก</span><span>${r.yr}</span></div>`:''}
     <!-- [แก้ไข 2 ธ.ค. 2569] เอาลิงก์ "เปิดหน้าต้นทาง" ออกตามที่ อ.หนึ่ง สั่ง -->
     <div class="note" style="margin-top:8px">${r.full}</div></div>`;
@@ -482,7 +496,7 @@ function renderCmp(){
     ['SiO2 (%ash)','SiO2',2],['K2O (%ash)','K2O',2],['CaO (%ash)','CaO',2]];
   let h='<thead><tr><th>พารามิเตอร์</th>'+rs.map(r=>`<th class="num">#${r.id}</th>`).join('')+'</tr></thead><tbody>';
   P.forEach(([lab,k,d])=>{
-    h+=`<tr><td>${lab}</td>`+rs.map(r=>`<td class="${d===null?'':'num'}">${d===null?(r[k]||''):fmt(r[k],d)}</td>`).join('')+'</tr>';
+    h+=`<tr><td>${lab}</td>`+rs.map(r=>`<td class="${d===null?'':'num'}">${d===null?(k==='mat'?tN(r[k]||''):(k==='g1'||k==='g2')?tG(r[k]||''):(r[k]||'')):fmt(r[k],d)}</td>`).join('')+'</tr>';
   });
   $('cmpTbl').innerHTML=h+'</tbody>';
 }
