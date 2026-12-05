@@ -27,7 +27,7 @@ function block(ev){var t=ev.target;if(t&&t.closest&&t.closest('#teL0bar'))return
 function arm(){banner();kill();setInterval(function(){banner();kill();},1500);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',arm);else arm();
 })();</script>
-<script src="../lib/te-core.js?v=20261203a"></script>
+<script src="../lib/te-core.js?v=20261205d"></script>
     <script>
     window.MathJax = {
       tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
@@ -516,7 +516,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 <script>
     // [แก้ไข 10 ก.ย. 2569] รวมค่าอ้างอิง O₂ ในอากาศให้เป็นค่าเดียว (เดิม ASME/BS ใช้ 20.9 แต่ JIS/Tramp ใช้ 21)
-    const O2_AIR = 20.9; // dry air O₂ 20.9 %vol
+    // [แก้ไข 5 ธ.ค. 2569 · B8/R7T-04] O₂ ในอากาศแห้ง 20.95 %vol ตาม ASME PTC 4-2008 ข้อ 5-11 (เดิม 20.9) — ค่าเดียวกับ te-core (TE.COMB.O2_AIR) · JIS B 8222 ใช้ 21 ตามตัวบทของ JIS
+    const O2_AIR = (window.TE && TE.COMB && TE.COMB.O2_AIR > 0) ? TE.COMB.O2_AIR : 20.95; // dry air O₂ %vol
     // [แก้ไข 5 ต.ค. 2569 MAJOR v2.0] คลังเชื้อเพลิง v2 (te-core): 70 รายการ องค์ประกอบฐาน ar ครบ C H O N S เถ้า M สอดคล้อง BS 845
     //   ใช้ ASME/JIS ได้กับเชื้อเพลิงจากคลังแล้ว · ชีวมวลใช้ผลแล็ป Ref-Biomass Analysis · ระดับ Free = dropdown เท่านั้น (ค้นหา/ปรับความชื้นคลัง = Pro)
     const fuelDB = (function(){
@@ -779,7 +780,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         const LossRad = isFinite(LossRad_raw) ? LossRad_raw : 0;       // [แก้ไข 3 ต.ค. 2569 audit]
         // [แก้ไข 3 ต.ค. 2569 audit] ตรวจค่าที่เป็นไปไม่ได้ก่อนคำนวณ — แสดงกล่องเตือน (ไม่ใช้ alert) และไม่คำนวณ/ไม่ส่งออก ECM
         const boilerWarns = [], boilerErrs = [];
-        if(!isFinite(O2) || O2 < 0 || O2 >= O2_AIR) boilerErrs.push('O₂ ในไอเสีย = ' + (isFinite(O2) ? O2 + ' %' : '(ว่าง)') + ' — ต้องอยู่ระหว่าง 0 ถึง < ' + O2_AIR + ' % (dry basis) — O₂ ว่าง/≥ 20.9 % ทำให้ Loss 1 = 0 และ η สูงเกินจริง (เช่น 91 %) หรือ JIS > 100 %');
+        if(!isFinite(O2) || O2 < 0 || O2 >= O2_AIR) boilerErrs.push('O₂ ในไอเสีย = ' + (isFinite(O2) ? O2 + ' %' : '(ว่าง)') + ' — ต้องอยู่ระหว่าง 0 ถึง < ' + O2_AIR + ' % (dry basis) — O₂ ว่าง/≥ ' + O2_AIR + ' % ทำให้ Loss 1 = 0 และ η สูงเกินจริง (เช่น 91 %) หรือ JIS > 100 %');
         if(!isFinite(Tg) || !isFinite(Ta)) boilerErrs.push('กรุณากรอกอุณหภูมิไอเสีย T_g และอุณหภูมิอากาศ T_a');
         else if(Tg <= Ta) boilerErrs.push('T_g (' + Tg + ' °C) ≤ T_a (' + Ta + ' °C) — ค่าสูญเสียติดลบ เป็นไปไม่ได้');
         /* [แก้ไข 18 พ.ย. 2569] #340 คัดกรองอุณหภูมิอากาศ — เกณฑ์เดียวกับ Pro TH-BLR-01 v2.10 (qcRules): ไม่อุ่น Ta > 60 °C เตือน · > 200 °C หรือ RH ที่ Ta เป็นไปไม่ได้ = ไม่คำนวณ
@@ -856,6 +857,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         let T_avg=0, cp_CO2=0, cp_N2=0, cp_O2=0, cp_SO2=0, Cp_dg=0;
         let m_da=0, M_w=0, H_v=0, H_l=0, M_CO=0, n_dg_actual=0;
         let M_wA=0, asme_L2_fuel=0, asme_L2_air=0, asme_Luc=0, asme_UBC=0, asme_wA=0.013; // [แก้ไข 5 ต.ค. 2569 MAJOR v2.0]
+        let asme_EAshort=0, asme_MoDPc=0, asme_MoThA=0; // [แก้ไข 5 ธ.ค. 2569 · B8]
         let __unused=0; // [แก้ไข 3 ต.ค. 2569 audit] แยก Loss 2 ความชื้นเชื้อเพลิง (latent+sensible) / ความชื้นอากาศ (sensible)
 
         if(useAsmeRigorous && runASME) {
@@ -927,6 +929,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
             if(_r.valid){
                 asme_L1=_r.L1; Cp_dg=_r.detail.cpdg; asme_L2_fuel=_r.L2fuel; asme_L2_air=_r.L2air; asme_L2=_r.L2; asme_L3=_r.L3;
                 asme_Luc=_r.Luc; asme_UBC=_r.detail.UBC; asme_wA=_r.detail.wA; M_wA=_r.detail.MwA; M_dg=_r.detail.Mdg;
+                /* [แก้ไข 5 ธ.ค. 2569 · B8/R7T-04] ตัวเลขใน Calculation Steps ใช้ค่าชุดเดียวกับผล (te-core r1): EA ตาม ASME PTC 4-2008 Eq. (5-11-11) · อากาศแห้ง O₂ 20.95 % / N₂a 79.05 % */
+                if(isFinite(_r.detail.nDG)){ EA=_r.detail.EA; asme_EAshort=_r.detail.EAshort; asme_MoDPc=_r.detail.MoDPc; asme_MoThA=_r.detail.MoThA;
+                    m_CO2=_r.detail.mCO2; m_SO2=_r.detail.mSO2; m_O2_ex=_r.detail.mO2; m_N2_total=_r.detail.mN2; m_da=_r.detail.mDA;
+                    n_dg_actual=_r.detail.nDG; M_CO=n_dg_actual*(CO_ppm/1e6)*28.01; }
                 H_v=TE_STEAM.hSup(0.01,Tg); H_l=TE_STEAM.hLiq(1.01325,Ta); asme_Eff=_r.effHHV;
             }
         }
@@ -936,6 +942,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         let A0_jis=0, G0_jis=0, Gw_jis=0, m_jis=0, G_actual=0, L1_jis_kJ=0, L3_jis_kJ=0, L_latent_jis_kJ=0, z_jis_o=0, A0_mass=0, G0_mass=0, Gw_mass=0;
         
         let jis_Q_loss1_GCV=0, jis_Q_loss2_GCV=0, jis_Q_loss3_GCV=0;
+        /* [แก้ไข 5 ธ.ค. 2569 · B7/R7T-03] L₁ ของ JIS B 8222 = ความร้อนสัมผัสของไอเสียจริง (เปียก) G·c_g·(t_g − t_0) (JIS B 8222:2023 ข้อ 8.3 · ภาคผนวก G) — ไม่ใช่ไอเสียแห้ง
+           แยกแสดงเป็นส่วนก๊าซแห้ง G_dry·c_g·Δt (แถว 1) และส่วนไอน้ำ (G − G_dry)·c_g·Δt (รวมในแถว 2 กับความร้อนแฝง) — แบ่งตามปริมาตรด้วย c_g ค่าเดียวของมาตรฐาน · ผลรวมและ η ไม่เปลี่ยน */
+        let jis_L1dry_GCV=0, jis_L1h2o_GCV=0, jis_L1dry_NCV=0, jis_L1h2o_NCV=0, jis_split=false;
         let jis_Q_loss1_NCV=0, jis_Q_loss3_NCV=0;
 
         if(runJIS) {
@@ -973,7 +982,11 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
                 jis_Q_loss2_GCV = GCV > 0 ? (L_latent_jis_kJ / GCV) * 100 : 0;
                 jis_Q_loss3_GCV = GCV > 0 ? (L3_jis_kJ / GCV) * 100 : 0;
                 jis_Eff_H = 100 - (jis_Q_loss1_GCV + jis_Q_loss2_GCV + jis_Q_loss3_GCV + LossRad);
+                { const _fd = G_actual > 0 ? G_dry / G_actual : 1; jis_split = true;   /* [แก้ไข 5 ธ.ค. 2569 · B7] */
+                  jis_L1dry_GCV = jis_Q_loss1_GCV * _fd; jis_L1h2o_GCV = jis_Q_loss1_GCV - jis_L1dry_GCV;
+                  jis_L1dry_NCV = jis_Q_loss1_NCV * _fd; jis_L1h2o_NCV = jis_Q_loss1_NCV - jis_L1dry_NCV; }
             } else {
+                jis_L1dry_GCV = bs_L1; jis_L1h2o_GCV = 0;
                 jis_Q_loss1_GCV = bs_L1; jis_Q_loss2_GCV = bs_L2; jis_Q_loss3_GCV = bs_L3;
                 jis_Eff_H = bs_Eff_G;
                 jis_Eff_L = bs_Eff_N;
@@ -1037,6 +1050,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
             if(isFinite(_ti) && isFinite(_to) && _to <= _ti) boilerWarns.push('อุณหภูมิน้ำมันขาออก (' + _to + ' °C) ต้องสูงกว่าขาเข้า (' + _ti + ' °C) — ตรวจว่ากรอกสลับช่อง · ยังคิดวิธีตรงไม่ได้'); }
         // [แก้ไข 3 ต.ค. 2569] เก็บผลหลักไว้ให้ teBuildECM() ใช้ (ไม่เปลี่ยนการคำนวณเดิม)
         window.TE_BOILER_RES = { asme_Eff: asme_Eff, bs_Eff_G: bs_Eff_G, bs_Eff_N: bs_Eff_N, jis_Eff_H: jis_Eff_H, jis_Eff_L: jis_Eff_L,
+            jis_L1: jis_Q_loss1_GCV, jis_L1dry: jis_L1dry_GCV, jis_L1h2o: jis_L1h2o_GCV, jis_L2: jis_Q_loss2_GCV, jis_L3: jis_Q_loss3_GCV, asme_L1: asme_L1, asme_L2: asme_L2, asme_L3: asme_L3, asme_EA: EA, /* [แก้ไข 5 ธ.ค. 2569 · B7/B8] */
             bs_L1: bs_L1, bs_L2: bs_L2, bs_L3: bs_L3, bs_LX: bs_LX, LossRad: LossRad, Tg: Tg, Ta: Ta, O2: O2, CO_ppm: CO_ppm, Water_Pct: Water_Pct,
             F: F, Q_out: Q_out, dir_HHV: dir_HHV, dir_LHV: dir_LHV, isOilMode: isOilMode, hhv: mix.hhv, lhv: mix.lhv, k: mix.k, co2max: mix.co2, c: mix.c, tramp: null, aph: aphCr }; /* [แก้ไข 18 พ.ย. 2569] #340 +aph */ // [แก้ไข 3 ต.ค. 2569]
         // --- Render Result Table ---
@@ -1063,11 +1077,12 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         }
 
         addRow('1. Heat Loss Method (Indirect)', '', '', '', 'sub-header');
-        addRow('1. สูญเสียก๊าซไอเสีย (Q<sub>loss1</sub>)', runASME?asme_L1.toFixed(2)+'%':'', runBS?bs_L1.toFixed(2)+'%':'', runJIS?jis_Q_loss1_GCV.toFixed(2)+'%':'');
-        addRow('2. สูญเสียความชื้น (Q<sub>loss2</sub>)', runASME?asme_L2.toFixed(2)+'%':'', runBS?bs_L2.toFixed(2)+'%':'', runJIS?jis_Q_loss2_GCV.toFixed(2)+'%':'');
+        /* [แก้ไข 5 ธ.ค. 2569 · B7/R7T-03] แถว 1 = ไอเสียแห้งทุกคอลัมน์ · คอลัมน์ JIS: แถว 1 = ส่วนก๊าซแห้งของ L₁ · แถว 2 = ความร้อนแฝง + ส่วนไอน้ำของ L₁ (ผลรวมสองแถวและ η เท่าเดิม) */
+        addRow('1. สูญเสียก๊าซไอเสียแห้ง (Q<sub>loss1</sub>)', runASME?asme_L1.toFixed(2)+'%':'', runBS?bs_L1.toFixed(2)+'%':'', runJIS?jis_L1dry_GCV.toFixed(2)+'%':'');
+        addRow('2. สูญเสียความชื้น (Q<sub>loss2</sub>)', runASME?asme_L2.toFixed(2)+'%':'', runBS?bs_L2.toFixed(2)+'%':'', runJIS?(jis_Q_loss2_GCV + jis_L1h2o_GCV).toFixed(2)+'%':'');
         /* [แก้ไข 3 ธ.ค. 2569] A5 มติ อ.หนึ่ง: คง X (BS 845-1 §6.3.2 Note 1) แต่แสดงเป็นแถวแยก + แถวสูญเสียทางผนัง → แถวความสูญเสียรวมกัน = 100 − η (ฐาน GCV) ทุกคอลัมน์
            ASME รวมความชื้นอากาศไว้ใน Q₂ · JIS รวมไว้ในปริมาณก๊าซของ Q₁ — แสดงเป็นข้อความ ไม่แยกตัวเลข (ไม่แตะสูตร/ผล η) */
-        addRow('2.1 ความชื้นในอากาศเผาไหม้ (X)', runASME?'รวมใน Q₂':'', runBS?(bs_LX>0?bs_LX.toFixed(2)+'%':'0.00%'):'', runJIS?'รวมใน Q₁':'');
+        addRow('2.1 ความชื้นในอากาศเผาไหม้ (X)', runASME?'รวมใน Q₂':'', runBS?(bs_LX>0?bs_LX.toFixed(2)+'%':'0.00%'):'', runJIS?(jis_split?'รวมใน Q₂':'รวมใน Q₁'):'');
         addRow('3. สูญเสียเผาไหม้ไม่สมบูรณ์ (Q<sub>loss3</sub>)', runASME?asme_L3.toFixed(2)+'%':'', runBS?bs_L3.toFixed(2)+'%':'', runJIS?jis_Q_loss3_GCV.toFixed(2)+'%':'');
         if(runASME && asme_Luc>0) addRow('4. คาร์บอนไม่เผาไหม้ในเถ้า (Q<sub>uc</sub>) — ASME เท่านั้น', asme_Luc.toFixed(2)+'%', '', ''); // [แก้ไข 5 ต.ค. 2569 MAJOR v2.0]
         addRow('5. สูญเสียทางผนังและอื่นๆ (L<sub>rad</sub>)', runASME?LossRad.toFixed(2)+'%':'', runBS?LossRad.toFixed(2)+'%':'', runJIS?LossRad.toFixed(2)+'%':''); /* [แก้ไข 3 ธ.ค. 2569] A5 */
@@ -1114,7 +1129,11 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
             '<div>แถวความสูญเสียทุกแถวเป็น % ของ GCV — รวมกันได้ 100 − η (ฐาน HHV) ของแต่ละคอลัมน์ (ต่างได้ ±0.02 จุดจากการปัดเศษทศนิยม 2 ตำแหน่ง)</div>' +
             (runASME ? '<div>ASME PTC 4: ฐาน GCV (gross) — ความชื้นในอากาศเผาไหม้รวมอยู่ใน Q₂</div>' : '') +
             (runBS ? '<div>BS 845-1: ฐาน GCV (gross) และ NCV (net) ตามตัวบท — ความชื้นในอากาศเผาไหม้ X (§6.3.2 Note 1) แสดงเป็นแถวแยก</div>' : '') +
-            (runJIS ? '<div>JIS B 8222: คำนวณฐาน NCV (net) แล้วแสดงเทียบฐาน GCV — ความชื้นในอากาศเผาไหม้รวมอยู่ในปริมาณก๊าซของ Q₁</div>' : '') +
+            (runJIS ? (jis_split ? (function(){ const _L = (th, en) => (window.TE_I18N && TE_I18N.lang === 'en') ? en : th;   /* [แก้ไข 5 ธ.ค. 2569 · B7/R7T-03] */
+                return '<div>' + _L('JIS B 8222: คำนวณฐาน NCV (net) แล้วแสดงเทียบฐาน GCV — L₁ ของ JIS คือความร้อนสัมผัสของไอเสียจริง (เปียก) = ', 'JIS B 8222: computed on NCV (net) basis and shown converted to GCV — L₁ of JIS is the sensible heat of the actual (wet) flue gas = ') + jis_Q_loss1_GCV.toFixed(2) + ' % ' +
+                    _L('แยกแสดงเป็นส่วนก๊าซแห้ง ', 'shown split into a dry-gas part ') + jis_L1dry_GCV.toFixed(2) + ' % ' + _L('(แถว 1) และส่วนไอน้ำ ', '(row 1) and a water-vapour part ') + jis_L1h2o_GCV.toFixed(2) + ' % ' +
+                    _L('ซึ่งรวมอยู่ในแถว 2 กับความร้อนแฝง ', 'included in row 2 with the latent heat ') + jis_Q_loss2_GCV.toFixed(2) + ' % · ' + _L('ความชื้นในอากาศเผาไหม้อยู่ในส่วนไอน้ำ', 'moisture in combustion air is in the water-vapour part') + '</div>'; })()
+              : '<div>JIS B 8222: คำนวณฐาน NCV (net) แล้วแสดงเทียบฐาน GCV — ความชื้นในอากาศเผาไหม้รวมอยู่ในปริมาณก๊าซของ Q₁</div>') : '') +
             '</td></tr>'); }
 
         addRow('2. Input-Output Method (Direct)', '', '', '', 'sub-header');
@@ -1132,8 +1151,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         try{ window.teRefQc && window.teRefQc(mix, Tg, Ta, O2, CO_ppm, LossRad, CO2_act); }catch(e){ console.warn('refQc', e); }
 
         // --- Render MathJax Steps (Formula Layout Version) ---
-        let m_N2_fuel_disp = (n_N2 * 28.01);
-        let m_N2_air_disp  = (3.76 * n_O2_req * (1 + EA) * 28.01);
+        let m_N2_fuel_disp = (n_N2 * 28.013);
+        let m_N2_air_disp  = (asme_MoThA > 0) ? (m_N2_total - m_N2_fuel_disp) : (3.76 * n_O2_req * (1 + EA) * 28.01); // [แก้ไข 5 ธ.ค. 2569 · B8] N₂a ของอากาศ = 0.7905 × โมลอากาศ × 28.158
 
         let asmeHtml = "";
         if (useAsmeRigorous) {
@@ -1144,18 +1163,20 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
                     <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ M_{th} = 11.51(${C_f.toFixed(4)}) + 34.29\\left(${H_f.toFixed(4)} - \\frac{${O_f.toFixed(4)}}{8}\\right) + 4.32(${S_f.toFixed(4)}) \\]</div></div>
                     <div class="calc-row"><div class="calc-label">Calculation:</div><div class="calc-content">\\[ M_{th} = ${M_th.toFixed(4)} \\text{ kg/kg} \\]</div></div>
                     <hr style="border-top:1px dashed #eee; margin: 10px 0;">
-                    <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ EA = \\frac{O_2\\%}{20.9 - O_2\\%} \\quad \\text{(ASME PTC 4 — from flue gas } O_2\\text{)} \\]</div></div>
-                    <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ EA = \\frac{${O2}}{20.9 - ${O2}} \\]</div></div>
-                    <div class="calc-row"><div class="calc-label">Calculation:</div><div class="calc-content">\\[ EA = ${EA.toFixed(4)} \\quad (= ${(EA*100).toFixed(1)}\\%\\text{ excess air}) \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ EA = \\frac{O_2\\% \\,(Mo_{DPc} + 0.7905\\,Mo_{ThA})}{Mo_{ThA}\\,(20.95 - O_2\\%)} \\quad \\text{(ASME PTC 4-2008 Eq. 5-11-11, dry } O_2\\text{)} \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">Moles:</div><div class="calc-content">\\[ Mo_{DPc} = n_C + n_S + n_{N_2} = ${asme_MoDPc.toFixed(5)} , \\quad Mo_{ThA} = \\frac{n_{O_2,req}}{0.2095} = ${asme_MoThA.toFixed(5)} \\text{ kmol/kg} \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ EA = \\frac{${O2}\\,(${asme_MoDPc.toFixed(5)} + 0.7905 \\times ${asme_MoThA.toFixed(5)})}{${asme_MoThA.toFixed(5)}\\,(20.95 - ${O2})} \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">Calculation:</div><div class="calc-content">\\[ EA = ${EA.toFixed(4)} \\quad (= ${(EA*100).toFixed(1)}\\%\\text{ excess air}) \\qquad \\tfrac{O_2}{20.95 - O_2} = ${(asme_EAshort*100).toFixed(1)}\\% \\]</div></div>
+                    <div class="calc-row" style="background:#fff8e1; padding:6px; border-radius:4px; margin-top:6px;"><div class="calc-label" style="color:#b7770d;">Note:</div><div class="calc-content" style="color:#7a5200; font-size:0.88em;"><span class="te-ea-note">Mo<sub>DPc</sub> = โมลผลิตภัณฑ์แห้งจากเชื้อเพลิง (CO₂ + SO₂ + N₂) · Mo<sub>ThA</sub> = โมลอากาศแห้งทฤษฎี · อากาศแห้ง O₂ 20.95 % โดยปริมาตร — สูตรลัด O₂/(20.95 − O₂) ใช้ได้เฉพาะเมื่อไม่มีผลวิเคราะห์ธาตุ และให้ค่าสูงกว่า</span></div></div>
                 </div>
 
                 <div class="calc-step-box">
                     <h4 class="step-title">Step 2: Dry Flue Gas Mass (\\( M_{dg} \\))</h4>
-                    <div class="calc-row"><div class="calc-label">Components:</div><div class="calc-content">\\[ m_{CO_2} = n_C \\times 44.01, \\quad m_{SO_2} = n_S \\times 64.06, \\quad m_{O_2,ex} = EA \\cdot n_{O_2,req} \\times 32 \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">Components:</div><div class="calc-content">\\[ m_{CO_2} = n_C \\times 44.01, \\quad m_{SO_2} = n_S \\times 64.06, \\quad m_{O_2,ex} = EA \\cdot n_{O_2,req} \\times 31.998 \\]</div></div>
                     <div class="calc-row"><div class="calc-label">Calculation:</div><div class="calc-content">\\[ m_{CO_2} = ${m_CO2.toFixed(4)}, \\quad m_{SO_2} = ${m_SO2.toFixed(4)}, \\quad m_{O_2,ex} = ${m_O2_ex.toFixed(4)} \\text{ kg/kg} \\]</div></div>
                     <hr style="border-top:1px dashed #eee; margin: 10px 0;">
-                    <div class="calc-row"><div class="calc-label">N₂ (fuel):</div><div class="calc-content">\\[ m_{N_2,fuel} = n_{N_2} \\times 28.01 = ${m_N2_fuel_disp.toFixed(4)} \\text{ kg/kg} \\]</div></div>
-                    <div class="calc-row"><div class="calc-label">N₂ (air):</div><div class="calc-content">\\[ m_{N_2,air} = 3.76 \\times n_{O_2,req} \\times (1+EA) \\times 28.01 = ${m_N2_air_disp.toFixed(4)} \\text{ kg/kg} \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">N₂ (fuel):</div><div class="calc-content">\\[ m_{N_2,fuel} = n_{N_2} \\times 28.013 = ${m_N2_fuel_disp.toFixed(4)} \\text{ kg/kg} \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">N₂ (air):</div><div class="calc-content">\\[ m_{N_2a,air} = 0.7905 \\times Mo_{ThA} \\times (1+EA) \\times 28.158 = ${m_N2_air_disp.toFixed(4)} \\text{ kg/kg} \\]</div></div>
                     <div class="calc-row"><div class="calc-label">N₂ total:</div><div class="calc-content">\\[ m_{N_2} = ${m_N2_fuel_disp.toFixed(4)} + ${m_N2_air_disp.toFixed(4)} = ${m_N2_total.toFixed(4)} \\text{ kg/kg} \\]</div></div>
                     <hr style="border-top:1px dashed #eee; margin: 10px 0;">
                     <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ M_{dg} = m_{CO_2} + m_{SO_2} + m_{O_2,ex} + m_{N_2} \\]</div></div>
@@ -1184,7 +1205,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
                 <div class="calc-step-box">
                     <h4 class="step-title">Step 5: Moisture & Hydrogen Combustion Loss (\\( Q_{loss2} \\))</h4>
                     <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ M_w = 8.936\\,H_f + M_f \\;,\\quad M_{w,A} = w_A \\cdot M_{da} \\quad [\\text{kg/kg fuel}] \\]</div></div><!-- [แก้ไข 3 ต.ค. 2569 audit] แยกความชื้นอากาศ -->
-                    <div class="calc-row"><div class="calc-label">Dry air mass:</div><div class="calc-content">\\[ M_{da} = 4.76 \\times n_{O_2,req} \\times (1+EA) \\times 28.97 = ${m_da.toFixed(4)} \\text{ kg/kg} \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">Dry air mass:</div><div class="calc-content">\\[ M_{da} = Mo_{ThA} \\times (1+EA) \\times 28.9625 = ${m_da.toFixed(4)} \\text{ kg/kg} \\]</div></div>
                     <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ M_w = 8.936(${H_f.toFixed(4)}) + ${M_f.toFixed(4)} = ${M_w.toFixed(4)} \\;,\\quad M_{w,A} = ${asme_wA.toFixed(4)}(${m_da.toFixed(4)}) = ${M_wA.toFixed(4)} \\text{ kg/kg} \\]</div></div>
                     <hr style="border-top:1px dashed #eee; margin: 10px 0;">
                     <div class="calc-row"><div class="calc-label">Enthalpy:</div><div class="calc-content">\\[ H_{v,T_g} = h_{IF97}(0.01\\,bar,T_g) = ${H_v.toFixed(2)} \\text{ kJ/kg}, \\quad H_{l,T_a} = h_{IF97}(1.013\\,bar,T_a) = ${H_l.toFixed(2)} \\text{ kJ/kg} \\]</div></div>
@@ -1195,7 +1216,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
                 <div class="calc-step-box">
                     <h4 class="step-title">Step 6: Unburned CO Loss (\\( Q_{loss3} \\)) — LHV<sub>CO</sub> = 10,160 kJ/kg</h4>
-                    <div class="calc-row"><div class="calc-label">Moles dry gas:</div><div class="calc-content">\\[ n_{dg,act} = n_C + n_S + n_{N_2} + 3.76 \\cdot n_{O_2,req}(1+EA) = ${n_dg_actual.toFixed(4)} \\text{ mol/kg} \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">Moles dry gas:</div><div class="calc-content">\\[ n_{dg,act} = Mo_{DPc} + 0.7905\\,Mo_{ThA}(1+EA) + EA \\cdot n_{O_2,req} = ${n_dg_actual.toFixed(4)} \\text{ mol/kg} \\]</div></div>
                     <div class="calc-row"><div class="calc-label">CO mass:</div><div class="calc-content">\\[ M_{CO} = n_{dg,act} \\times \\frac{CO_{ppm}}{10^6} \\times 28.01 = ${n_dg_actual.toFixed(4)} \\times \\frac{${CO_ppm}}{10^6} \\times 28.01 = ${M_CO.toFixed(6)} \\text{ kg/kg} \\]</div></div>
                     <hr style="border-top:1px dashed #eee; margin: 10px 0;">
                     <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ Q_{loss3} = \\frac{M_{CO} \\times LHV_{CO}}{GCV} \\times 100 = \\frac{M_{CO} \\times 10{,}160}{GCV} \\times 100 \\]</div></div>
@@ -1218,8 +1239,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         let bsHtml = `
             <div class="calc-step-box">
                 <h4 class="step-title">Step 1: Siegert Constants & Actual CO₂</h4>
-                <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ CO_{2(act)} = CO_{2(max)} \\times \\frac{20.9 - O_2\\%}{20.9} \\]</div></div>
-                <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ CO_{2(act)} = ${mix.co2.toFixed(2)} \\times \\frac{20.9 - ${O2}}{20.9} = ${CO2_act.toFixed(2)}\\% \\]</div></div>
+                <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ CO_{2(act)} = CO_{2(max)} \\times \\frac{20.95 - O_2\\%}{20.95} \\]</div></div>
+                <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ CO_{2(act)} = ${mix.co2.toFixed(2)} \\times \\frac{20.95 - ${O2}}{20.95} = ${CO2_act.toFixed(2)}\\% \\]</div></div>
                 <hr style="border-top:1px dashed #eee; margin: 10px 0;">
                 <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ K_{gr} = \\frac{25.5 \\times C_{fraction}}{GCV_{MJ/kg}} \\quad \\text{(Siegert fuel constant)} \\]</div></div>
                 <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ K_{gr} = \\frac{25.5 \\times ${C_f.toFixed(4)}}{${(GCV/1000).toFixed(3)}} = ${mix.k.toFixed(4)} \\]</div></div>
@@ -1320,6 +1341,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
                     <hr style="border-top:1px dashed #eee; margin: 10px 0;">
                     <div class="calc-row"><div class="calc-label">Loss (NCV):</div><div class="calc-content">\\[ Q_{loss1(NCV)} = \\frac{${L1_jis_kJ.toFixed(2)}}{${NCV.toFixed(2)}} \\times 100 = ${jis_Q_loss1_NCV.toFixed(2)}\\% \\]</div></div>
                     <div class="calc-row"><div class="calc-label">Loss (GCV):</div><div class="calc-content">\\[ Q_{loss1(GCV)} = \\frac{${L1_jis_kJ.toFixed(2)}}{${GCV.toFixed(2)}} \\times 100 = ${jis_Q_loss1_GCV.toFixed(2)}\\% \\]</div></div>
+                    <hr style="border-top:1px dashed #eee; margin: 10px 0;">
+                    <div class="calc-row"><div class="calc-label">${_L('ส่วนก๊าซแห้ง','Dry-gas part')}:</div><div class="calc-content">\\[ L_{1,dry} = G_{dry} \\times c_g \\times (T_g - T_a) = ${G_dry_jis.toFixed(4)} \\times 1.38 \\times (${Tg} - ${Ta}) = ${(G_dry_jis*1.38*(Tg-Ta)).toFixed(2)} \\text{ kJ/kg} \\;\\rightarrow\\; ${jis_L1dry_NCV.toFixed(2)}\\% \\text{ NCV} ,\\; ${jis_L1dry_GCV.toFixed(2)}\\% \\text{ GCV} \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">${_L('ส่วนไอน้ำ','Water-vapour part')}:</div><div class="calc-content">\\[ L_{1,H_2O} = (G - G_{dry}) \\times c_g \\times (T_g - T_a) = ${(G_actual-G_dry_jis).toFixed(4)} \\times 1.38 \\times (${Tg} - ${Ta}) = ${((G_actual-G_dry_jis)*1.38*(Tg-Ta)).toFixed(2)} \\text{ kJ/kg} \\;\\rightarrow\\; ${jis_L1h2o_NCV.toFixed(2)}\\% \\text{ NCV} ,\\; ${jis_L1h2o_GCV.toFixed(2)}\\% \\text{ GCV} \\]</div></div>
+                    <div class="calc-row" style="background:#fff8e1; padding:6px; border-radius:4px; margin-top:6px;"><div class="calc-label" style="color:#b7770d;">Note:</div><div class="calc-content" style="color:#7a5200; font-size:0.88em;">${_L('L<sub>1</sub> ของ JIS B 8222 คือความร้อนสัมผัสของไอเสียจริง (เปียก) ซึ่งรวมไอน้ำจากเชื้อเพลิงและความชื้นอากาศ (JIS B 8222:2023 ข้อ 8.3 · ความร้อนจำเพาะ c<sub>g</sub> ตามภาคผนวก G) — ตารางเปรียบเทียบแสดงส่วนก๊าซแห้งในแถว 1 และส่วนไอน้ำรวมกับความร้อนแฝงในแถว 2 เพื่อเทียบกับ ASME PTC 4 และ BS 845-1 ได้ การแบ่งใช้สัดส่วนปริมาตรกับ c<sub>g</sub> ค่าเดียว (ค่าแนวทางของเครื่องมือ) ผลรวมและประสิทธิภาพไม่เปลี่ยน','L<sub>1</sub> of JIS B 8222 is the sensible heat of the actual (wet) flue gas, including water vapour from the fuel and from air humidity (JIS B 8222:2023 cl. 8.3 · specific heat c<sub>g</sub> per Annex G) — the comparison table shows the dry-gas part in row 1 and the water-vapour part together with the latent heat in row 2 so that it can be compared with ASME PTC 4 and BS 845-1. The split is by volume share with the single c<sub>g</sub> (tool guideline value); the total and the efficiency are unchanged')}</div></div>
                 </div>
 
                 <div class="calc-step-box">
@@ -1382,14 +1407,16 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
             const fanMass     = fanVol * airDensity;             // kg/h
 
             // Excess air จาก O₂ ที่วัดจริง (ดึง O2 จากด้านบน)
-            const eaAct     = (O2_AIR - O2) > 0 ? (O2 / (O2_AIR - O2)) * 100 : 0;  // % — [แก้ไข 10 ก.ย. 2569] เดิมใช้ 21 → O2_AIR
+            /* [แก้ไข 5 ธ.ค. 2569 · B8/R7T-04] อากาศส่วนเกินตาม ASME PTC 4-2008 Eq. (5-11-11) เมื่อมีผลวิเคราะห์ธาตุ (ไม่มี → สูตรลัด O₂/(20.95 − O₂)) · O₂ เทียบเท่าของพัดลม = สมการเดียวกันแก้กลับ */
+            const _fEA = (useAsmeRigorous && TE.COMB.eaTerms) ? {c:mix.c,h:mix.h,o:mix.o,n:mix.n,s:mix.s,ash:mix.ash||0,m:mix.m} : null;
+            const eaAct     = (O2_AIR - O2) > 0 ? TE.COMB.excessAir(O2, _fEA) * 100 : 0;  // %
             const totalMass = stoichTotal * (1 + eaAct/100);     // kg/h
             let   leakMass  = totalMass - fanMass;
             if (leakMass < 0) leakMass = 0;
 
             // Excess air เสมือนถ้ามาจากพัดลมล้วน (ไม่มีรั่ว)
             const eaFan = stoichTotal > 0 ? (fanMass/stoichTotal - 1) * 100 : 0;
-            const o2Fan = eaFan > 0 ? (eaFan/(100+eaFan)) * O2_AIR : 0; // [แก้ไข 10 ก.ย. 2569] เดิมใช้ 21 → O2_AIR
+            const o2Fan = eaFan > 0 ? TE.COMB.o2FromEA(eaFan/100, _fEA) : 0; // [แก้ไข 5 ธ.ค. 2569 · B8]
             const leakPct = totalMass > 0 ? (leakMass/totalMass) * 100 : 0;
 
             // ---- การสูญเสียความร้อนรายกรณี ด้วย BS845 Siegert จาก mix จริง ----
@@ -1543,7 +1570,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         const c0 = r.detail.CO2dry, dB = CO2bs - c0, q = r.qc.CO2;
         let h = '<table class="res-table"><tr><th style="text-align:left">แหล่งค่า CO₂ (% แห้ง)</th><th>CO₂</th><th>Δ จากสมดุลมวล</th><th>ผล</th></tr>'+
             '<tr><td style="text-align:left">สมดุลมวล (ผลวิเคราะห์ธาตุ + O₂ + CO ที่วัด)</td><td><b>'+f2(c0)+'</b></td><td>–</td><td>ค่าอ้างอิง</td></tr>'+
-            '<tr><td style="text-align:left">BS 845-1: CO₂max·(20.9−O₂)/20.9</td><td>'+f2(CO2bs)+'</td><td>'+sg(dB)+'</td><td style="color:'+col[st(dB)]+';font-weight:bold">'+txt[st(dB)]+'</td></tr>'+
+            '<tr><td style="text-align:left">BS 845-1: CO₂max·(20.95−O₂)/20.95</td><td>'+f2(CO2bs)+'</td><td>'+sg(dB)+'</td><td style="color:'+col[st(dB)]+';font-weight:bold">'+txt[st(dB)]+'</td></tr>'+
             (q.status !== 'none' ? '<tr><td style="text-align:left">ค่าวัดได้ (analyzer)</td><td>'+f2(q.meas)+'</td><td>'+sg(q.d)+'</td><td style="color:'+col[q.status]+';font-weight:bold">'+txt[q.status]+'</td></tr>'
               : '<tr><td colspan="4" style="text-align:left;color:#5b6b7b">กรอก “CO₂ ที่วัดได้” เพื่อตรวจเครื่องวัด/อากาศรั่วเข้าจุดเก็บตัวอย่าง</td></tr>')+'</table>'+
             '<div class="hint">เกณฑ์ |Δ| ≤ 0.5 จุด สอดคล้อง · ≤ 1.0 ควรตรวจ · เกินนั้นไม่สอดคล้อง — CO₂ วัดได้ต่ำกว่าสมดุลมวลมาก มักเกิดจากอากาศรั่วเข้าท่อเก็บตัวอย่าง เครื่องวัดคลาดเคลื่อน หรือผลวิเคราะห์ธาตุไม่ตรงเชื้อเพลิงจริง · อากาศส่วนเกินจากสมดุลมวล '+r.detail.EA.toFixed(1)+' %</div>';
@@ -2130,6 +2157,7 @@ if(window.TE_I18N)TE_I18N.set({
 [/^(\s*)(-?\d[\d,]*\.?\d*)\s+Palm\s+tree\s+\(ต้นปาล์ม\)(\s*)$/,"$1$2 Palm tree$3"],
 [/^(\s*)(-?\d[\d,]*\.?\d*)\s+Corncob\s+\(ซังข้าวโพด\)(\s*)$/,"$1$2 Corncob$3"],
 [/^(\s*)kg\/m³\s+\(ที่\s+(-?\d[\d,]*\.?\d*)°C,\s+RH\s+(-?\d[\d,]*\.?\d*)%\)(\s*)$/,"$1kg/m³ (at $2°C, RH $3%)$4"],
+[/^(\s*)(-?\d[\d,]*\.?\d*)\s+สูญเสียก๊าซไอเสียแห้ง\s+\(Q(\s*)$/,"$1$2 Dry flue gas loss (Q$3"],
 [/^(\s*)(-?\d[\d,]*\.?\d*)\s+สูญเสียก๊าซไอเสีย\s+\(Q(\s*)$/,"$1$2 Flue gas loss (Q$3"],
 [/^(\s*)(-?\d[\d,]*\.?\d*)\s+Cane\s+trash\s+\(ใบอ้อย\)(\s*)$/,"$1$2 Cane trash$3"],
 [/^(\s*)(-?\d[\d,]*\.?\d*)\s+Methanol\s+\(เมทานอล\)(\s*)$/,"$1$2 Methanol$3"],
