@@ -175,6 +175,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     <div class="btn-row">
       <button class="btn" onclick="runModel()">▶️ คำนวณ (Solve)</button>
       <button class="btn secondary" onclick="loadExample()">📋 ตัวอย่าง: เตา Reheating เหล็ก 12 t/h</button>
+      <button class="btn secondary" onclick="loadExampleREV()">📋 ตัวอย่าง: เตาหลอมอะลูมิเนียมแบบสะท้อนความร้อน 2 t/h</button><!-- [แก้ไข 6 ธ.ค. 2569] ตัวอย่างที่ 2 (ค่าเดียวกับตัวอย่าง REV ของการ์ด Pro TH-FUR-01) -->
       <button class="btn secondary" onclick="exportJSON()">💾 บันทึกงาน (.json)</button>
       <button class="btn secondary" onclick="document.getElementById('importFile').click()">📂 โหลดงาน (.json)</button>
       <input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="importJSON(this)">
@@ -245,9 +246,12 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 </div>
 <!-- ระยะ 2-12: เครื่องยนต์กลาง Triple E -->
-<script src="../lib/te-core.js?v=20261205e"></script>
+<script src="../lib/te-core.js?v=20261206a"></script>
 <script>
 /* ระยะ 2-12: ฟิสิกส์เตาย้ายเข้า te-core — TE.FURN (ห้ามแก้ตัวเลขในหน้านี้) */
+/* [แก้ไข 6 ธ.ค. 2569] วัสดุที่มีความร้อนปฏิกิริยา/CO₂ จากวัตถุดิบ (ปูนขาว · ปูนเม็ด · วัตถุดิบแก้ว) อยู่ในการ์ด Pro เท่านั้น — เครื่องมือนี้ไม่มีช่องคิด CO₂ จากวัตถุดิบ จึงไม่แสดง (ไฟล์งานเดิมไม่มีวัสดุเหล่านี้) */
+function FREE_FUEL_OK(k){return k!=='coke';}
+function FREE_MAT_OK(k,m){return !((m&&(+m.q_rxn>0||+m.co2>0)));}
 var FUELS=TE.FURN.FUELS,MATERIALS=TE.FURN.MATERIALS,lhvFromHHV=TE.FURN.lhvFromHHV,availableHeat=TE.FURN.availableHeat,solvePH=TE.FURN.solvePH;
 </script>
 <script>
@@ -336,7 +340,8 @@ function applyHints(){
 }
 // ---- fuel preset ----
 function initFuelSelect(){
-  $('fuelKey').innerHTML=Object.entries(FUELS).map(([k,f])=>`<option value="${k}">${f.name}</option>`).join('');
+  /* [แก้ไข 6 ธ.ค. 2569] te-core r2 เพิ่มโค้กใน TE_FURN.FUELS (ใช้กับคิวโปลา/เตาเผาปูนขาวในการ์ด Pro TH-FUR-01) — เครื่องมือนี้ (เตาอุ่นเหล็ก/เตาหลอมสะท้อนความร้อน) คงรายการเชื้อเพลิงเดิม */
+  $('fuelKey').innerHTML=Object.entries(FUELS).filter(([k])=>FREE_FUEL_OK(k)).map(([k,f])=>`<option value="${k}">${f.name}</option>`).join('');
 }
 
 /* [แก้ไข 18 พ.ย. 2569] #366 มติ R6-02 — EF เชื้อเพลิงของเตา
@@ -409,7 +414,7 @@ function syncWallTa(){
 function buildLossCards(){
   let h='';
   h+=lossCardHTML('charge',
-    `<div class="field"><label>วัสดุ</label><select id="charge_mat" onchange="applyMaterial()">${Object.entries(MATERIALS).map(([k,m])=>`<option value="${k}">${m.name}</option>`).join('')}</select></div>`+
+    `<div class="field"><label>วัสดุ</label><select id="charge_mat" onchange="applyMaterial()">${Object.entries(MATERIALS).filter(([k,m])=>FREE_MAT_OK(k,m)).map(([k,m])=>`<option value="${k}">${m.name}</option>`).join('')}</select></div>`+
     F('charge_m','อัตราป้อน','kg/h',12000)+F('charge_t_in','อุณหภูมิเข้า','°C',30)+F('charge_t_out','อุณหภูมิออก','°C',1150)+
     F('charge_cps','cp ของแข็ง','kJ/kg·K',0.68)+F('charge_cpl','cp เหลว','kJ/kg·K',0.82)+F('charge_tmelt','จุดหลอมเหลว','°C',1510)+F('charge_lf','ความร้อนแฝงหลอม','kJ/kg',247)+   /* [แก้ไข 18 พ.ย. 2569] #371 ค่าตั้งต้นเหล็กตาม NIST-JANAF Fe (เดิม 0.62 / 0.80 / 272) */
     
@@ -628,8 +633,38 @@ function auditKPIHTML(R){
    </div>
    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 4px">${bench}</div>
    <div style="font-size:11px;color:var(--muted);margin:0 0 14px">ช่วง η และเกณฑ์อ้างอิงหน้างานเป็นค่าแนวทางของเครื่องมือ (ไม่มีมาตรฐานกำหนดตัวเลข) — ใช้เทียบเบื้องต้น<!-- [แก้ไข 18 พ.ย. 2569] #365 --><br><span>ป้ายบอกระดับประสิทธิภาพเท่านั้น ไม่ได้บอกว่าเตามีอุปกรณ์นำความร้อนกลับ — ดูแถว Recuperator Effectiveness ด้านบน</span><br><span>เทียบช่วงอ้างอิง: BEE (อินเดีย) Guide Book 2 บทที่ 4 ตาราง 4.1 ประสิทธิภาพเตาอุตสาหกรรมทั่วไป (เตาต่อเนื่องอุณหภูมิต่ำ 15–25 % · เตา pusher/rotary อุณหภูมิสูง 7–15 %) และตัวอย่างเตาอุ่นเหล็กในบทเดียวกันได้ราว 25 % · U.S. DOE/BCS (มี.ค. 2008) Waste Heat Recovery ตาราง 2: การอุ่นอากาศเผาไหม้เพิ่มประสิทธิภาพเตาได้ถึงราว 50 %</span> — <a href="https://www.beeindia.gov.in/sites/default/files/2Ch4.pdf" target="_blank" rel="noopener">beeindia.gov.in/sites/default/files/2Ch4.pdf</a> · <a href="https://www1.eere.energy.gov/manufacturing/intensiveprocesses/pdfs/waste_heat_recovery.pdf" target="_blank" rel="noopener">eere.energy.gov/…/waste_heat_recovery.pdf</a></div>
+   ${benchRefHTML(R)}
    <div class="section-title">กราฟความไวต่อ %O₂ — Available Heat และประสิทธิภาพเตา (คำนวณจาก engine จริง)</div>
    ${o2CurveSVG(R)}`;
+}
+/* [แก้ไข 6 ธ.ค. 2569] เทียบช่วงอ้างอิงที่มีแหล่ง (ตรงกับการ์ด Pro TH-FUR-01 BENCH_T ชนิด PSH/WBF/RHF และ REV) — แถบ η 4 ระดับด้านบนคงไว้ (BEE + U.S. DOE/BCS 2008)
+   reheat → SEC ฐาน LHV เทียบ EU BAT Conclusions FMP (Decision (EU) 2022/2110) ตาราง 1.1 (อุ่นเหล็กก่อนรีดร้อน 0.6–2.2 GJ/ตัน ตามผลิตภัณฑ์)
+   melt → η ฐาน LHV เทียบ U.S. DOE Advanced Melting Technologies (2005) Exhibit 1 (เตาหลอมอะลูมิเนียมแบบสะท้อนความร้อนใช้ก๊าซ 30–45 %) · ผลวัดหน้างาน 26–29 % (Du et al., Energy 2006)
+   เตาชนิดอื่น (อบชุบ เตาหลอมโลหะอื่น) ไม่มีช่วงเฉพาะในเครื่องมือนี้ — ดูการ์ด Pro */
+function benchRefHTML(R){
+  const T=(th,en)=>(window.TE_I18N&&TE_I18N.lang==='en')?en:th;
+  const f=fmt,tph=R.chargeM/1000,melt=R.ftype==='melt';
+  const pill=(t,c)=>`<span style="display:inline-block;border:2px solid ${c};color:${c};border-radius:999px;padding:1px 10px;font-weight:700">${t}</span>`;
+  const OK='var(--ok)',WARN='var(--warn)',BAD='var(--danger)',BLUE='#1a6fb5';
+  let val,unit,lab,rng,st,ref,src,scope;
+  if(melt){val=R.effGrossLHV;unit='%';lab=T('η เตา ฐาน LHV (ความร้อนเข้าชิ้นงาน ÷ เชื้อเพลิง)','Furnace η, LHV basis (heat to charge ÷ fuel)');rng='30–45 %';
+    st=!(val>0)?'—':val<26?pill(T('ต่ำกว่าช่วงอ้างอิง — ควรหาสาเหตุ','Below the reference range — find the cause'),BAD):val<30?pill(T('ต่ำกว่าช่วงอ้างอิง 30–45 % แต่อยู่ในระดับที่วัดได้จริงหน้างาน (26–29 %)','Below the 30–45 % reference but at the level actually measured on site (26–29 %)'),WARN):val<=45?pill(T('อยู่ในช่วงอ้างอิง','Within the reference range'),OK):pill(T('สูงกว่าช่วงอ้างอิง — ทวนค่าที่กรอก/วัดและขอบเขตสมดุล','Above the reference range — re-check inputs/measurements and the balance boundary'),BLUE);
+    ref=T('ช่วงอ้างอิงประสิทธิภาพความร้อนของเตาหลอมอะลูมิเนียมแบบสะท้อนความร้อนใช้ก๊าซ 30–45 % · ผลวัดหน้างานจริง 26–29 %','Reference thermal efficiency of gas-fired reverberatory aluminium melters 30–45 % · field measurements 26–29 %');
+    src=T('U.S. DOE, Advanced Melting Technologies: Energy Saving Concepts and Opportunities for the Metal Casting Industry (2005) Exhibit 1 · ผลวัดหน้างาน: Du et al., Energy (2006)','U.S. DOE, Advanced Melting Technologies: Energy Saving Concepts and Opportunities for the Metal Casting Industry (2005), Exhibit 1 · field measurement: Du et al., Energy (2006)');
+    scope=T('ใช้กับเตาหลอมอะลูมิเนียมแบบสะท้อนความร้อน — เตาหลอมชนิดอื่นมีช่วงต่างกัน (ดูการ์ด Pro)','Applies to aluminium reverberatory melters — other melters have different ranges (see the Pro card)');}
+  else{val=tph>0?R.grossLHV*3.6/tph/1000:null;unit=T('GJ/ตัน','GJ/t');lab=T('SEC ฐาน LHV','SEC, LHV basis');rng='0.6–2.2 '+unit;
+    st=val==null?T('— ใส่อัตราป้อนชิ้นงานเพื่อเทียบ','— enter the charge rate to compare'):val<0.6?pill(T('ต่ำกว่าช่วงอ้างอิง — ทวนค่าที่กรอก/วัดและขอบเขตสมดุล','Below the reference range — re-check inputs/measurements and the balance boundary'),BLUE):val<=2.2?pill(T('อยู่ในช่วงอ้างอิง','Within the reference range'),OK):pill(T('สูงกว่าช่วงอ้างอิง — ควรหาสาเหตุ','Above the reference range — find the cause'),BAD);
+    ref=T('ช่วงอ้างอิงพลังงานจำเพาะของการอุ่นเหล็กก่อนรีดร้อน (ค่าเฉลี่ยทั้งปี) ตามผลิตภัณฑ์: บีม บิลเล็ต ราง ท่อ 1.4–2.2 · เหล็กเส้น เหล็กลวด 0.6–1.9 · คอยล์รีดร้อน 1.2–1.5 · แผ่นหนา 1.4–2.0 GJ/ตัน (เหล็กกล้าผสมสูง ค่าด้านบนสูงกว่านี้ได้) — แถบสีเทียบกับกรอบรวม 0.6–2.2 ให้อ่านช่วงของผลิตภัณฑ์ที่ตรงกับโรงงานประกอบ',
+      'Reference specific energy for feedstock reheating before hot rolling (yearly average) by product: beams, billets, rails, tubes 1.4–2.2 · bars, rods 0.6–1.9 · hot-rolled coils 1.2–1.5 · heavy plates 1.4–2.0 GJ/t (the upper end can be higher for high-alloy steel) — the verdict uses the overall envelope 0.6–2.2; read the range of the product that matches the plant');
+    src=T('EU BAT Conclusions อุตสาหกรรมแปรรูปโลหะกลุ่มเหล็ก (FMP) — Commission Implementing Decision (EU) 2022/2110 ตาราง 1.1','EU BAT Conclusions for the Ferrous Metals Processing Industry (FMP) — Commission Implementing Decision (EU) 2022/2110, Table 1.1');
+    scope=T('ใช้กับเตาอุ่นเหล็กก่อนรีดร้อน — เตาอบชุบมีช่วงต่างกัน (ดูการ์ด Pro)','Applies to reheating furnaces before hot rolling — heat-treatment furnaces have a different range (see the Pro card)');}
+  const nt=x=>`<div class="note" style="margin-top:4px">${x}</div>`;
+  return `<div class="sum-box" style="margin:8px 0"><div class="head">${T('เทียบช่วงอ้างอิงที่มีแหล่ง','Comparison with a sourced reference range')}</div>
+    <div class="row"><span class="k">${lab}</span><span class="v big">${val!=null&&isFinite(val)?f(val,melt?1:2)+' '+unit:'—'}</span></div>
+    <div class="row"><span class="k">${T('ช่วงอ้างอิงที่ใช้ตัดสิน','Range used for the verdict')}</span><span class="v">${rng}</span></div>
+    <div class="row"><span class="k">${T('ผลเทียบ','Comparison')}</span><span class="v">${st}</span></div></div>`+
+    nt(ref)+nt(T('อ้างอิง: ','Reference: ')+src)+nt(scope+T(' · วิธีเทียบ: ใช้พลังงานเชื้อเพลิงฐาน LHV (ค่าแนวทางของเครื่องมือ — ตารางอ้างอิงไม่ได้ระบุฐานค่าความร้อนไว้) · ช่วงอ้างอิงส่วนใหญ่เป็นค่าเฉลี่ยทั้งปี ส่วนเครื่องมือคิดสภาวะเดินคงตัว ค่าเฉลี่ยทั้งปีของเตาเดียวกันจึงสูงกว่าผลนี้ได้',
+      ' · Method: fuel energy on an LHV basis (tool guidance — the reference tables do not state the heating-value basis) · reference ranges are mostly yearly averages while the tool calculates steady operation, so the yearly average of the same furnace can be higher than this result'));
 }
 function o2CurveSVG(R){
   const W=1150,H=300,pl=60,pr=30,pt=24,pb=42;
@@ -1016,6 +1051,7 @@ function importJSON(input){
 }
 // ---- example: reheating furnace 12 t/h ----
 function loadExample(){
+  if($('ftype'))$('ftype').value='reheat'; /* [แก้ไข 6 ธ.ค. 2569] มีตัวอย่างเตาหลอมแล้ว — ตัวอย่างนี้ตั้งชนิดเตากลับเป็นเตาให้ความร้อน */
   $('fuelKey').value='ng';applyFuelPreset();
   $('hr').value=6000;$('c_fuel').value=350;furnApplyEF(true);$('basis').value='HHV';   /* [แก้ไข 18 พ.ย. 2569] #366 เดิม EF 56.1 (CO₂ อย่างเดียว) → ค่าตั้งต้น NG จาก TE_EF 56.2 kgCO₂e/GJ */
   $('o2d').value=5;$('t_flue').value=950;$('t_air').value=30; /* [แก้ไข 17 พ.ย. 2569] ผลตรวจรอบ 5: ตัวอย่างไม่อุ่นอากาศแต่ปล่อง 600 °C ได้ Excellent — เตาให้ความร้อนไม่มี recuperator ไอเสียออกราว 900–1,000 °C */$('t_amb').value=30;$('humid').value=0.016;
@@ -1030,6 +1066,28 @@ function loadExample(){
   saveActive();
   $('setupMsg').style.display='block';
   $('setupMsg').innerHTML='โหลดตัวอย่างเตา Reheating เหล็ก 12 t/h (NG, O₂ 5%, ปล่อง 950°C) แล้ว — กดคำนวณ · ลองเพิ่มมาตรการ: ลด O₂ เหลือ 2.5% หรืออุ่นอากาศเป็น 350°C ด้วย recuperator';
+}
+/* [แก้ไข 6 ธ.ค. 2569] ตัวอย่างที่ 2: เตาหลอมอะลูมิเนียมแบบสะท้อนความร้อน — ค่าเดียวกับตัวอย่าง REV ของการ์ด Pro TH-FUR-01 (ข้อมูลสมมุติ ไม่ใช่ของโรงงานใด)
+   2 t/h → 740 °C หลอม 100 % · ก๊าซธรรมชาติ O₂ 4 % · ไอเสีย 1,050 °C ไม่อุ่นอากาศ · ผนัง 120 m² ผิว 110 °C · ประตู 1.5 × 0.8 m เปิด 15 % · อื่น ๆ 60 kW (ขี้โลหะ/การตักตะกรัน สมมุติ)
+   ผลที่ได้ต้องอยู่ในช่วงอ้างอิง η 30–45 % (U.S. DOE 2005) หรือระดับที่วัดได้จริง 26–29 % (Du et al. 2006) */
+function loadExampleREV(){
+  $('ftype').value='melt';
+  $('fuelKey').value='ng';applyFuelPreset();
+  $('hr').value=6000;$('c_fuel').value=350;furnApplyEF(true);$('basis').value='HHV';
+  $('o2d').value=4;$('t_flue').value=1050;$('t_air').value=30;$('t_amb').value=30;$('humid').value=0.016;
+  $('charge_on').checked=true;$('charge_mat').value='alu';applyMaterial();
+  $('charge_m').value=2000;$('charge_t_in').value=30;$('charge_t_out').value=740;$('charge_pctMelt').value=100;$('charge_moist').value=0;$('charge_q_rxn').value=0;
+  $('wall_on').checked=true;$('wall_A').value=120;$('wall_ts').value=110;$('wall_ta').value=30;$('wall_eps').value=0.85;$('wall_wind').value=0.3;
+  $('opening_on').checked=true;$('opening_shape').value='rect';$('opening_dim1').value=1.5;$('opening_dim2').value=0.8;$('opening_thick').value=0.35;$('opening_t_in').value=1050;$('opening_pctOpen').value=15;$('opening_count').value=1;
+  ['fixture','cooling','atmosphere','leakage'].forEach(k=>{$(k+'_on').checked=false;});
+  $('other_on').checked=true;$('other_kW').value=60;
+  LOSS_ORDER.forEach(toggleLoss);
+  saveActive();
+  try{renderFieldAudit();}catch(e){}
+  $('setupMsg').style.display='block';
+  const T=(th,en)=>(window.TE_I18N&&TE_I18N.lang==='en')?en:th;
+  $('setupMsg').textContent=T('โหลดตัวอย่างเตาหลอมอะลูมิเนียมแบบสะท้อนความร้อน 2 t/h → 740 °C (ก๊าซธรรมชาติ O₂ 4 % · ไอเสีย 1,050 °C ไม่อุ่นอากาศ · ประตูเปิด 15 % · อื่น ๆ 60 kW = ขี้โลหะและการตักตะกรัน สมมุติ) — ข้อมูลสมมุติ ไม่ใช่ของโรงงานใด — กดคำนวณ',
+    'Loaded the aluminium reverberatory melting furnace sample 2 t/h → 740 °C (natural gas, O₂ 4 % · flue gas 1,050 °C, no air preheat · door open 15 % · other 60 kW = dross and skimming, assumed) — illustrative data, not from any plant — click Solve');
 }
 /* [ระยะ 4 10 ก.ย. 2569] ป้ายชนิดค่า: ออกแบบ/วัดจริง/ตั้งค่า/คำนวณ — กันสับสนระหว่าง nameplate กับค่าที่วัดได้ */
 var FK_DESIGN=['charge_cps', 'charge_cpl', 'charge_tmelt', 'charge_lf', 'fixture_cp', 'wall_A', 'wall_eps', 'opening_dim1', 'opening_dim2', 'opening_thick', 'opening_count'], FK_MEAS=['fC', 'fH', 'fO', 'fN', 'fS', 'fM', 'fAsh', 'fHHV', 'o2d', 't_flue', 't_air', 't_amb', 'humid', 'charge_m', 'charge_t_in', 'charge_t_out', 'charge_moist', 'fixture_m', 'fixture_t_in', 'fixture_t_out', 'wall_ts', 'wall_wind', 'opening_t_in', 'opening_pctOpen', 'cooling_flow', 'cooling_dt', 'atmosphere_flow', 'atmosphere_t_in', 'atmosphere_t_out', 'leakage_m', 'leakage_t', 'other_kW'], FK_SET=['hr', 'c_fuel', 'ef_fuel', 'basis', 'ftype', 'fuelKey', 'ecm_o2', 'ecm_eff', 'ecm_ts', 'ecm_open', 'faultSel', 'rep_company', 'rep_assessor', 'rep_date', 'charge_mat', 'charge_pctMelt', 'charge_q_rxn', 'opening_shape', 'atmosphere_gas'], FK_CALC=['fLHV', 'wall_ta'];
@@ -1673,5 +1731,6 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
 </script>
 <script>/* [แก้ไข 18 พ.ย. 2569] #465 EN — (1) ฐาน LHV: หัวสรุปผล · พลังงานต่อปี · ประสิทธิภาพเตา · SEC (เดิมมีคู่ EN เฉพาะฐาน HHV) (2) หน่วย "(tCO₂e/ปี)" ของแถว CO₂e ในตารางเปรียบเทียบ (3) หัวรายงาน "… · ประเมินโดย … · <วันที่>" เมื่อวันที่เป็นแบบอังกฤษ (#330 แปลค่าตั้งต้นวันที่เป็น "18 November 2026" — regex เดิมรับเฉพาะวันที่ไทย พ.ศ.) — งานแปล ไม่แตะสูตร/รหัสช่อง/คีย์ไฟล์งาน */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"สรุปผล (Annual Summary — ฐาน LHV)": "Summary (Annual Summary — LHV basis)", "พลังงานต่อปี (LHV)": "Annual energy (LHV)", "ประสิทธิภาพเตา (useful/gross, LHV)": "Furnace efficiency (useful/gross, LHV)", "SEC (ฐาน LHV)": "SEC (LHV basis)", "(tCO₂e/ปี)": "(tCO₂e/yr)"},[[/^(\s*)(.*?) · ประเมินโดย (.*?) · (.+?)(\s*)$/,function(m,a,c,s,d,z){return a+c.replace('(ระบุชื่อสถานประกอบการ/เตา)','(Facility/furnace name)')+' · Assessed by '+s.replace('บริษัท ทริปเปิ้ลอี เทคโนโลยี จำกัด','Triple E Technology Co., Ltd.')+' · '+d+z;}]]);</script>
 <script>/* [แก้ไข 27 พ.ย. 2569] #1741 ชุด 30 EN — หมายเหตุแหล่งอ้างอิงของวิธีคำนวณ */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"หมายเหตุแหล่งอ้างอิงของวิธีคำนวณ: U.S. DOE/ORNL — Process Heating Assessment (PHAST) ของโปรแกรม MEASUR: วิธีคำนวณ Gross Heat Input / Available Heat · ฐาน HHV · กราฟ view factor ของช่องเปิด":"Method source note: U.S. DOE/ORNL — Process Heating Assessment (PHAST) of MEASUR: Gross Heat Input / Available Heat method · HHV basis · opening view-factor curve"});</script>
+<script>/* [แก้ไข 6 ธ.ค. 2569] EN — ปุ่มตัวอย่างที่ 2 */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"📋 ตัวอย่าง: เตาหลอมอะลูมิเนียมแบบสะท้อนความร้อน 2 t/h":"📋 Sample: aluminium reverberatory melting furnace 2 t/h"});</script>
 </body>
 </html>
