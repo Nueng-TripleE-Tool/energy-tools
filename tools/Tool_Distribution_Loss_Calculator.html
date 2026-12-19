@@ -3966,11 +3966,12 @@ function teBuildECM(){
   Object.keys(PIPE).forEach(function(p){
     if(!hasUse(p))return; var c=R[p], i=c.inputs, r=c.result; if(!(i.tins>0))return;
     var eb=Math.max(0.85,i.eps||0);
-    var b=pipeHeatLoss({Do_pipe:i.Do,t_pipe:i.tp,k_pipe:i.kp,insulations:[],T_fluid:i.Tfluid,T_amb:i.Tamb,h_out:i.hout,eps_out:eb});
+    var BA=(window._teResBA||{})[p]; /* [แก้ไข 19 ธ.ค. 2569 FREEFIX1] โหมดก่อน–หลัง: ฐาน = ฉนวนเดิมที่กรอก (ผลคำนวณรอบแรกของสูตรเดิม) แทนท่อเปลือย */
+    var b=BA?BA.result:pipeHeatLoss({Do_pipe:i.Do,t_pipe:i.tp,k_pipe:i.kp,insulations:[],T_fluid:i.Tfluid,T_amb:i.Tamb,h_out:i.hout,eps_out:eb});
     var Qb=Math.abs(b.q_per_L)*i.L/1000, Qi=Math.abs(r.q_per_L)*i.L/1000, dQ=Qb-Qi; if(!(dQ>0))return;
     var dE=dQ*i.hr, Eb=Qb*i.hr, cost=costKWh(p), m={id:'ins-'+p, system:PIPE[p].sys, group:'estimate', mvOption:'A', keyParams:KP_INS,
-      name:'หุ้มฉนวน'+PIPE[p].n+' หนา '+i.tins+' mm (ยาว '+i.L+' m)', savingTHB:isFinite(cost)?rn(dE*cost,0):undefined, heatSaving_GJ:rn(dE*0.0036,3)};
-    var base='q/L ท่อเปลือย(ε='+eb+') '+rn(Math.abs(b.q_per_L),1)+' W/m → หุ้มฉนวน '+rn(Math.abs(r.q_per_L),1)+' W/m (ASTM C680/ISO 12241) · ΔQ = '+rn(dQ,2)+' kW × '+i.hr+' h/ปี = '+rn(dE,0)+' kWh/ปี';
+      name:(BA&&BA.tins0>0?'เปลี่ยน/เพิ่มฉนวน'+PIPE[p].n+' '+BA.tins0+' → '+i.tins+' mm':'หุ้มฉนวน'+PIPE[p].n+' หนา '+i.tins+' mm')+' (ยาว '+i.L+' m)', savingTHB:isFinite(cost)?rn(dE*cost,0):undefined, heatSaving_GJ:rn(dE*0.0036,3)};
+    var base=(BA?'q/L ฉนวนเดิม '+BA.tins0+' mm (ε='+BA.eps0+') ':'q/L ท่อเปลือย(ε='+eb+') ')+rn(Math.abs(b.q_per_L),1)+' W/m → หุ้มฉนวน '+rn(Math.abs(r.q_per_L),1)+' W/m (ASTM C680/ISO 12241) · ΔQ = '+rn(dQ,2)+' kW × '+i.hr+' h/ปี = '+rn(dE,0)+' kWh/ปี';
     if(p==='ss'||p==='sh'){
       var Pb=(p==='ss')?+document.getElementById('ss_P').value:i.P, hfg=steamProp(Pb)[3];
       m.effect='demand';m.carrier='steam';m.unit='t';m.savingQty=rn(dE*3600/hfg/1000,2);m.baselineQty=rn(Eb*3600/hfg/1000,2);
@@ -3995,12 +3996,13 @@ function teBuildECM(){
   // ---- ฉนวนดักท์ลม (duct): เทียบดักท์เปลือย (ε≥0.30) → ความหนาฉนวนที่กรอก ----
   ['chl','vnt'].forEach(function(p){
     if(!hasUse(p))return; var c=R[p], i=c.inputs, r=c.result; if(!(i.tins>0))return;
-    var b=ductHeatLoss({W:i.W,H:i.H,t_wall:i.tw,k_wall:i.kw,insulations:[],T_fluid:i.Tfluid,T_amb:i.Tamb,h_out:i.hout,eps_out:Math.max(0.30,i.eps||0)});
+    var BA=(window._teResBA||{})[p]; /* [แก้ไข 19 ธ.ค. 2569 FREEFIX1] โหมดก่อน–หลัง */
+    var b=BA?BA.result:ductHeatLoss({W:i.W,H:i.H,t_wall:i.tw,k_wall:i.kw,insulations:[],T_fluid:i.Tfluid,T_amb:i.Tamb,h_out:i.hout,eps_out:Math.max(0.30,i.eps||0)});
     var Qb=Math.abs(b.q_per_L)*i.L/1000, Qi=Math.abs(r.q_per_L)*i.L/1000, dQ=Qb-Qi; if(!(dQ>0))return;
     var dE=dQ*i.hr, Eb=Qb*i.hr, cop=i.cop||3.5, cost=costKWh(p), cold=i.Tfluid<i.Tamb;
     var m={id:'ins-'+p, system:'hvac', group:'estimate', mvOption:'A', keyParams:KP_INS,
-      name:'หุ้มฉนวน'+(p==='chl'?'ดักท์ลมเย็น':'ดักท์ลม')+' หนา '+i.tins+' mm (ยาว '+i.L+' m)', heatSaving_GJ:rn(dE*0.0036,3)};
-    var base='q/L ดักท์เปลือย '+rn(Math.abs(b.q_per_L),1)+' W/m → หุ้มฉนวน '+rn(Math.abs(r.q_per_L),1)+' W/m · ΔQ = '+rn(dQ,2)+' kW × '+i.hr+' h/ปี = '+rn(dE,0)+' kWh_th/ปี';
+      name:(BA&&BA.tins0>0?'เปลี่ยน/เพิ่มฉนวน'+(p==='chl'?'ดักท์ลมเย็น':'ดักท์ลม')+' '+BA.tins0+' → '+i.tins+' mm':'หุ้มฉนวน'+(p==='chl'?'ดักท์ลมเย็น':'ดักท์ลม')+' หนา '+i.tins+' mm')+' (ยาว '+i.L+' m)', heatSaving_GJ:rn(dE*0.0036,3)};
+    var base=(BA?'q/L ฉนวนเดิม '+BA.tins0+' mm ':'q/L ดักท์เปลือย ')+rn(Math.abs(b.q_per_L),1)+' W/m → หุ้มฉนวน '+rn(Math.abs(r.q_per_L),1)+' W/m · ΔQ = '+rn(dQ,2)+' kW × '+i.hr+' h/ปี = '+rn(dE,0)+' kWh_th/ปี';
     if(cold){
       m.effect='demand';m.carrier='chw';m.unit='RTh';m.savingQty=rn(dE/3.5169,1);m.baselineQty=rn(Eb/3.5169,1);
       if(i.isChilled){m.primary={electricity_kWh:rn(dE/cop,0)};if(isFinite(cost))m.savingTHB=rn(dE/cop*cost,0);}
@@ -4919,5 +4921,82 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script>/* [แก้ไข 18 พ.ย. 2569] #462 EN — ผลการคำนวณหมวดรั่ว (Leakage) ทุกสารยกเว้นอากาศอัด: หัวขั้นตอน ① ② ③ บรรทัดสรุป หมายเหตุ ยังเป็นไทยในโหมด en · ป้าย " × N จุด" — งานแปล ไม่แตะสูตร/รหัสช่อง/คีย์ไฟล์งาน */ if(window.TE_I18N)TE_I18N.set({"📐 ขั้นตอนการคำนวณ — 🟦 ไนโตรเจน (N₂)": "📐 Calculation steps — 🟦 Nitrogen (N₂)", "📐 ขั้นตอนการคำนวณ — 🟥 ออกซิเจน (O₂)": "📐 Calculation steps — 🟥 Oxygen (O₂)", "📐 ขั้นตอนการคำนวณ — 🟪 อาร์กอน (Ar)": "📐 Calculation steps — 🟪 Argon (Ar)", "📐 ขั้นตอนการคำนวณ — ⬜ คาร์บอนไดออกไซด์ (CO₂ ก๊าซ)": "📐 Calculation steps — ⬜ Carbon dioxide (CO₂ gas)", "📐 ขั้นตอนการคำนวณ — 🔥 ก๊าซธรรมชาติ (Natural Gas)": "📐 Calculation steps — 🔥 Natural gas", "📐 ขั้นตอนการคำนวณ — 🔥 แอลพีจี (LPG)": "📐 Calculation steps — 🔥 LPG", "📐 ขั้นตอนการคำนวณ — 🔥 ไบโอแก๊ส (Biogas ~60%CH₄)": "📐 Calculation steps — 🔥 Biogas (~60%CH₄)", "📐 ขั้นตอนการคำนวณ — 🌫️ ไอน้ำอิ่มตัว (Saturated Steam)": "📐 Calculation steps — 🌫️ Saturated steam", "📐 ขั้นตอนการคำนวณ — ♨️ ไอน้ำยวดยิ่ง (Superheated Steam)": "📐 Calculation steps — ♨️ Superheated steam", "📐 ขั้นตอนการคำนวณ — 💧 น้ำร้อน (Hot Water)": "📐 Calculation steps — 💧 Hot water", "📐 ขั้นตอนการคำนวณ — ❄️ น้ำเย็น (Chilled Water)": "📐 Calculation steps — ❄️ Chilled water", "📐 ขั้นตอนการคำนวณ — 🛢️ น้ำมันร้อน (Thermal Oil)": "📐 Calculation steps — 🛢️ Thermal oil", "📐 ขั้นตอนการคำนวณ — 🧊 R-22 (HCFC-22)": "📐 Calculation steps — 🧊 R-22 (HCFC-22)", "📐 ขั้นตอนการคำนวณ — 🧊 R-134a": "📐 Calculation steps — 🧊 R-134a", "📐 ขั้นตอนการคำนวณ — 🧊 R-410A": "📐 Calculation steps — 🧊 R-410A", "📐 ขั้นตอนการคำนวณ — 🧊 R-407C": "📐 Calculation steps — 🧊 R-407C", "📐 ขั้นตอนการคำนวณ — 🧊 R-404A": "📐 Calculation steps — 🧊 R-404A", "📐 ขั้นตอนการคำนวณ — 🧊 R-32": "📐 Calculation steps — 🧊 R-32", "📐 ขั้นตอนการคำนวณ — 🧊 R-717 (NH₃)": "📐 Calculation steps — 🧊 R-717 (NH₃)", "📐 ขั้นตอนการคำนวณ — 🧊 R-744 (CO₂)": "📐 Calculation steps — 🧊 R-744 (CO₂)", "📐 ขั้นตอนการคำนวณ — 🧊 R-1234yf": "📐 Calculation steps — 🧊 R-1234yf", "③ ค่าผลิต/ค่าซื้อก๊าซทดแทน": "③ Cost to produce/buy replacement gas", "; ปริมาตร =": "; volume =", "ไฟฟ้าผลิต = SE·V =": "production electricity = SE·V =", "ปริมาตรก๊าซต่อปี": "Annual gas volume", "ไฟฟ้าผลิตก๊าซต่อปี": "Annual electricity to produce the gas", "CO₂ ต่อปี (จากการผลิต)": "CO₂ per year (from production)", "💡 ก๊าซอุตสาหกรรมแพงกว่าอากาศมาก — ค่าใช้จ่ายหลักคือราคาก๊าซที่ต้องผลิต/ซื้อทดแทน": "💡 Industrial gases cost far more than air — the main cost is the price of producing/buying the replacement gas", "③ พลังงานเชื้อเพลิงที่หายไป + CH₄ venting": "③ Fuel energy lost + CH₄ venting", "พลังงานสูญเสีย = ṁ·LHV =": "energy lost = ṁ·LHV =", "CO₂e จาก CH₄ = มวล × f_CH₄ × GWP = มวล ×": "CO₂e from CH₄ = mass × f_CH₄ × GWP = mass ×", "มวลก๊าซต่อปี": "Annual gas mass", "พลังงานเชื้อเพลิงที่หายไป": "Fuel energy lost", "CO₂e ต่อปี (CH₄ venting)": "CO₂e per year (CH₄ venting)", "อันตราย:": "Danger:", "ก๊าซเชื้อเพลิงรั่วเสี่ยงติดไฟ/ระเบิด ต้องแก้ไขเร่งด่วน — CH₄ ที่รั่วเป็น GHG รุนแรง": "a fuel-gas leak is a fire/explosion risk and must be fixed urgently — leaked CH₄ is a potent GHG", "① คุณสมบัติไอน้ำอิ่มตัว (Interpolate)": "① Saturated steam properties (interpolated)", "③ พลังงานหม้อไอน้ำที่ต้องผลิตเพิ่ม": "③ Extra energy the boiler must produce", "; เชื้อเพลิง = q/η =": "; fuel = q/η =", "มวลไอน้ำต่อปี": "Annual steam mass", "💡 ใช้ Steam Trap Survey ร่วม และเทียบ h_g กับค่าอ้างอิงภายนอก (IAPWS-IF97) เพื่อทวนสอบ": "💡 Use together with a steam trap survey, and compare h_g with external reference values (IAPWS-IF97) to verify", "หมายเหตุแหล่งอ้างอิงของวิธีคำนวณ: U.S. DOE — MEASUR (Manufacturing Energy Assessment Software for Utility Reduction) — measur.ornl.gov · ใช้ทวนสอบค่า h_g ของไอน้ำร่วมกับ IAPWS-IF97": "Method source note: U.S. DOE — MEASUR (Manufacturing Energy Assessment Software for Utility Reduction) — measur.ornl.gov · used to cross-check steam h_g together with IAPWS-IF97", "③ พลังงาน (ใช้ enthalpy ที่ซูเปอร์ฮีต)": "③ Energy (using the superheated enthalpy)", "พลังงานความร้อนสูญเสีย": "Heat lost", "เชื้อเพลิงต่อปี": "Annual fuel", "💡 ไอน้ำยวดยิ่งรั่วสูญเสียพลังงานมากกว่าไอน้ำอิ่มตัวที่ความดันเดียวกัน (มี enthalpy ซูเปอร์ฮีตเพิ่ม)": "💡 A superheated steam leak loses more energy than saturated steam at the same pressure (extra superheat enthalpy)", "① ความหนาแน่น และ ΔP": "① Density and ΔP", "② อัตราการรั่ว (Orifice — อัดตัวไม่ได้)": "② Leak rate (orifice — incompressible)", "③ ความร้อนอุ่นน้ำเติม (Makeup)": "③ Heat to warm the make-up water", "ปริมาตรน้ำต่อปี": "Annual water volume", "พลังงานความร้อน": "Heat lost", "ค่าพลังงานต่อปี": "Annual energy cost", "ค่าใช้จ่ายรวมต่อปี": "Total annual cost", "💡 น้ำร้อนรั่วสูญเสียทั้งพลังงานและตัวน้ำ — ค่าใช้จ่ายรวมมีทั้งเชื้อเพลิงและค่าน้ำ": "💡 A hot-water leak loses both energy and the water itself — the total cost includes fuel and water", "③ ภาระทำความเย็นน้ำเติม ÷ COP": "③ Cooling load of the make-up water ÷ COP", "ปริมาตรน้ำเย็นต่อปี": "Annual chilled-water volume", "ไฟฟ้า Chiller ต่อปี": "Annual chiller electricity", "ค่าน้ำต่อปี": "Annual water cost", "💡 น้ำเย็นรั่วทำให้ Chiller ต้องทำความเย็นน้ำเติมที่อุ่นกว่า — พลังงานคิดผ่าน COP": "💡 A chilled-water leak makes the chiller cool warmer make-up water — the energy is counted through COP", "③ ความร้อน + ค่าน้ำมันทดแทน": "③ Heat + replacement oil cost", "มวลน้ำมันต่อปี": "Annual oil mass", "⚠️ น้ำมันร้อนรั่วเสี่ยงไฟไหม้ (เกิน Flash Point) และน้ำมันทดแทนราคาสูง — แก้ไขเร่งด่วน": "⚠️ A thermal-oil leak is a fire risk (above the flash point) and replacement oil is expensive — fix it urgently", "① มวลสารทำความเย็นรั่วต่อปี (วิธี F-gas)": "① Refrigerant mass leaked per year (F-gas method)", "③ ผลกระทบ — การปล่อยตรง (GWP) และค่าเติม": "③ Impact — direct emission (GWP) and recharge cost", "การปล่อยตรง = มวลรั่วต่อปี × GWP =": "direct emission = annual leaked mass × GWP =", "ค่าเติมสารทำความเย็น = มวล × ราคา = ×": "refrigerant recharge cost = mass × price = ×", "ปริมาณบรรจุ × อัตรารั่ว": "Charge × leak rate", "มวลสารทำความเย็นต่อปี": "Annual refrigerant mass", "ผลกระทบหลักคือ GWP": "The main impact is GWP", "(การปล่อยตรง) — สารนี้ GWP สูงมาก ควรพิจารณาเปลี่ยนเป็นสารทางเลือก GWP ต่ำ • charge ต่ำยังทำให้ COP ลด → ไฟฟ้าเพิ่ม": "(direct emission) — this refrigerant has a very high GWP; consider a low-GWP alternative • a low charge also lowers COP → more electricity"},[[/ × (\d+) จุด(\s*)$/g," × $1 points$2"],[/^(\s*)อัตรารั่วไอน้ำ( × \d+ points)?(\s*)$/,"$1Steam leak rate$2$3"],[/^(\s*)อัตรารั่ว( × \d+ points)?(\s*)$/,"$1Leak rate$2$3"],[/^(\s*)FAD รวม( × \d+ points)?(\s*)$/,"$1Total FAD$2$3"],[/^(\s*)ค่าก๊าซทดแทนต่อปี\s+@\s+(-?\d[\d,]*\.?\d*)\s+(?:฿|THB)\/Nm³(\s*)$/,"$1Annual replacement gas cost @ $2 THB/Nm³$3"],[/^(\s*)ค่าเชื้อเพลิงต่อปี\s+@\s+(-?\d[\d,]*\.?\d*)\s+(?:฿|THB)\/(kg|GJ)(\s*)$/,"$1Annual fuel cost @ $2 THB/$3$4"],[/^(\s*)(-?\d[\d,]*\.?\d*)\s+ตัน\/(?:ปี|yr)(\s*)$/,"$1$2 t/yr$3"],[/^(\s*)เชื้อเพลิงต่อปี\s+\(η=(-?\d[\d,]*\.?\d*)%\)(\s*)$/,"$1Annual fuel (η=$2%)$3"],[/^(\s*)ค่าน้ำต่อปี\s+@\s+(-?\d[\d,]*\.?\d*)\s+(?:฿|THB)\/m³(\s*)$/,"$1Annual water cost @ $2 THB/m³$3"],[/^(\s*)ค่าน้ำมันทดแทน\s+@\s+(-?\d[\d,]*\.?\d*)\s+(?:฿|THB)\/kg(\s*)$/,"$1Replacement oil cost @ $2 THB/kg$3"],[/^(\s*)มวลรั่ว\/(?:ปี|yr)\s+=\s+m_charge\s+×\s+อัตรารั่ว%\s+×\s+n\s+=(\s*)$/,"$1leaked mass/yr = m_charge × leak rate% × n =$2"],[/^(\s*)\(เฉลี่ย\s+≈\s+(-?\d[\d,]*\.?\d*)\s+kg\/hr\s+ขณะเดินเครื่อง\s+(-?\d[\d,]*\.?\d*)\s+hr\/(?:ปี|yr)\)(\s*)$/,"$1(average ≈ $2 kg/hr while running $3 hr/yr)$4"],[/^(\s*)ค่าเติมทดแทนต่อปี\s+@\s+(-?\d[\d,]*\.?\d*)\s+(?:฿|THB)\/kg(\s*)$/,"$1Annual recharge cost @ $2 THB/kg$3"],[/^(\s*)การปล่อยตรง\s+\(GWP\s+(-?\d[\d,]*\.?\d*)\)(\s*)$/,"$1Direct emission (GWP $2)$3"],[/^(\s*)\(การปล่อยตรง\)\s+•\s+charge ต่ำยังทำให้ COP ลด\s+→\s+ไฟฟ้าเพิ่ม(\s*)$/,"$1(direct emission) • a low charge also lowers COP → more electricity$2"]]);</script>
 <script>/* [แก้ไข 18 พ.ย. 2569] #463 EN — หมวดความดัน (Darcy-Weisbach): คำเตือนความเร็วน้ำ/ความเร็วลมเกินค่าแนะนำยังเป็นไทยในโหมด en — งานแปล ไม่แตะสูตร/เกณฑ์/รหัสช่อง/คีย์ไฟล์งาน */ if(window.TE_I18N)TE_I18N.set({},[[/^(\s*)⚠️\s+ความเร็วน้ำ\s+(-?\d[\d,]*\.?\d*)\s+m\/s\s+สูงกว่าค่าแนะนำ\s+\(1–3\s+m\/s\s+สำหรับท่อน้ำ\)\s+—\s+เสี่ยงต่อ\s+Erosion,\s+Noise\s+และ\s+Pressure\s+Loss\s+สูง\s+พิจารณาเพิ่มขนาดท่อ(\s*)$/,"$1⚠️ Water velocity $2 m/s is above the recommended range (1–3 m/s for water pipes) — risk of erosion, noise and high pressure loss; consider a larger pipe$3"],[/^(\s*)⚠️\s+ความเร็วลม\s+(-?\d[\d,]*\.?\d*)\s+m\/s\s+สูงกว่าค่าแนะนำ\s+HVAC\s+\(5–10\s+m\/s\s+สำหรับ\s+duct\s+ทั่วไป\)\s+—\s+เกิดเสียงดังและ\s+Pressure\s+Loss\s+สูง(\s*)$/,"$1⚠️ Air velocity $2 m/s is above the recommended HVAC range (5–10 m/s for general ducts) — noisy, with high pressure loss$3"]]);</script>
 <script>/* [แก้ไข 25 พ.ย. 2569] #611 #612 EN — ข้อความแทนกราฟเมื่อไม่มีอินเทอร์เน็ต · ชื่อฉนวนใยหิน (เดิมเป็นชื่อทางการค้า) */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"ต้องต่ออินเทอร์เน็ตเพื่อแสดงกราฟนี้":"An internet connection is required to show this chart","ใยหิน (Rock wool / Stone wool) / Mineral Wool":"Rock wool (stone wool) / Mineral Wool","ใยหิน (Rock wool / Stone wool) (0.04)":"Rock wool (stone wool) (0.04)","ใยหิน (Rock wool / Stone wool), industrial grade (k=0.045, ≤750°C)":"Rock wool (stone wool), industrial grade (k=0.045, ≤750°C)","ใยหิน (Rock wool / Stone wool), industrial grade":"Rock wool (stone wool), industrial grade"},[[/ใยหิน\s*\(Rock wool \/ Stone wool\)/g,"Rock wool (stone wool)"]]);</script>
+<script>/* [แก้ไข 19 ธ.ค. 2569 FREEFIX1] โหมดก่อน–หลังของฉนวนในหน้าเดียว (ท่อ cv ss sh cw hw ho · ดักท์ chl vnt)
+   ติ๊ก "เทียบก่อน–หลัง" → กรอกฉนวนเดิม (0 = ไม่มีฉนวน) · ช่องความหนา/ชนิดฉนวนเดิมของฟอร์ม = ฉนวนใหม่
+   คำนวณ 2 ครั้งด้วยฟังก์ชันคำนวณเดิมของโมดูล (calc_<p>): รอบแรกสลับค่าฉนวนเป็นของเดิมชั่วคราว (ฉนวนเดิม 0 mm → ε ผิวท่อเปลือย = max(0.85, ε) · ดักท์ max(0.30, ε) เหมือนการส่งออก TE_ECM) แล้วคืนค่า
+   รอบสองคือผลปกติบนจอ · พลังงาน/ค่าใช้จ่ายต่อปีใช้สูตรเดียวกับผลของโมดูล: E = |q/L| × L × ชม. · ท่อ/ดักท์น้ำเย็น-ลมเย็น ฿ คิดกับไฟฟ้า = E ÷ COP
+   ไม่ติ๊ก = ผลเดิมทุกตัวอักษร · ช่องใหม่บันทึก/โหลดกับ TE_JSON (id ขึ้นต้นด้วย prefix ของโมดูล) */
+(function(){
+  var MODS={cv:'pipe',ss:'pipe',sh:'pipe',cw:'pipe',hw:'pipe',ho:'pipe',chl:'duct',vnt:'duct'};
+  function L(th,en){ return (window.TE_I18N&&TE_I18N.lang==='en')?en:th; }
+  function G(id){ return document.getElementById(id); }
+  function f(v,d){ return (typeof v==='number'&&isFinite(v))?v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}):'—'; }
+  window._teResBA=window._teResBA||{}; var DONE={};
+  function build(p){
+    var t=G(p+'_tins'), k=G(p+'_kins'); if(!t||!k||G(p+'_ba_on')) return;
+    var grid=t.closest('.grid-3')||t.parentNode.parentNode; if(!grid) return;
+    var w=document.createElement('div'); w.className='te-ba'; w.style.cssText='margin:6px 0 4px;padding:8px 10px;border:1px dashed #9db8d8;border-radius:8px;background:#f6f9fd';
+    var opts=Array.prototype.map.call(k.options,function(o){ return '<option value="'+o.value+'">'+o.textContent+'</option>'; }).join('');
+    w.innerHTML='<label style="display:flex;gap:8px;align-items:center;font-weight:600;cursor:pointer"><input type="checkbox" id="'+p+'_ba_on" style="width:auto;min-height:0"> <span>เทียบก่อน–หลังในหน้าเดียว (ฉนวนเดิม → ฉนวนใหม่)</span></label>'
+      +'<div class="hint" style="margin:2px 0 6px">ติ๊กเพื่อคิดผลต่างของการเปลี่ยน/เพิ่มฉนวน — ช่อง "ความหนาฉนวน" และ "ชนิดฉนวน" ด้านบน = ฉนวนใหม่ · ช่องด้านล่าง = ฉนวนเดิม · คำนวณด้วยสูตรเดิมของโมดูล 2 ครั้ง</div>'
+      +'<div class="grid-3" id="'+p+'_ba_box">'
+      +'<div class="field"><label>ความหนาฉนวนเดิม <span class="unit">mm (0 = ไม่มีฉนวน)</span></label><input type="number" id="'+p+'_ba_tins0" value="0" min="0" step="any"><div class="hint">ความหนาฉนวนที่มีอยู่ตอนนี้ · 0 = ท่อ/ดักท์เปลือย (ผิวโลหะ ใช้ ε ไม่ต่ำกว่า '+(MODS[p]==='duct'?'0.30':'0.85')+' เหมือนการส่งออก TE_ECM) · ฉนวนเสื่อม/เปียกให้ลดความหนาลงตามสภาพ</div></div>'
+      +'<div class="field"><label>ชนิดฉนวนเดิม — k <span class="unit">W/m·K</span></label><select id="'+p+'_ba_kins0">'+opts+'</select><div class="hint">ชนิดฉนวนที่มีอยู่ (ใช้เมื่อความหนาเดิม &gt; 0) · ผิวนอกใช้ ε เดียวกับฉนวนใหม่</div></div>'
+      +'</div>';
+    grid.parentNode.insertBefore(w, grid.nextSibling);
+    G(p+'_ba_kins0').value=k.value;
+  }
+  function wrap(p){
+    var n='calc_'+p, f0=window[n]; if(typeof f0!=='function'||f0._ba||DONE[p]) return; DONE[p]=1;
+    var g=function(){
+      var on=G(p+'_ba_on'), res=G(p+'_result');
+      if(!on||!on.checked){ delete window._teResBA[p]; return f0.apply(this,arguments); }
+      var t=G(p+'_tins'), k=G(p+'_kins'), em=G(p+'_epsMan'), t0=parseFloat(G(p+'_ba_tins0').value), k0=G(p+'_ba_kins0').value;
+      if(!(t0>=0)) t0=0;
+      var sv={t:t.value,k:k.value,e:em?em.value:null}, eps=(typeof epsPick==='function')?epsPick(p):NaN, eps0=eps;
+      if(t0===0) eps0=Math.max(MODS[p]==='duct'?0.30:0.85, eps||0);
+      var before=null;
+      try{ t.value=String(t0); k.value=k0; if(em&&eps0!==eps) em.value=String(eps0); window._teRes=window._teRes||{}; delete window._teRes[p];
+        f0.apply(this,arguments); before=window._teRes[p]||null; }
+      catch(_){ before=null; }
+      finally{ t.value=sv.t; k.value=sv.k; if(em) em.value=sv.e; }
+      var r=f0.apply(this,arguments);
+      try{
+        var after=(window._teRes||{})[p];
+        if(before&&after&&before.result&&after.result&&isFinite(before.result.q_per_L)&&isFinite(after.result.q_per_L)){
+          window._teResBA[p]={result:before.result,inputs:before.inputs,tins0:t0,eps0:eps0};
+          var i=after.inputs, chill=!!i.isChilled, cop=(i.cop>0?i.cop:3.5), qb=Math.abs(before.result.q_per_L), qa=Math.abs(after.result.q_per_L);
+          function yr(q){ var E=q*i.L/1000*i.hr; return {E:E, GJ:E*0.0036, Ee:chill?E/cop:E, B:(chill?E/cop:E)*i.cost}; }
+          var A=yr(qb), B=yr(qa), cold=i.Tfluid<i.Tamb;
+          var box=document.createElement('div'); box.className='results te-ba-out'; box.style.cssText='border:2px solid #2e7d32;margin-top:10px';
+          var row=function(a,b,c,d){ return '<tr><td style="text-align:left;padding:4px 6px">'+a+'</td><td style="text-align:right;padding:4px 6px">'+b+'</td><td style="text-align:right;padding:4px 6px">'+c+'</td><td style="text-align:right;padding:4px 6px;font-weight:700">'+d+'</td></tr>'; };
+          box.innerHTML='<h3>'+L('🔁 เทียบก่อน–หลัง: ฉนวนเดิม ','🔁 Before–after: existing insulation ')+(t0>0?t0+' mm':L('ไม่มีฉนวน','none'))+' → '+L('ฉนวนใหม่ ','new insulation ')+i.tins+' mm</h3>'
+            +'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th style="text-align:left;padding:4px 6px"></th><th style="text-align:right;padding:4px 6px">'+L('ก่อน','Before')+'</th><th style="text-align:right;padding:4px 6px">'+L('หลัง','After')+'</th><th style="text-align:right;padding:4px 6px">'+L('ผลต่าง','Difference')+'</th></tr>'
+            +row((cold?L('Heat gain','Heat gain'):L('Heat loss','Heat loss'))+' q/L (W/m)',f(qb,1),f(qa,1),f(qb-qa,1))
+            +row(L('อุณหภูมิผิว T_s (°C)','Surface temp. T_s (°C)'),f(before.result.T_s,1),f(after.result.T_s,1),'')
+            +row(L('รวมความยาว ','Over length ')+i.L+' m (kW)',f(qb*i.L/1000,3),f(qa*i.L/1000,3),f((qb-qa)*i.L/1000,3))
+            +row(L('พลังงานต่อปี (GJ/ปี)','Energy per year (GJ/yr)'),f(A.GJ,2),f(B.GJ,2),f(A.GJ-B.GJ,2))
+            +(chill?row(L('ไฟฟ้าชิลเลอร์ (kWh<sub>e</sub>/ปี) ÷ COP ','Chiller electricity (kWh<sub>e</sub>/yr) ÷ COP ')+cop,f(A.Ee,0),f(B.Ee,0),f(A.Ee-B.Ee,0)):'')
+            +row(L('ค่าใช้จ่ายต่อปี (฿/ปี)','Cost per year (THB/yr)'),f(A.B,0),f(B.B,0),f(A.B-B.B,0))
+            +'</table></div><div class="hint" style="margin-top:4px">'+L('คำนวณด้วยสูตรเดิมของโมดูล 2 ครั้ง (ฉนวนเดิม/ฉนวนใหม่) · พลังงาน = |q/L| × L × '+i.hr+' ชม./ปี · GJ = kWh × 0.0036 · ราคาตามช่องค่าพลังงานของโมดูล'+(t0===0?' · ท่อ/ดักท์เปลือยใช้ ε '+eps0:''),'Computed twice with the module’s own formula (existing/new insulation) · energy = |q/L| × L × '+i.hr+' h/yr · GJ = kWh × 0.0036 · price from the module’s energy cost field'+(t0===0?' · bare pipe/duct uses ε '+eps0:''))+'</div>';
+          if(res){ var old=res.querySelector('.te-ba-out'); if(old) old.remove(); res.insertBefore(box,res.firstChild); }
+        } else delete window._teResBA[p];
+      }catch(_){}
+      return r;
+    };
+    g._ba=true; Object.keys(f0).forEach(function(x){ try{ g[x]=f0[x]; }catch(_){} }); window[n]=g;
+  }
+  function boot(){ Object.keys(MODS).forEach(function(p){ try{ build(p); wrap(p); }catch(_){} }); }
+  /* ห่อหลังตัวห่อ r6 (setTimeout 500 ms) เพื่ออยู่ชั้นนอกสุด · ติ๊ก/แก้ช่องใหม่ → ป้ายผลค้างของโมดูลทำงานเอง (id ขึ้นต้นด้วย prefix) */
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',function(){ setTimeout(boot,700); }); else setTimeout(boot,700);
+  document.addEventListener('te-lang',function(){ Object.keys(MODS).forEach(function(p){ var r=G(p+'_result'); if(r&&r.querySelector('.te-ba-out')){ try{ window['calc_'+p](); }catch(_){} } }); });
+})();
+if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
+"เทียบก่อน–หลังในหน้าเดียว (ฉนวนเดิม → ฉนวนใหม่)":"Before–after in one page (existing → new insulation)",
+"ติ๊กเพื่อคิดผลต่างของการเปลี่ยน/เพิ่มฉนวน — ช่อง \"ความหนาฉนวน\" และ \"ชนิดฉนวน\" ด้านบน = ฉนวนใหม่ · ช่องด้านล่าง = ฉนวนเดิม · คำนวณด้วยสูตรเดิมของโมดูล 2 ครั้ง":"Tick to compute the difference of replacing/adding insulation — the \"insulation thickness\" and \"insulation type\" fields above = new insulation · fields below = existing insulation · computed twice with the module’s own formula",
+"ความหนาฉนวนเดิม":"Existing insulation thickness","mm (0 = ไม่มีฉนวน)":"mm (0 = no insulation)","ชนิดฉนวนเดิม — k":"Existing insulation type — k",
+"ชนิดฉนวนที่มีอยู่ (ใช้เมื่อความหนาเดิม > 0) · ผิวนอกใช้ ε เดียวกับฉนวนใหม่":"Existing insulation type (used when existing thickness > 0) · outer surface uses the same ε as the new insulation"
+},[[/^ความหนาฉนวนที่มีอยู่ตอนนี้ · 0 = ท่อ\/ดักท์เปลือย \(ผิวโลหะ ใช้ ε ไม่ต่ำกว่า ([\d.]+) เหมือนการส่งออก TE_ECM\) · ฉนวนเสื่อม\/เปียกให้ลดความหนาลงตามสภาพ$/,"Existing insulation thickness · 0 = bare pipe/duct (metal surface, ε not below $1 as in the TE_ECM export) · reduce the thickness for degraded/wet insulation"]]);
+</script>
 </body>
 </html>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Universal Boiler Efficiency Calculator v2.0</title>
+    <title>Universal Boiler Efficiency Calculator v2.2</title><!-- [แก้ไข 19 ธ.ค. 2569 FREEFIX1] v2.1 → v2.2: กล่องผลประหยัดบนจอ (ลดอากาศรั่ว · ลด O₂ · ลด Tg) อ่านจาก teBuildECM ชุดเดียวกับไฟล์ TE_ECM · สูตร/ตัวเลขไม่เปลี่ยน -->
     
     <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet"><!-- [ระยะ 4 10 ก.ย. 2569] ฟอนต์มาตรฐาน Triple E -->
@@ -248,6 +248,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
             <div><label for="te_ecm_o2t">O₂ เป้าหมายหลังจูน (%)</label><input type="number" id="te_ecm_o2t" step="0.1" placeholder="เช่น 6" style="width:90px;"><div class="hint">มาตรการปรับอากาศส่วนเกิน — ว่างไว้ = ไม่ส่งมาตรการนี้</div></div>
             <div><label for="te_ecm_tgt">T<sub>g</sub> เป้าหมาย (°C)</label><input type="number" id="te_ecm_tgt" placeholder="เช่น 160" style="width:90px;"><div class="hint">มาตรการ economizer/ลดอุณหภูมิไอเสีย — ว่างไว้ = ไม่ส่ง</div></div>
         </div>
+        <!-- [แก้ไข 19 ธ.ค. 2569 FREEFIX1] กล่องผลประหยัดบนจอ — ตัวเลขชุดเดียวกับที่ส่งออก TE_ECM (teBuildECM) ไม่คำนวณซ้ำ -->
+        <div id="te_ecm_box" style="max-width:920px;margin:10px auto 0;background:#fff;border:1px solid #c39bd3;border-radius:10px;padding:8px 12px;font-size:0.86em;color:#333;overflow-x:auto;"></div>
         <p class="hint" style="font-size:0.8em; color:#6c3483; margin:6px auto 0; max-width:920px; text-align:center;">พลังงานเชื้อเพลิงในไฟล์ TE_ECM เป็น GJ ฐาน NCV (LHV) · เครื่องมือนี้ไม่คิด GHG — เมื่อคิด GHG ในเครื่องมือรวมมาตรการ ให้แยกบรรทัดเชื้อเพลิง (การปล่อยทางตรง ประเภทที่ 1) กับไฟฟ้า (ทางอ้อมจากพลังงานนำเข้า ประเภทที่ 2) และใช้ EF ต่อ GJ ฐาน NCV ให้ตรงกับ GJ นี้ · อ้างอิง: ISO 14064-1:2018 ข้อ 5.2.4 a–b · อบก. คู่มือคาร์บอนฟุตพริ้นท์องค์กรรายสาขาอุตสาหกรรม (2558) หน้า 4</p><!-- [แก้ไข 18 พ.ย. 2569] #345 มติ R6-02: ฐาน GJ ที่ส่งออก + แยก GHG ไฟฟ้า/เชื้อเพลิง (Pro TH-BLR-02 ส่ง GJ ฐาน GCV — ประกาศ hvBasis:'HHV') -->
         <p id="json_status" style="font-size:0.85em; color:#666; margin-top:8px;">*บันทึกค่าที่กรอกทั้งหมดเป็นไฟล์ JSON (เชื้อเพลิงผสม, Custom Fuel 1–3, ข้อมูลตรวจวัด, ไอน้ำ/น้ำมันร้อน, FD Fan) เพื่อโหลดกลับมาใช้งานภายหลัง</p>
     </div>
@@ -1818,11 +1820,12 @@ var TE_ECM_IO=(function(){
 })();
 
 /* [แก้ไข 3 ต.ค. 2569] teBuildECM — สร้างรายการมาตรการจากผล calculateAll() (window.TE_BOILER_RES) */
-function teBuildECM(){
-  try { if (typeof calculateAll === 'function') calculateAll(); } catch(e) { console.warn('calculateAll', e); }
-  var R = window.TE_BOILER_RES, measures = [], pools = [];
+function teBuildECM(opt){
+  /* [แก้ไข 19 ธ.ค. 2569 FREEFIX1] opt.noCalc = ใช้ผลคำนวณล่าสุด (กล่องผลบนจอ) · ไม่ส่ง opt = เหมือนเดิม (คำนวณใหม่ก่อนส่งออก) */
+  if (!(opt && opt.noCalc)) { try { if (typeof calculateAll === 'function') calculateAll(); } catch(e) { console.warn('calculateAll', e); } }
+  var R = window.TE_BOILER_RES, measures = [], pools = [], display = {};
   var site = ((document.getElementById('save_note') || {}).value || '').trim();
-  if (!R) return { measures: measures, pools: pools, site: site };
+  if (!R) return { measures: measures, pools: pools, site: site, display: display };
   function num(id){ var el = document.getElementById(id); var v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : NaN; }
   function r(x, d){ var p = Math.pow(10, d == null ? 3 : d); return Math.round(x * p) / p; }
   var hours = num('te_ecm_hours'); if (!(hours > 0)) hours = NaN;
@@ -1861,7 +1864,10 @@ function teBuildECM(){
     if (fuelGJh > 0 && hours > 0) {
       m.primary = { fuel_GJ: r(fuelGJh * hours * pct / 100, 1) };
       if (fuelKgh > 0 && price > 0) m.savingTHB = Math.round(fuelKgh * hours * pct / 100 / 1000 * price);
+      if (fuelKgh > 0) display[m.id] = { fuel_t: fuelKgh * hours * pct / 100 / 1000 }; /* [แก้ไข 19 ธ.ค. 2569 FREEFIX1] ปริมาณเชื้อเพลิงที่ประหยัด (ตัน/ปี) สำหรับกล่องบนจอ — นิพจน์เดียวกับ savingTHB ก่อนคูณราคา · ไม่ส่งออก */
     }
+    if (!display[m.id]) display[m.id] = {};
+    display[m.id].etaB = etaB; display[m.id].eta1 = eta1;
     m.basis = m.basis + ' · η เดิม ' + etaB.toFixed(2) + '% → η ใหม่ ' + eta1.toFixed(2) + '% (GCV, BS 845-1) · savingPct = (1 − η เดิม/η ใหม่)×100'
       + (R.aph ? ' · โหมดอุ่นอากาศ: η รวมเครดิตอุ่นอากาศ ' + R.aph.pG.toFixed(2) + '% (คงที่) · Tg = ไอเสียก่อนเข้า air preheater' : '') /* [แก้ไข 18 พ.ย. 2569] #340 */
       + (fuelGJh > 0 ? ' · เชื้อเพลิงฐาน ' + fuelGJh.toFixed(3) + ' GJ/h ฐาน NCV (' + fuelSrc + ')' + (fuelKgh > 0 ? ' ≈ ' + fuelKgh.toFixed(1) + ' kg/h' : '') : '')
@@ -1891,9 +1897,37 @@ function teBuildECM(){
       mvOption: 'B', keyParams: ['T_g ไอเสีย (°C)', 'O₂ ไอเสีย (%)', 'อุณหภูมิน้ำป้อน (°C)', 'อัตราเชื้อเพลิง (kg/h)', 'ปริมาณไอน้ำ (t/h)'],
       basis: 'ΔL = (L1+L2 ที่ Tg เดิม) − (L1+L2 ที่ Tg เป้าหมาย) = ' + (d3 > 0 ? d3.toFixed(2) : '0') + '% (Siegert)' }, d3);
   }
-  return { measures: measures, pools: pools, site: site };
+  return { measures: measures, pools: pools, site: site, display: display };
 }
 window.teBuildECM = teBuildECM;
+/* [แก้ไข 19 ธ.ค. 2569 FREEFIX1] กล่องผลประหยัดบนจอ (ลดอากาศรั่ว · ลด O₂ · ลด Tg) — อ่านจาก teBuildECM({noCalc:true}) ตัวเลขเดียวกับไฟล์ TE_ECM */
+function teRenderECMBox(){
+  var box = document.getElementById('te_ecm_box'); if (!box) return;
+  var en = !!(window.TE_I18N && TE_I18N.lang === 'en'); function L(th, e){ return en ? e : th; }
+  function f(x, d){ return (typeof x === 'number' && isFinite(x)) ? x.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '—'; }
+  var head = '<b style="color:#6c3483">' + L('ผลประหยัดจากมาตรการ (ตัวเลขชุดเดียวกับไฟล์ส่งออก TE_ECM)', 'Savings from measures (same figures as the TE_ECM export)') + '</b>';
+  if (!window.TE_BOILER_RES) { box.innerHTML = head + '<div class="hint">' + L('กด "Calculate Analysis" แล้วกรอก O₂ หรือ Tg เป้าหมาย (และชั่วโมง/ราคาเชื้อเพลิงเพื่อดูผลรายปี) — ผลจะแสดงที่นี่', 'Click "Calculate Analysis", then enter a target O₂ or Tg (plus hours/fuel price for annual results) — results appear here') + '</div>'; return; }
+  var r; try { r = teBuildECM({ noCalc: true }); } catch(e) { box.innerHTML = head; return; }
+  var ms = r.measures || [];
+  if (!ms.length) { box.innerHTML = head + '<div class="hint">' + L('ยังไม่มีมาตรการ — กรอก O₂ เป้าหมาย (ต่ำกว่า O₂ ที่วัด) หรือ Tg เป้าหมาย (ต่ำกว่า Tg ที่วัด)', 'No measures yet — enter a target O₂ (below the measured O₂) or a target Tg (below the measured Tg)') + '</div>'; return; }
+  var th = 'style="padding:4px 6px;border-bottom:1px solid #c39bd3;text-align:right;white-space:nowrap"', td = 'style="padding:4px 6px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap"';
+  var h = head + '<table style="width:100%;border-collapse:collapse;margin-top:6px"><tr><th ' + th.replace('right', 'left') + '>' + L('มาตรการ', 'Measure') + '</th><th ' + th + '>η ' + L('เดิม→ใหม่', 'before→after') + ' (%)</th><th ' + th + '>' + L('ประหยัด', 'Saving') + ' (%)</th><th ' + th + '>GJ/' + L('ปี', 'yr') + ' (NCV)</th><th ' + th + '>' + L('เชื้อเพลิง ตัน/ปี', 'Fuel t/yr') + '</th><th ' + th + '>฿/' + L('ปี', 'yr') + '</th><th ' + th + '>tCO₂e/' + L('ปี', 'yr') + '</th></tr>';
+  var sGJ = 0, sT = 0, sB = 0, nGJ = 0, nT = 0, nB = 0;
+  ms.forEach(function(m){ var d = (r.display || {})[m.id] || {}; var gj = m.primary ? m.primary.fuel_GJ : NaN;
+    if (isFinite(gj)) { sGJ += gj; nGJ++; } if (isFinite(d.fuel_t)) { sT += d.fuel_t; nT++; } if (isFinite(m.savingTHB)) { sB += m.savingTHB; nB++; }
+    h += '<tr><td ' + td.replace('right', 'left').replace('white-space:nowrap', 'min-width:180px') + '>' + m.name + '</td><td ' + td + '>' + f(d.etaB, 2) + ' → ' + f(d.eta1, 2) + '</td><td ' + td + '>' + f(m.savingPct, 2) + '</td><td ' + td + '>' + f(gj, 1) + '</td><td ' + td + '>' + f(d.fuel_t, 1) + '</td><td ' + td + '>' + f(m.savingTHB, 0) + '</td><td ' + td + '>—</td></tr>'; });
+  if (ms.length > 1) h += '<tr style="font-weight:700"><td ' + td.replace('right', 'left') + '>' + L('รวม (ต่อเนื่องกัน ไม่นับซ้ำ)', 'Total (sequential, no double count)') + '</td><td ' + td + '></td><td ' + td + '></td><td ' + td + '>' + (nGJ ? f(sGJ, 1) : '—') + '</td><td ' + td + '>' + (nT ? f(sT, 1) : '—') + '</td><td ' + td + '>' + (nB ? f(sB, 0) : '—') + '</td><td ' + td + '>—</td></tr>';
+  h += '</table><div class="hint" style="margin-top:4px">' + L('GJ/ปี ต้องกรอกชั่วโมงเดินเครื่อง · ฿/ปี ต้องกรอกราคาเชื้อเพลิงและมีอัตราเชื้อเพลิง (กรอก F หรือคิดจาก Q_out/η) · tCO₂e: การ์ดนี้ไม่คิด GHG (ดูหมายเหตุด้านล่าง) · มาตรการที่ทำต่อกันคิดจาก η หลังมาตรการก่อนหน้า จึงรวมกันได้โดยไม่นับซ้ำ · ผลลด Tg คิดที่ O₂ เดิม', 'GJ/yr needs operating hours · ฿/yr needs the fuel price and a fuel rate (F entered or derived from Q_out/η) · tCO₂e: this card does not compute GHG (see note below) · chained measures start from the η after the previous measure, so they add up without double counting · the Tg measure is computed at the original O₂') + '</div>';
+  box.innerHTML = h;
+}
+window.teRenderECMBox = teRenderECMBox;
+(function(){
+  var orig = window.calculateAll;
+  if (typeof orig === 'function') window.calculateAll = function(){ var out = orig.apply(this, arguments); try { teRenderECMBox(); } catch(e) {} return out; };
+  document.addEventListener('input', function(e){ var t = e.target; if (t && /^te_ecm_/.test(t.id || '')) { try { teRenderECMBox(); } catch(_) {} } });
+  document.addEventListener('te-lang', function(){ try { teRenderECMBox(); } catch(_) {} });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ teRenderECMBox(); }); else teRenderECMBox();
+})();
 function teExportECM(){ var r = teBuildECM(); TE_ECM_IO.save('EnPI_Boiler_Efficiency_Calculator', r.site, r.measures, r.pools); } // [แก้ไข 3 ต.ค. 2569]
 window.teExportECM = teExportECM;
 </script>

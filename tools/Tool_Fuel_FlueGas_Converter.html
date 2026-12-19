@@ -310,6 +310,13 @@ header{background:linear-gradient(135deg,#0b3d91,#1e88e5)}
       <button class="btn sm ghost" id="clrRow"><i class="fas fa-eraser"></i> ล้างตาราง</button>
     </div>
     <div class="tbl-wrap"><table id="cmpTbl"></table></div>
+    <!-- [แก้ไข 19 ธ.ค. 2569 FREEFIX1] ผลต่อปีจากปริมาณที่ใช้จริง + เลือกเชื้อเพลิงเดิม/ใหม่ (ว่าง/อัตโนมัติ = พฤติกรรมเดิม: แพงสุด → ถูกสุด ที่ 100,000 GJ) -->
+    <div class="grid3" id="cmpAnnBox" style="margin-top:12px">
+      <div class="fld"><label class="f" for="cmpOld">เชื้อเพลิงเดิม</label><select id="cmpOld"><option value="">อัตโนมัติ — แพงที่สุด</option></select><div class="hint">เชื้อเพลิงที่ใช้อยู่ตอนนี้ (แถวในตาราง) · อัตโนมัติ = แถวที่ต้นทุนความร้อนใช้งานสูงสุด</div></div>
+      <div class="fld"><label class="f" for="cmpNew">เชื้อเพลิงใหม่</label><select id="cmpNew"><option value="">อัตโนมัติ — ถูกที่สุด</option></select><div class="hint">เชื้อเพลิงที่จะเปลี่ยนไปใช้ · อัตโนมัติ = แถวที่ต้นทุนความร้อนใช้งานต่ำสุด</div></div>
+      <div class="fld"><label class="f" for="cmpQtyMode">ปริมาณที่ใช้จริงต่อปี กรอกเป็น</label><select id="cmpQtyMode"><option value="useGJ" selected>ความร้อนใช้งาน (GJ/ปี)</option><option value="fuelGJ">พลังงานเชื้อเพลิงเดิม (GJ/ปี ฐาน LHV)</option><option value="qty">ปริมาณเชื้อเพลิงเดิม (หน่วยตามราคาของแถว)</option></select><div class="hint">ความร้อนใช้งาน = พลังงานเชื้อเพลิง × η · พลังงานเชื้อเพลิงเดิม = ยอดในรายงานการจัดการพลังงาน (GJ ฐานเดียวกับค่าความร้อนในตาราง) · ปริมาณเชื้อเพลิงเดิม เช่น ตัน/ปี เมื่อราคาเป็น บาท/ตัน</div></div>
+      <div class="fld"><label class="f" for="cmpQty">ปริมาณต่อปี <span class="unit" id="cmpQtyU">GJ/ปี</span></label><input type="number" id="cmpQty" min="0" step="any" placeholder="ว่าง = ตัวอย่าง 100,000 GJ"><div class="hint">ปริมาณที่โรงงานใช้จริงต่อปี จากบัญชีเชื้อเพลิงหรือรายงานการจัดการพลังงาน · ว่าง = ใช้ตัวอย่าง 100,000 GJ ความร้อนใช้งาน (ค่าแนวทางของเครื่องมือ ไม่ใช่ข้อมูลโรงงาน)</div></div>
+    </div>
     <div id="cmpOut"></div>
   </div>
 </section>
@@ -1480,5 +1487,69 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
 [/^(\s*)หารด้วยประสิทธิภาพ\s+—\s+%\s+·\s+=\s+–\s+บาท\/kWh(\s*)$/,"$1divided by efficiency — % · = – THB/kWh$2"],
 [/^(\s*)ในเคสนี้\s+—\s+×\s+\((-?\d[\d,]*\.?\d*)\s+−\s+(-?\d[\d,]*\.?\d*)\)\s+\/\s+\((-?\d[\d,]*\.?\d*)\s+−\s+(-?\d[\d,]*\.?\d*)\)\s+=(\s*)$/,"$1In this case — × ($2 − $3) / ($4 − $5) =$6"]
 ]);</script>
+<script>/* [แก้ไข 19 ธ.ค. 2569 FREEFIX1] ผลต่อปีของการเปลี่ยนเชื้อเพลิง: เลือกเชื้อเพลิงเดิม/ใหม่ + ปริมาณที่ใช้จริง
+   ใช้ต้นทุนความร้อนใช้งาน (บาท/GJ ใช้งาน) จาก cmpCalc เดิม · ความร้อนใช้งาน U (GJ/ปี):
+     ความร้อนใช้งาน → U = ค่าที่กรอก · พลังงานเชื้อเพลิงเดิม → U = GJ × η เดิม · ปริมาณเชื้อเพลิงเดิม → U = ปริมาณ × ราคาเดิม ÷ (บาท/GJ ใช้งานเดิม) (= ปริมาณ × GJ ต่อหน่วย × η)
+   ผลต่าง = U × (บาท/GJ ใช้งานเดิม − ใหม่) · ทุกช่องว่าง/อัตโนมัติ = ข้อความเดิมทุกตัวอักษร (100,000 GJ แพงสุด → ถูกสุด) */
+(function(){
+  function L(th,en){ return (window.TE_I18N&&TE_I18N.lang==='en')?en:th; }
+  function qU(u,en){ return en?String(u||'').replace('THB/',''):(PULAB[u]||'').replace('บาท/',''); }
+  function opts(){ ['cmpOld','cmpNew'].forEach(function(id){ var sel=$(id); if(!sel) return; var v=sel.value;
+      var h='<option value="">'+(id==='cmpOld'?L('อัตโนมัติ — แพงที่สุด','Auto — most expensive'):L('อัตโนมัติ — ถูกที่สุด','Auto — cheapest'))+'</option>';
+      CMP.forEach(function(r,i){ h+='<option value="'+i+'">'+(i+1)+'. '+String(r[0]==null?'':r[0]).replace(/[<>&"]/g,'')+'</option>'; });
+      sel.innerHTML=h; sel.value=(v!==''&&+v<CMP.length)?v:''; }); }
+  function qtyUnit(){ var m=($('cmpQtyMode')||{}).value, u=$('cmpQtyU'); if(!u) return; var en=!!(window.TE_I18N&&TE_I18N.lang==='en');
+    if(m==='qty'){ var oi=($('cmpOld')||{}).value, r=oi!==''?CMP[+oi]:null; u.textContent=(r?qUN(r[3],en):L('หน่วยตามราคาของแถวเดิม','unit per row price'))+L('/ปี','/yr'); }
+    else u.textContent=L('GJ/ปี','GJ/yr'); }
+  function qUN(u,en){ return qU(u,en)||u; }
+  var R0=renderCmp, D0=drawCmp;
+  drawCmp=function(){ var r=D0.apply(this,arguments); try{ opts(); }catch(_){} return r; };
+  renderCmp=function(){ var r=R0.apply(this,arguments); try{ opts(); qtyUnit(); ann(); }catch(_){} return r; };
+  function ann(){
+    var out=$('cmpOut'); if(!out||!CMP.length) return;
+    var oi=$('cmpOld').value, ni=$('cmpNew').value, mode=$('cmpQtyMode').value, qs=String($('cmpQty').value).trim(), q=parseFloat(qs);
+    var dflt=(oi===''&&ni===''&&qs===''&&mode==='useGJ');
+    var all=CMP.map(function(r,i){ var c=cmpCalc(r); return {i:i,n:r[0],use:c.use,why:c.why,r:r}; });
+    var ok=all.filter(function(x){return x.use!==null;}).sort(function(a,b){return a.use-b.use;});
+    if(!ok.length) return;
+    var note=out.querySelector('.note.good'); if(!note) return;
+    if(dflt) return; /* คงข้อความเดิม */
+    var O=oi!==''?all[+oi]:ok[ok.length-1], N=ni!==''?all[+ni]:ok[0], en=!!(window.TE_I18N&&TE_I18N.lang==='en');
+    var box=document.createElement('div'); box.className='note good'; box.id='cmpAnnOut';
+    if(!O||!N||O.use===null||N.use===null){ box.className='note warn'; box.textContent=L('คิดผลต่อปีไม่ได้ — ','Cannot compute the annual result — ')+[O,N].filter(function(x){return x&&x.use===null;}).map(function(x){return x.n+': '+x.why;}).join(' · '); note.replaceWith(box); return; }
+    if(qs!==''&&!(q>=0)){ box.className='note warn'; box.textContent=L('ปริมาณต่อปีต้องเป็นตัวเลขไม่ติดลบ','Annual quantity must be a non-negative number'); note.replaceWith(box); return; }
+    var etaO=clamp(+O.r[5],1,100)/100, etaN=clamp(+N.r[5],1,100)/100, U, ex=(qs==='');
+    if(ex) { U=100000; mode='useGJ'; }
+    else if(mode==='fuelGJ') U=q*etaO;
+    else if(mode==='qty') U=q*(+O.r[2])/O.use;
+    else U=q;
+    var cO=U*O.use, cN=U*N.use, d=cO-cN, pN=+N.r[2], qN=pN>0?U*N.use/pN:NaN;
+    var same=(O.i===N.i);
+    var h='<b>'+L('เปลี่ยนจาก ','Switching from ')+O.n+L(' มาเป็น ',' to ')+N.n+'</b>'+(same?L(' (แถวเดียวกัน)',' (same row)'):'')+'<br>'
+      +L('ความร้อนใช้งาน ','Useful heat ')+num(U)+L(' GJ/ปี',' GJ/yr')+(ex?L(' (ตัวอย่าง — กรอกปริมาณที่ใช้จริงเพื่อให้เป็นตัวเลขของโรงงาน)',' (example — enter the actual annual quantity for plant figures)'):'')
+      +' · '+L('เชื้อเพลิงเดิม ','old fuel ')+num(U/etaO)+L(' GJ/ปี',' GJ/yr')+' (η '+fmt(etaO*100,0)+' %)'
+      +' → '+L('เชื้อเพลิงใหม่ ','new fuel ')+num(U/etaN)+L(' GJ/ปี',' GJ/yr')+' (η '+fmt(etaN*100,0)+' %)'+(isFinite(qN)?' ≈ '+num(qN)+' '+qUN(N.r[3],en)+L('/ปี','/yr'):'')+'<br>'
+      +L('ค่าเชื้อเพลิงเดิม ','Old fuel cost ')+money(cO)+L(' บาท/ปี',' THB/yr')+' → '+L('ใหม่ ','new ')+money(cN)+L(' บาท/ปี',' THB/yr')+' · '
+      +(d>=0?L('<b>ประหยัดประมาณ ','<b>Saving about '):L('<b>ค่าใช้จ่ายเพิ่มขึ้นประมาณ ','<b>Cost increase about '))+money(Math.abs(d))+L(' บาท/ปี</b>',' THB/yr</b>')
+      +'<div class="legend" style="margin-top:4px">'+L('คิดจากต้นทุนความร้อนใช้งาน (บาท/GJ ใช้งาน) ในตาราง: ผลต่าง = ความร้อนใช้งาน × (บาท/GJ ใช้งานเดิม − ใหม่) · ยังไม่รวมเงินลงทุนดัดแปลงอุปกรณ์ ค่าขนส่ง/จัดการเถ้า','Based on the useful-heat cost (THB/GJ useful) in the table: difference = useful heat × (old − new THB/GJ useful) · excludes equipment conversion capex, transport and ash handling')+'</div>';
+    box.innerHTML=h; note.replaceWith(box);
+  }
+  document.addEventListener('input',function(e){ var id=e.target&&e.target.id; if(id==='cmpQty'||id==='cmpOld'||id==='cmpNew'||id==='cmpQtyMode'){ try{ renderCmp(); }catch(_){} } });
+  document.addEventListener('change',function(e){ var id=e.target&&e.target.id; if(id==='cmpOld'||id==='cmpNew'||id==='cmpQtyMode'){ try{ renderCmp(); }catch(_){} } });
+  document.addEventListener('te-lang',function(){ setTimeout(function(){ try{ renderCmp(); }catch(_){} },80); });
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',function(){ try{ opts(); qtyUnit(); }catch(_){} }); else { try{ opts(); qtyUnit(); }catch(_){} }
+  /* โหลด JSON: apply ใส่ค่า cmpOld/cmpNew หลัง teRestoreExtra สร้างตัวเลือกแล้ว → recalcAll ไม่เรียก renderCmp จึงวาดผลต่อปีใหม่ที่นี่ */
+  var RA=recalcAll; recalcAll=function(){ var r=RA.apply(this,arguments); try{ renderCmp(); }catch(_){} return r; };
+})();
+if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
+"เชื้อเพลิงเดิม":"Current fuel","เชื้อเพลิงใหม่":"New fuel",
+"เชื้อเพลิงที่ใช้อยู่ตอนนี้ (แถวในตาราง) · อัตโนมัติ = แถวที่ต้นทุนความร้อนใช้งานสูงสุด":"Fuel used now (a table row) · auto = row with the highest useful-heat cost",
+"เชื้อเพลิงที่จะเปลี่ยนไปใช้ · อัตโนมัติ = แถวที่ต้นทุนความร้อนใช้งานต่ำสุด":"Fuel to switch to · auto = row with the lowest useful-heat cost",
+"ปริมาณที่ใช้จริงต่อปี กรอกเป็น":"Actual annual quantity entered as",
+"ความร้อนใช้งาน (GJ/ปี)":"Useful heat (GJ/yr)","พลังงานเชื้อเพลิงเดิม (GJ/ปี ฐาน LHV)":"Current fuel energy (GJ/yr, LHV basis)","ปริมาณเชื้อเพลิงเดิม (หน่วยตามราคาของแถว)":"Current fuel quantity (unit of the row price)",
+"ความร้อนใช้งาน = พลังงานเชื้อเพลิง × η · พลังงานเชื้อเพลิงเดิม = ยอดในรายงานการจัดการพลังงาน (GJ ฐานเดียวกับค่าความร้อนในตาราง) · ปริมาณเชื้อเพลิงเดิม เช่น ตัน/ปี เมื่อราคาเป็น บาท/ตัน":"Useful heat = fuel energy × η · current fuel energy = figure in the energy management report (GJ on the same basis as the table heating values) · current fuel quantity e.g. t/yr when the price is THB/t",
+"ปริมาณต่อปี":"Annual quantity","ว่าง = ตัวอย่าง 100,000 GJ":"blank = example 100,000 GJ",
+"ปริมาณที่โรงงานใช้จริงต่อปี จากบัญชีเชื้อเพลิงหรือรายงานการจัดการพลังงาน · ว่าง = ใช้ตัวอย่าง 100,000 GJ ความร้อนใช้งาน (ค่าแนวทางของเครื่องมือ ไม่ใช่ข้อมูลโรงงาน)":"Actual annual quantity used by the plant, from fuel records or the energy management report · blank = example of 100,000 GJ useful heat (tool guidance value, not plant data)"});
+</script>
 </body>
 </html>
