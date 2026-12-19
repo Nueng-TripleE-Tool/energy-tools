@@ -146,6 +146,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       <div class="field"><label>ราคาเชื้อเพลิง <span class="unit">฿/GJ (ฐานตามที่เลือก)</span></label><input type="number" id="c_fuel" value="350" step="any"></div>
       <div class="field"><label>EF เชื้อเพลิง <span class="unit">kgCO₂e/GJ</span></label><input type="number" id="ef_fuel" value="56.2" step="any" data-auto="1" oninput="this.dataset.auto='0';furnEFsrc()"><div class="unit" id="ef_src" style="font-size:11px;line-height:1.4"></div></div><!-- [แก้ไข 18 พ.ย. 2569] #366 ค่าตั้งต้นตามชนิดเชื้อเพลิง (มติ R6-02) -->
       <!-- [แก้ไข 3 ต.ค. 2569 audit] ฐานของ EF: EF ของ TGO/IPCC เป็นฐาน NCV (LHV) — เดิมคูณกับ GJ ฐาน HHV ทำให้ CO₂ เกิน ~10 % (NG) -->
+      <!-- [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A3] ช่องใหม่ rho_fuel: ความหนาแน่นเชื้อเพลิงเหลว → แสดงเชื้อเพลิงเป็นลิตร (L/h · L/ปี) ในผลและผลประหยัด · ค่าตั้งต้นจากคลังเชื้อเพลิงกลาง (TE.FUELCONV) ตามชนิด · ก๊าซ/ของแข็ง = ว่าง (ไม่แสดงลิตร) · ไม่ใช้ในสมดุลพลังงาน -->
+      <div class="field"><label>ความหนาแน่นเชื้อเพลิงเหลว <span class="unit">kg/L (แสดงผลเป็นลิตร)</span></label><input type="number" id="rho_fuel" value="" step="any" min="0" data-auto="1" placeholder="ว่าง = ไม่แสดงลิตร" oninput="this.dataset.auto='0';furnRhoSrc()"><div class="unit" id="rho_src" style="font-size:11px;line-height:1.4"></div></div>
       <div class="field"><label>ฐานของ EF <span class="unit">kgCO₂/GJ ต่อ</span></label><select id="ef_basis"><option value="NCV" selected>NCV/LHV (TGO/IPCC — แนะนำ)</option><option value="GCV">GCV/HHV</option></select></div>
       <div class="field"><label>ฐานค่าความร้อน (แสดงผล/ราคา)</label><select id="basis"><option value="HHV">HHV (Gross — แบบ U.S. DOE)</option><option value="LHV">LHV (Net — แบบงานตรวจวัดในไทย)</option><!-- [แก้ไข 17 พ.ย. 2569] ผลตรวจรอบ 5: BS 845 เป็นมาตรฐานหม้อไอน้ำ ไม่ใช้อ้างกับเตา --></select></div>
       <div class="field"><label>ชนิดเตา <span class="unit">สำหรับ benchmark/checklist</span></label><select id="ftype" onchange="renderFieldAudit()"><option value="reheat">เตาให้ความร้อน/อบ (Reheating, Heat Treat)</option><option value="melt">เตาหลอม (Reverberatory, Melting)</option></select></div>
@@ -383,7 +385,28 @@ function applyFuelPreset(){
   ['C','H','O','N','S','M','Ash','HHV'].forEach(k=>$('f'+k).value=f[k]);
   updateLHV();
   try{ furnApplyEF(false); }catch(e){}   /* [แก้ไข 18 พ.ย. 2569] #366 EF ตั้งต้นตามเชื้อเพลิง (ไม่ทับค่าที่ผู้ใช้กรอก) */
+  try{ furnApplyRho(false); }catch(e){}  /* [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A3] ความหนาแน่นเชื้อเพลิงเหลวตั้งต้นตามเชื้อเพลิง (ไม่ทับค่าที่ผู้ใช้กรอก) */
 }
+/* [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A3] ความหนาแน่นเชื้อเพลิงเหลวจากคลังกลาง TE.FUELCONV (ชุดเดียวกับการ์ด Fuel & Flue Gas Converter) · คีย์เตา → คีย์คลัง */
+const FURN_RHO_MAP={hfo:'fo',diesel:'diesel',lpg:'lpg'};
+function furnRhoDef(key){
+  try{ const k=FURN_RHO_MAP[key], F=TE.FUELCONV&&TE.FUELCONV.FUELS, r=(k&&F&&F[k])?+F[k].rho:NaN; return (r>0)?{rho:r,src:F[k].n}:null; }catch(e){ return null; }
+}
+function furnApplyRho(force){
+  const el=$('rho_fuel'); if(!el) return;
+  const d=furnRhoDef($('fuelKey').value);
+  if(force||el.dataset.auto!=='0'){ el.value=d?d.rho:''; el.dataset.auto='1'; }
+  furnRhoSrc();
+}
+function furnRhoSrc(){
+  const el=$('rho_fuel'), s=$('rho_src'); if(!el||!s) return;
+  const d=furnRhoDef($('fuelKey').value), v=parseFloat(el.value);
+  const en=(window.TE_I18N&&TE_I18N.lang==='en');
+  if(!(v>0)) s.textContent=en?'blank = fuel shown in kg only (gas/solid)':'ว่าง = แสดงเชื้อเพลิงเป็น kg อย่างเดียว (ก๊าซ/ของแข็ง)';
+  else if(d&&el.dataset.auto!=='0') s.textContent=(en?'Default from the central fuel library: ':'ค่าตั้งต้นจากคลังเชื้อเพลิงกลาง: ')+d.src+' '+d.rho+' kg/L'+(en?' · use the supplier value if known':' · ใช้ค่าจากผู้ขายถ้ามี');
+  else s.textContent=en?'User value':'ค่าที่ผู้ใช้กรอก';
+}
+function furnRho(inp){ const v=inp&&inp.rho_fuel; return (v!=null&&+v>0)?+v:null; } /* [FREEFIX2 A3] null = ไม่แสดงลิตร */
 function updateLHV(){
   const f=readFuel();
   $('fLHV').value=lhvFromHHV(f).toFixed(2);
@@ -449,6 +472,7 @@ function matSrcNote(){const el=$('charge_matsrc'),sel=$('charge_mat');if(!el||!s
 function collectUI(){
   try{matSrcNote();}catch(e){}   /* #371 ไฟล์ที่โหลดเข้ามาเปลี่ยนวัสดุ → หมายเหตุที่มาตามวัสดุ */
   const inp={basis:$('basis').value,ef_basis:($('ef_basis')?$('ef_basis').value:'NCV')/* [แก้ไข 3 ต.ค. 2569 audit] */,ftype:$('ftype').value,hr:+$('hr').value,c_fuel:+$('c_fuel').value,ef_fuel:+$('ef_fuel').value,
+    rho_fuel:($('rho_fuel')&&String($('rho_fuel').value).trim()!=='')?+$('rho_fuel').value:null,rho_auto:$('rho_fuel')?$('rho_fuel').dataset.auto:'1',/* [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A3] คีย์ใหม่ */
     fuel:readFuel(),o2d:+$('o2d').value,t_flue:+$('t_flue').value,t_air:+$('t_air').value,t_amb:+$('t_amb').value,humid:+$('humid').value,
     losses:{}};
   const g=id=>+($(id)?.value??0);
@@ -469,6 +493,7 @@ function applyUI(inp){
   ['C','H','O','N','S','M','Ash','HHV'].forEach(k=>$('f'+k).value=inp.fuel[k]);
   updateLHV();
   try{ furnEFsrc(); }catch(e){}   /* [แก้ไข 18 พ.ย. 2569] #366 */
+  if($('rho_fuel')){ if(inp.rho_fuel===undefined){ furnApplyRho(true); } else { $('rho_fuel').value=(inp.rho_fuel==null?'':inp.rho_fuel); $('rho_fuel').dataset.auto=(inp.rho_auto==='0')?'0':'1'; furnRhoSrc(); } } /* [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A3] ไฟล์เก่าไม่มีคีย์ → ค่าตั้งต้นตามเชื้อเพลิง */
   $('o2d').value=inp.o2d;$('t_flue').value=inp.t_flue;$('t_air').value=inp.t_air;$('t_amb').value=inp.t_amb;$('humid').value=inp.humid;
   const L=inp.losses;
   const p=(id,v)=>{if($(id)!=null&&v!=null)$(id).value=v;};
@@ -540,6 +565,7 @@ function runModel(goTab=true){
 }
 function renderResults(R){
   const f=fmt;
+  const rhoF=furnRho(scenarios[activeIdx]&&scenarios[activeIdx].inputs); /* [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A3] ลิตร = kg ÷ ρ (ไม่มี ρ = ไม่แสดง) */
   const b=R.basis, effDisp=b==='HHV'?R.effGross:R.effGrossLHV;
   let lossRows='';
   R.items.forEach(i=>{lossRows+=`<tr><td>${i.useful?'🎯 ':''}${i.name}</td><td>${f(i.kW,1)}</td><td>${f(i.kW/R.grossHHV*100,2)}</td></tr>`;});
@@ -556,6 +582,8 @@ function renderResults(R){
        <div class="row"><span class="k">Gross Input (${b})</span><span class="v big">${f(R.grossDisp,0)} kW</span></div>
        <div class="row"><span class="k">Gross Input (${b==='HHV'?'LHV':'HHV'})</span><span class="v">${f(b==='HHV'?R.grossLHV:R.grossHHV,0)} kW</span></div>
        <div class="row"><span class="k">อัตราใช้เชื้อเพลิง</span><span class="v">${f(R.fuelKgH,1)} kg/h</span></div>
+       ${rhoF?`<div class="row" id="fur_L_h"><span class="k">อัตราใช้เชื้อเพลิง (ลิตร)</span><span class="v">${f(R.fuelKgH/rhoF,1)} L/h</span></div>
+       <div class="row" id="fur_L_yr"><span class="k">เชื้อเพลิงต่อปี (ρ ${f(rhoF,3)} kg/L)</span><span class="v">${f(R.fuelKgH/rhoF*R.hr,0)} L/ปี</span></div>`:''}
        <div class="row"><span class="k">พลังงานต่อปี (${b})</span><span class="v">${f(R.GJyr,0)} GJ/ปี</span></div>
      </div>
      <div class="sum-box"><div class="head">Available Heat & ประสิทธิภาพ</div>
@@ -743,6 +771,10 @@ function compareTableHTML(all){
   html+=row('Available Heat (HHV)',R=>R.ah.AH_HHV*100,2,'%');
   html+=row('ประสิทธิภาพเตา (useful/gross HHV)',R=>R.effGross,2,'%');
   html+=row('อัตราใช้เชื้อเพลิง',R=>R.fuelKgH,1,'kg/h');
+  /* [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A3] แถวลิตร — แสดงเมื่อทุก scenario มีความหนาแน่น (เชื้อเพลิงเหลว) */
+  const rhoAll=all.map(a=>furnRho(a.scen.inputs)), hasL=rhoAll.every(v=>v);
+  const rowL=(label,fn,d,unit)=>{let r=`<tr><td>${label} <span style="color:#8fa1b3;font-size:11px">(${unit})</span></td>`;all.forEach((a,i)=>r+=`<td>${f(fn(a.R,rhoAll[i]),d)}</td>`);return r+'</tr>';};
+  if(hasL){ html+=rowL('อัตราใช้เชื้อเพลิง (ลิตร)',(R,rh)=>R.fuelKgH/rh,1,'L/h'); html+=rowL('เชื้อเพลิงต่อปี',(R,rh)=>R.fuelKgH/rh*R.hr,0,'L/ปี'); }
   html+=row('พลังงานต่อปี',R=>R.GJyr,0,'GJ/ปี');
   html+='<tr class="sect"><td colspan="'+(all.length+1)+'">ค่าใช้จ่ายและ CO₂</td></tr>';
   html+=row('ค่าเชื้อเพลิง',R=>R.fuelCost,0,'฿/ปี');
@@ -755,6 +787,7 @@ function compareTableHTML(all){
       r+=`<td class="${v>0?'pos':(v<0?'neg':'')}">${f(v,d)}</td>`;});
     return r+'</tr>';};
   html+=srow('ประหยัดพลังงาน (GJ/ปี)',R=>R.GJyr,0);
+  if(hasL){ let rL='<tr><td>ประหยัดเชื้อเพลิง (L/ปี)</td>'; all.forEach((a,i)=>{ if(i===0){rL+='<td>—</td>';return;} const v=base.fuelKgH/rhoAll[0]*base.hr-a.R.fuelKgH/rhoAll[i]*a.R.hr; rL+=`<td class="${v>0?'pos':(v<0?'neg':'')}">${f(v,0)}</td>`; }); html+=rL+'</tr>'; } /* [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A3] */
   html+=srow('ประหยัดค่าเชื้อเพลิง (฿/ปี)',R=>R.fuelCost,0);
   html+=srow('ลด CO₂e (tCO₂e/ปี)',R=>R.CO2,1);
   let r1='<tr><td>% ประหยัดพลังงาน</td>';
@@ -1090,7 +1123,7 @@ function loadExampleREV(){
     'Loaded the aluminium reverberatory melting furnace sample 2 t/h → 740 °C (natural gas, O₂ 4 % · flue gas 1,050 °C, no air preheat · door open 15 % · other 60 kW = dross and skimming, assumed) — illustrative data, not from any plant — click Solve');
 }
 /* [ระยะ 4 10 ก.ย. 2569] ป้ายชนิดค่า: ออกแบบ/วัดจริง/ตั้งค่า/คำนวณ — กันสับสนระหว่าง nameplate กับค่าที่วัดได้ */
-var FK_DESIGN=['charge_cps', 'charge_cpl', 'charge_tmelt', 'charge_lf', 'fixture_cp', 'wall_A', 'wall_eps', 'opening_dim1', 'opening_dim2', 'opening_thick', 'opening_count'], FK_MEAS=['fC', 'fH', 'fO', 'fN', 'fS', 'fM', 'fAsh', 'fHHV', 'o2d', 't_flue', 't_air', 't_amb', 'humid', 'charge_m', 'charge_t_in', 'charge_t_out', 'charge_moist', 'fixture_m', 'fixture_t_in', 'fixture_t_out', 'wall_ts', 'wall_wind', 'opening_t_in', 'opening_pctOpen', 'cooling_flow', 'cooling_dt', 'atmosphere_flow', 'atmosphere_t_in', 'atmosphere_t_out', 'leakage_m', 'leakage_t', 'other_kW'], FK_SET=['hr', 'c_fuel', 'ef_fuel', 'basis', 'ftype', 'fuelKey', 'ecm_o2', 'ecm_eff', 'ecm_ts', 'ecm_open', 'faultSel', 'rep_company', 'rep_assessor', 'rep_date', 'charge_mat', 'charge_pctMelt', 'charge_q_rxn', 'opening_shape', 'atmosphere_gas'], FK_CALC=['fLHV', 'wall_ta'];
+var FK_DESIGN=['charge_cps', 'charge_cpl', 'charge_tmelt', 'charge_lf', 'fixture_cp', 'wall_A', 'wall_eps', 'opening_dim1', 'opening_dim2', 'opening_thick', 'opening_count'], FK_MEAS=['fC', 'fH', 'fO', 'fN', 'fS', 'fM', 'fAsh', 'fHHV', 'o2d', 't_flue', 't_air', 't_amb', 'humid', 'charge_m', 'charge_t_in', 'charge_t_out', 'charge_moist', 'fixture_m', 'fixture_t_in', 'fixture_t_out', 'wall_ts', 'wall_wind', 'opening_t_in', 'opening_pctOpen', 'cooling_flow', 'cooling_dt', 'atmosphere_flow', 'atmosphere_t_in', 'atmosphere_t_out', 'leakage_m', 'leakage_t', 'other_kW'], FK_SET=['hr', 'c_fuel', 'ef_fuel', 'rho_fuel', 'basis', 'ftype', 'fuelKey', 'ecm_o2', 'ecm_eff', 'ecm_ts', 'ecm_open', 'faultSel', 'rep_company', 'rep_assessor', 'rep_date', 'charge_mat', 'charge_pctMelt', 'charge_q_rxn', 'opening_shape', 'atmosphere_gas'], FK_CALC=['fLHV', 'wall_ta'];
 var FK_TXT={design:'ออกแบบ',meas:'วัดจริง',set:'ตั้งค่า',calc:'คำนวณ'};
 function fieldKind(id){if(FK_CALC.indexOf(id)>=0)return'calc';if(FK_MEAS.indexOf(id)>=0)return'meas';if(FK_DESIGN.indexOf(id)>=0)return'design';if(FK_SET.indexOf(id)>=0)return'set';return null;}
 function labelOfField(e){var l=null;if(e.id)l=document.querySelector('label[for="'+e.id+'"]');if(l)return l;var s=e.previousElementSibling;while(s&&s.tagName!=='LABEL'&&s.tagName!=='INPUT'&&s.tagName!=='SELECT'&&s.tagName!=='TEXTAREA')s=s.previousElementSibling;if(s&&s.tagName==='LABEL')return s;var p=e.parentElement;for(var k=0;k<3&&p&&!l;k++){l=p.querySelector('label');if(!l)p=p.parentElement;}return l;}
@@ -1732,5 +1765,11 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
 <script>/* [แก้ไข 18 พ.ย. 2569] #465 EN — (1) ฐาน LHV: หัวสรุปผล · พลังงานต่อปี · ประสิทธิภาพเตา · SEC (เดิมมีคู่ EN เฉพาะฐาน HHV) (2) หน่วย "(tCO₂e/ปี)" ของแถว CO₂e ในตารางเปรียบเทียบ (3) หัวรายงาน "… · ประเมินโดย … · <วันที่>" เมื่อวันที่เป็นแบบอังกฤษ (#330 แปลค่าตั้งต้นวันที่เป็น "18 November 2026" — regex เดิมรับเฉพาะวันที่ไทย พ.ศ.) — งานแปล ไม่แตะสูตร/รหัสช่อง/คีย์ไฟล์งาน */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"สรุปผล (Annual Summary — ฐาน LHV)": "Summary (Annual Summary — LHV basis)", "พลังงานต่อปี (LHV)": "Annual energy (LHV)", "ประสิทธิภาพเตา (useful/gross, LHV)": "Furnace efficiency (useful/gross, LHV)", "SEC (ฐาน LHV)": "SEC (LHV basis)", "(tCO₂e/ปี)": "(tCO₂e/yr)"},[[/^(\s*)(.*?) · ประเมินโดย (.*?) · (.+?)(\s*)$/,function(m,a,c,s,d,z){return a+c.replace('(ระบุชื่อสถานประกอบการ/เตา)','(Facility/furnace name)')+' · Assessed by '+s.replace('บริษัท ทริปเปิ้ลอี เทคโนโลยี จำกัด','Triple E Technology Co., Ltd.')+' · '+d+z;}]]);</script>
 <script>/* [แก้ไข 27 พ.ย. 2569] #1741 ชุด 30 EN — หมายเหตุแหล่งอ้างอิงของวิธีคำนวณ */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"หมายเหตุแหล่งอ้างอิงของวิธีคำนวณ: U.S. DOE/ORNL — Process Heating Assessment (PHAST) ของโปรแกรม MEASUR: วิธีคำนวณ Gross Heat Input / Available Heat · ฐาน HHV · กราฟ view factor ของช่องเปิด":"Method source note: U.S. DOE/ORNL — Process Heating Assessment (PHAST) of MEASUR: Gross Heat Input / Available Heat method · HHV basis · opening view-factor curve"});</script>
 <script>/* [แก้ไข 6 ธ.ค. 2569] EN — ปุ่มตัวอย่างที่ 2 */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"📋 ตัวอย่าง: เตาหลอมอะลูมิเนียมแบบสะท้อนความร้อน 2 t/h":"📋 Sample: aluminium reverberatory melting furnace 2 t/h"});</script>
+<script>/* [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A3] คู่คำแปล EN — ช่องความหนาแน่นเชื้อเพลิงเหลว และแถวลิตร (L/h · L/ปี) */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
+"ความหนาแน่นเชื้อเพลิงเหลว":"Liquid fuel density","kg/L (แสดงผลเป็นลิตร)":"kg/L (results shown in litres)","ว่าง = ไม่แสดงลิตร":"blank = no litres shown",
+"ว่าง = แสดงเชื้อเพลิงเป็น kg อย่างเดียว (ก๊าซ/ของแข็ง)":"blank = fuel shown in kg only (gas/solid)","ค่าที่ผู้ใช้กรอก":"User value",
+"อัตราใช้เชื้อเพลิง (ลิตร)":"Fuel rate (litres)","เชื้อเพลิงต่อปี":"Fuel per year","(L/ปี)":"(L/yr)","ประหยัดเชื้อเพลิง (L/ปี)":"Fuel saved (L/yr)"
+},[[/^(\s*)เชื้อเพลิงต่อปี \(ρ (\d[\d,]*\.?\d*) kg\/L\)(\s*)$/,"$1Fuel per year (ρ $2 kg/L)$3"],[/^(\s*)(-?\d[\d,]*\.?\d*) L\/ปี(\s*)$/,"$1$2 L/yr$3"],[/^(\s*)ค่าตั้งต้นจากคลังเชื้อเพลิงกลาง: (.+?) (\d[\d,]*\.?\d*) kg\/L · ใช้ค่าจากผู้ขายถ้ามี(\s*)$/,"$1Default from the central fuel library: $2 $3 kg/L · use the supplier value if known$4"]]);</script>
+
 </body>
 </html>

@@ -757,6 +757,39 @@ hr{border:none;border-top:1px solid var(--border);margin:12px 0;}
     </div>
   </div>
 
+  <!-- [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A1] การ์ดใหม่: มาตรการลดความดันจ่ายแบบลดได้มากกว่า 1 bar — วิธีหลัก = อัตราส่วนงานอัดตามอัตราส่วนความดัน (อะเดียแบติก หลายขั้น) · เทียบกฎหัวแม่มือ 6 %/bar ของเครื่องมือ · ลมรั่วลดตามความดันสัมบูรณ์ · ช่องใหม่ทั้งหมด (rp_*) ไม่แตะ id เดิม · เว้นว่างความดันเป้าหมาย = ไม่คำนวณ (มาตรการลด Set Pressure ในตาราง ECM คิดแบบเดิมทุกตัวอักษร) -->
+  <div class="card" id="rp-card">
+    <div class="card-title">📉 <span>มาตรการลดความดันจ่าย — คิดตามอัตราส่วนความดัน</span></div>
+    <div class="card-sub"><span>ลดได้มากกว่า 1 bar (เช่น 7.5 → 6.0 bar g) · ① กำลังอัดที่ลดลง ② ลมรั่วที่ลดลงตามความดันสัมบูรณ์ · ชั่วโมงทำงานและค่าไฟใช้ช่องในแท็บ Performance (Sequencing)</span></div>
+    <div class="g3">
+      <div>
+        <label for="rp_P1">ความดันจ่ายเดิม (bar g)</label>
+        <input type="number" id="rp_P1" value="" step="0.1" placeholder="เว้นว่าง = P_discharge ด้านบน" oninput="runAudit()"><div class="hint">ความดันที่ตั้งไว้ปัจจุบัน (ถังพัก/ทางออกเครื่อง) · เว้นว่าง = ใช้ P_discharge ของ Walk-Through</div>
+        <label for="rp_P2">ความดันจ่ายใหม่ (เป้าหมาย) (bar g)</label>
+        <input type="number" id="rp_P2" value="" step="0.1" placeholder="เช่น 6.0 · เว้นว่าง = ไม่คำนวณ" oninput="runAudit()"><div class="hint">ความดันที่จะตั้งใหม่ · ต้องต่ำกว่าความดันเดิม · ตรวจว่าจุดใช้งานไกลสุดยังได้ความดันพอ (P_plant + ΔP ท่อ) · เว้นว่าง = ไม่คำนวณการ์ดนี้</div>
+        <label for="rp_stage">จำนวนขั้นอัด</label>
+        <select id="rp_stage" onchange="runAudit()"><option value="1" selected>1 ขั้น (สกรูทั่วไป)</option><option value="2">2 ขั้น</option><option value="3">3 ขั้น</option></select><div class="hint">สกรูฉีดน้ำมันส่วนใหญ่ 1 ขั้น · สกรูไร้น้ำมัน/แรงเหวี่ยง 2–3 ขั้น (มีระบายความร้อนระหว่างขั้น)</div>
+      </div>
+      <div>
+        <label for="rp_Q">ปริมาณลมรวมที่เครื่องอัดผลิต</label>
+        <input type="number" id="rp_Q" value="" step="0.1" placeholder="เว้นว่าง = ใช้ kW Full Load × สัดส่วน load" oninput="runAudit()"><div class="hint">ลมที่ส่งเข้าระบบทั้งหมด (รวมส่วนที่รั่ว) · จาก flow meter หรือผลรวม FAD × สัดส่วนภาระ · เว้นว่าง = ใช้กำลังไฟฟ้า kW Full Load × สัดส่วนเวลา load ของ Walk-Through เป็นฐาน</div>
+        <label for="rp_Qu">หน่วยของปริมาณลม</label>
+        <select id="rp_Qu" onchange="runAudit()"><option value="ref" selected>m³/min ที่สภาวะอ้างอิง (20 °C · 65 %RH · 1.01325 bar)</option><option value="nm3">Nm³/min (0 °C · 1.01325 bar · แห้ง)</option></select><div class="hint">Nm³/min แปลงเป็นสภาวะอ้างอิงด้วยตัวประกอบเดียวกับแท็บ Air Properties</div>
+        <label for="rp_sec">SEC ระบบ (kW/(m³/min อ้างอิง))</label>
+        <input type="number" id="rp_sec" value="7.0" step="0.1" oninput="runAudit()"><div class="hint">กำลังไฟฟ้าเข้าทั้งชุด ÷ ลมที่ผลิต ที่ความดันเดิม · ใช้ SEC วัดจริงถ้ามี · 7.0 = ค่าแนวทางของเครื่องมือ (ค่าตั้งต้นเดียวกับช่อง SEC แท็บ Leakage)</div>
+      </div>
+      <div>
+        <label for="rp_leak">ลมรั่วที่ความดันเดิม (% ของลมรวม)</label>
+        <input type="number" id="rp_leak" value="" step="1" min="0" max="99" placeholder="เว้นว่าง = ไม่คิดส่วนที่ ②" oninput="runAudit()"><div class="hint">จาก pressure-drop test / leak survey · ลมรั่วผ่านรูไหลแบบวิกฤต ∝ ความดันสัมบูรณ์ จึงลดลงเมื่อลดความดัน · เว้นว่าง = ไม่คิดส่วนนี้</div>
+        <label for="rp_k">k (Isentropic index)</label>
+        <input type="number" id="rp_k" value="1.4" step="0.01" oninput="runAudit()"><div class="hint">ดัชนี isentropic อากาศ = 1.4 (ค่าคงที่)</div>
+        <label for="rp_Pa">ความดันดูด (bar a)</label>
+        <input type="number" id="rp_Pa" value="1.01325" step="0.001" oninput="runAudit()"><div class="hint">ความดันบรรยากาศที่ช่องดูด bar a · ระดับน้ำทะเล 1.01325</div>
+      </div>
+    </div>
+    <div id="rp-result" style="margin-top:10px"></div>
+  </div>
+
   <!-- Checklist -->
   <div class="card">
     <div class="card-title">✅ Inspection Checklist</div>
@@ -2215,17 +2248,18 @@ const ECM_LIBRARY = [
   // { id, title, condition(data), saving_fn(data), effort:'low'|'med'|'high', payback_yr, detail }
   // [แก้ไข 3 ต.ค. 2569 audit] ทุกมาตรการ: kwh(d) = kWh ไฟฟ้า/ปี ใช้ชั่วโมงเดินเครื่อง d.hours (seq_hours) แทน 8,760 h; saving(d) = kwh × ค่าไฟ ÷ 1000 (พัน บาท)
   {
-    id:'reduce_pressure', title:'ลด Set Pressure ลง 0.5–1 bar',
+    id:'reduce_pressure', title:'ลด Set Pressure (ความดันจ่าย)', /* [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A1] เดิม 'ลด Set Pressure ลง 0.5–1 bar' — ลดได้มากกว่า 1 bar ผ่านการ์ดลดความดันตามอัตราส่วนความดัน */
     icon:'📉', effort:'low',
-    condition: d => d.Pdis > 6.5 && d.Pplant < d.Pdis - 0.8,
+    rpOn: d => !!(d.rp && d.rp.ok), // [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A1] กรอกความดันเป้าหมายแล้ว → ใช้ผล caRP() (① + ②) แทนกฎ 6 %/bar
+    condition: d => (d.rp && d.rp.ok) ? d.rp.kW > 0 : (d.Pdis > 6.5 && d.Pplant < d.Pdis - 0.8),
     // [แก้ไข 3 ต.ค. 2569 audit] เดิมไม่คูณค่าไฟ (แสดง kWh/1000 เป็น "พัน บาท") และใช้ 1 bar ตายตัว → ΔP ลดได้ = min(1, P_dis − P_plant − 0.3) bar (ลด ΔP ท่อเหลือ 0.3 bar แล้วลด set point)
     dP: d => Math.min(1, Math.max(0, d.Pdis - d.Pplant - 0.3)),
     /* [แก้ไข 25 พ.ย. 2569] #752 F3 มติ อ.หนึ่ง 25 พ.ย. 2569 18:47 + 18:51: เดิม kW_FL × 4 %/bar × ΔP × ชั่วโมง × 0.5 → kW_FL × 6 %/bar × ΔP × ชั่วโมง × สัดส่วนเวลา load
        (a_loadPct ÷ 100 · เว้นว่าง = 0.5 ค่าแนวทางของเครื่องมือ พร้อมข้อความแจ้ง · นอกช่วง 1–100 % หรือ 0 = ไม่คำนวณมาตรการนี้) · ที่ 0.5 ผลประหยัด = เดิม × 1.5
        เทียบ (เปิดอ่านจริง): U.S. DOE/CAC Compressed Air Sourcebook 3rd ed. Fact Sheet 1 p.22 · Fact Sheet 5 p.34 — ราว 1 % ต่อ 2 psi (≈ 7.3 %/bar) ที่อัตราไหลเต็ม ระบบราว 100 psig */
     kPerBar: 0.06,
-    kwh: d => d.kwFL * 0.06 * Math.min(1, Math.max(0, d.Pdis - d.Pplant - 0.3)) * d.hours * d.loadFrac,
-    saving: d => d.kwFL * 0.06 * Math.min(1, Math.max(0, d.Pdis - d.Pplant - 0.3)) * d.hours * d.loadFrac * d.rate / 1000,
+    kwh: d => (d.rp && d.rp.ok) ? d.rp.kW * d.hours : d.kwFL * 0.06 * Math.min(1, Math.max(0, d.Pdis - d.Pplant - 0.3)) * d.hours * d.loadFrac,
+    saving: d => (d.rp && d.rp.ok) ? d.rp.kW * d.hours * d.rate / 1000 : d.kwFL * 0.06 * Math.min(1, Math.max(0, d.Pdis - d.Pplant - 0.3)) * d.hours * d.loadFrac * d.rate / 1000,
     cost_kthb: 0, payback: 0,
     /* [แก้ไข 25 พ.ย. 2569] #604 L3: ข้อความเดิม "ทุก 1 bar ที่ลด → SEC ลง ~5–7%" ไม่ตรงกับสูตร kwh() (kW_FL × 4 %/bar × ΔP × ชั่วโมง × 0.5) → ข้อความบอกตามสูตร + กำกับค่าแนวทางของเครื่องมือ · สูตรไม่เปลี่ยน
        เอกสารที่เปิดอ่าน: U.S. DOE/CAC Improving Compressed Air System Performance: A Sourcebook for Industry (3rd ed.) Fact Sheet 1 หน้า 22 และ Fact Sheet 5 หน้า 34 — ราว 1 % ต่อ 2 psi ที่ภาระเต็ม (ระบบ ~100 psig) — ผู้รวมชุดตัดสินว่าจะอ้าง/ปรับสูตรรอบถัดไป */
@@ -2295,7 +2329,7 @@ function caAuditData(){
   const dv = (v,x) => v===null ? x : v;        // ว่าง → ค่า default, 0 คงเป็น 0
   const pos = (v,x) => (v!==null && v>0) ? v : x; // ต้อง > 0
   let hrEta = pos(num('a_hr_eta'), 0.85); if (hrEta > 1 && hrEta <= 100) hrEta /= 100; if (hrEta > 1) hrEta = 0.85;
-  return {
+  const o = {
     spc: num('a_spc'), fad: num('a_fad'),
     Tin: dv(num('a_Tin'),32), Pdis: dv(num('a_Pdis'),7.0), Pplant: dv(num('a_Pplant'),6.0),
     kwFL: dv(num('a_kwFL'),75), kwNL: dv(num('a_kwNL'),18), leak: num('a_leak'),
@@ -2309,6 +2343,8 @@ function caAuditData(){
     hrPrice: dv(num('a_hr_price'),0.55), hrEta: hrEta,
     etaM: (function(){ const v=num('eta_motor'); return (v>0&&v<=1)?v:0.93; })()
   };
+  o.rp = caRP(o); // [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A1] ผลการ์ดลดความดันตามอัตราส่วนความดัน (ว่าง = on:false → มาตรการลด Set Pressure คิดแบบเดิม)
+  return o;
 }
 function caAuditMissing(d){ // [แก้ไข 25 พ.ย. 2569] #750 F1: ชั่วโมงทำงาน/ค่าไฟ (แท็บ Performance ส่วน Sequencing) ว่าง → ไม่คำนวณมาตรการ · ชั่วโมงต้อง > 0
   const m=[];
@@ -2337,6 +2373,93 @@ function caSecBand(pg){
   const pa = 1.01325, n = (1.4-1)/1.4, w = g => Math.pow((g+pa)/pa, n) - 1;
   const c = (isFinite(pg) && pg > 0) ? w(pg)/w(7) : 1;
   return [6.0*c, 6.5*c, 7.5*c];
+}
+/* [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A1] มาตรการลดความดันจ่ายตามอัตราส่วนความดัน (ลดได้มากกว่า 1 bar)
+   ① งานอัดต่อหน่วยมวล (อะเดียแบติก N ขั้น ระบายความร้อนระหว่างขั้นเต็ม อัตราส่วนความดันเท่ากันทุกขั้น):
+      W ∝ N·k/(k−1) · [ (P_d,abs/P_s)^((k−1)/(N·k)) − 1 ]  → สัดส่วนกำลังที่ลด f = 1 − r(P2)/r(P1)  (ปริมาณลมเท่าเดิม)
+      สูตรชุดเดียวกับ caSecBand() / แท็บ Performance (W_isentropic) · k = 1.4
+   ② ลมรั่วผ่านรูไหลแบบวิกฤต (ṁ ∝ P₁,abs — สมการเดียวกับ calcLeakage) → Q_รั่ว,ใหม่ = Q_รั่ว,เดิม × (P2+Pa)/(P1+Pa)
+      kW ที่ลด = ΔQ_รั่ว × SEC × (1 − f)  (คิดที่ความดันใหม่ ไม่นับซ้ำกับ ①)
+   เทียบ: กฎหัวแม่มือของเครื่องมือ 6 %/bar × ΔP (ค่าแนวทางของเครื่องมือ — สูตรเดิมของมาตรการลด Set Pressure)
+   ไม่ throw · ค่าผิด → ok:false + ข้อความ */
+function caRP(d){
+  const num = id => { const el=document.getElementById(id); if(!el) return null; const s=String(el.value).trim(); if(s==='') return null; const v=parseFloat(s); return isFinite(v)?v:null; };
+  try{
+    const P2 = num('rp_P2'); if (P2 === null) return {on:false};
+    const P1u = num('rp_P1'), P1 = P1u === null ? d.Pdis : P1u;
+    const N = parseInt((document.getElementById('rp_stage')||{}).value,10) || 1;
+    const k = num('rp_k'), Pa = num('rp_Pa'), sec = num('rp_sec'), Q = num('rp_Q'), L = num('rp_leak');
+    const qu = (document.getElementById('rp_Qu')||{}).value || 'ref';
+    const err = [];
+    if (!(P2 >= 0)) err.push('ความดันจ่ายใหม่ต้อง ≥ 0 bar g');
+    if (!(P1 > P2)) err.push('ความดันจ่ายใหม่ต้องต่ำกว่าความดันเดิม');
+    if (!(k > 1 && k < 2)) err.push('k ต้องอยู่ระหว่าง 1–2');
+    if (!(Pa > 0)) err.push('ความดันดูดต้อง > 0');
+    if (Q !== null && !(Q > 0)) err.push('ปริมาณลมรวมต้อง > 0');
+    if (Q !== null && !(sec > 0)) err.push('SEC ต้อง > 0');
+    if (L !== null && !(L >= 0 && L < 100)) err.push('ลมรั่วต้องอยู่ระหว่าง 0–99 %');
+    const basis = Q !== null ? 'q' : 'kw';
+    if (basis === 'kw' && !(d.kwFL > 0 && d.loadFrac > 0)) err.push('ไม่มีกำลังไฟฟ้าฐาน — กรอกปริมาณลมรวม หรือ kW Full Load และสัดส่วนเวลา load');
+    if (err.length) return {on:true, ok:false, err:err, P1:P1, P2:P2};
+    const r = P => Math.pow((P + Pa) / Pa, (k - 1) / (N * k)) - 1;
+    const f = 1 - r(P2) / r(P1);
+    const nm3PerRef = toNm3(1, 1.01325, 20, 65);
+    const Qref = Q === null ? null : (qu === 'nm3' ? Q / nm3PerRef : Q);
+    const kWb = basis === 'q' ? Qref * sec : d.kwFL * d.loadFrac;
+    const kW1 = kWb * f;
+    const pr = (P2 + Pa) / (P1 + Pa);
+    const Lf = L === null ? null : L / 100;
+    const kW2 = Lf === null ? 0 : kWb * Lf * (1 - pr) * (1 - f);
+    const Ql1 = (Lf === null || Qref === null) ? null : Qref * Lf, Ql2 = Ql1 === null ? null : Ql1 * pr;
+    const thumbPct = 6 * (P1 - P2), kWthumb = kWb * 0.06 * (P1 - P2);
+    const h = d.hours, rate = d.rate, hasMoney = (h !== null && h > 0 && rate !== null);
+    return {on:true, ok:true, P1:P1, P1src:P1u===null?'pdis':'user', P2:P2, N:N, k:k, Pa:Pa, sec:sec, Q:Q, qu:qu, Qref:Qref, nm3PerRef:nm3PerRef, L:L,
+      basis:basis, kWb:kWb, r1:r(P1), r2:r(P2), f:f, kW1:kW1, pr:pr, Ql1:Ql1, Ql2:Ql2, kW2:kW2, kW:kW1 + kW2, thumbPct:thumbPct, kWthumb:kWthumb,
+      hasMoney:hasMoney, kWh1:hasMoney?kW1*h:null, kWh2:hasMoney?kW2*h:null, kWh:hasMoney?(kW1+kW2)*h:null, hours:h, rate:rate};
+  }catch(e){ return {on:true, ok:false, err:['คำนวณไม่ได้']}; }
+}
+function caRPRender(d){
+  const el = document.getElementById('rp-result'); if (!el) return;
+  const R = d.rp || {on:false};
+  if (!R.on) { el.innerHTML = '<div class="hint" style="font-size:12px">ℹ️ <span>กรอกความดันจ่ายใหม่ (เป้าหมาย) เพื่อคำนวณ — ตาราง ECM ด้านล่างจะใช้ผลของการ์ดนี้แทนกฎ 6 %/bar</span></div>'; return; }
+  if (!R.ok) { el.innerHTML = '<div class="warn-box">⚠️ ' + R.err.map(x=>'<span>'+x+'</span>').join(' · ') + '</div>'; return; }
+  const f2 = x => (x===null||!isFinite(x)) ? '—' : x.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  const f0 = x => (x===null||!isFinite(x)) ? '—' : Math.round(x).toLocaleString();
+  const pc = x => (x*100).toFixed(2);
+  const ex = R.N > 1 ? '(k−1)/(N·k)' : '(k−1)/k';
+  const exv = ((R.k-1)/(R.N*R.k)).toFixed(4);
+  let rows = '';
+  rows += `<tr><td>① <span>กำลังอัดที่ลดลง (อัตราส่วนความดัน)</span></td><td class="hl">${f2(R.kW1)}</td><td>${f0(R.kWh1)}</td><td>${R.hasMoney?f0(R.kWh1*R.rate):'—'}</td></tr>`;
+  rows += `<tr><td>② <span>ลมรั่วที่ลดลงตามความดันสัมบูรณ์</span></td><td class="hl">${R.L===null?'—':f2(R.kW2)}</td><td>${R.L===null?'—':f0(R.kWh2)}</td><td>${(R.L===null||!R.hasMoney)?'—':f0(R.kWh2*R.rate)}</td></tr>`;
+  rows += `<tr style="font-weight:700"><td><span>รวม ① + ②</span></td><td class="hl">${f2(R.kW)}</td><td>${f0(R.kWh)}</td><td>${R.hasMoney?f0(R.kWh*R.rate):'—'}</td></tr>`;
+  rows += `<tr style="color:var(--text3)"><td><span>เทียบกฎหัวแม่มือ 6 %/bar (ค่าแนวทางของเครื่องมือ) เฉพาะ ①</span></td><td>${f2(R.kWthumb)}</td><td>${R.hasMoney?f0(R.kWthumb*R.hours):'—'}</td><td>${R.hasMoney?f0(R.kWthumb*R.hours*R.rate):'—'}</td></tr>`;
+  const base = R.basis === 'q'
+    ? `<span>กำลังฐาน</span> = Q ${f2(R.Qref)} m³/min (<span>อ้างอิง</span>)${R.qu==='nm3'?` [= ${f2(R.Q)} Nm³/min ÷ ${R.nm3PerRef.toFixed(4)}]`:''} × SEC ${R.sec} = <b>${f2(R.kWb)}</b> kW`
+    : `<span>กำลังฐาน</span> = kW_FL ${d.kwFL} × <span>สัดส่วนเวลา load</span> ${d.loadFrac.toFixed(2)} = <b>${f2(R.kWb)}</b> kW`;
+  el.innerHTML = `
+    <div class="kpi-grid">
+      <div class="kpi teal"><div class="kpi-lbl">ΔP</div><div class="kpi-val" style="color:var(--teal)">${(R.P1-R.P2).toFixed(2)}</div><div class="kpi-unit">bar (${R.P1} → ${R.P2} bar g)</div></div>
+      <div class="kpi blue"><div class="kpi-lbl">① <span>กำลังอัดลด</span></div><div class="kpi-val" style="color:var(--blue)">${pc(R.f)}</div><div class="kpi-unit">% · ${(R.f*100/(R.P1-R.P2)).toFixed(2)} %/bar</div></div>
+      <div class="kpi green"><div class="kpi-lbl"><span>รวม kW ที่ลด</span></div><div class="kpi-val" style="color:var(--green)">${f2(R.kW)}</div><div class="kpi-unit">kW</div></div>
+      <div class="kpi green"><div class="kpi-lbl"><span>ประหยัด</span></div><div class="kpi-val" style="color:var(--green)">${R.hasMoney?f0(R.kWh*R.rate):'—'}</div><div class="kpi-unit"><span>บาท/ปี</span></div></div>
+    </div>
+    <div style="overflow-x:auto"><table class="tbl" style="width:100%;font-size:12px;margin-top:6px"><thead><tr><th><span>ส่วนที่ประหยัด</span></th><th>kW</th><th><span>kWh/ปี</span></th><th><span>บาท/ปี</span></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="formula" style="font-size:11px;line-height:1.8;margin-top:8px;font-family:var(--mono);overflow-wrap:anywhere">
+      ${base}${R.P1src==='pdis'?' · <span>ความดันเดิม = P_discharge ของ Walk-Through</span>':''}<br>
+      ① r(P) = ((P + Pa)/Pa)^${ex} − 1 · N = ${R.N} · k = ${R.k} · <span>เลขชี้กำลัง</span> = ${exv} → r(${R.P1}) = ${R.r1.toFixed(5)} · r(${R.P2}) = ${R.r2.toFixed(5)} → f = 1 − ${R.r2.toFixed(5)}/${R.r1.toFixed(5)} = ${pc(R.f)} % → ${f2(R.kWb)} × ${pc(R.f)} % = <b>${f2(R.kW1)} kW</b><br>
+      ② ${R.L===null?'<span>ไม่ได้กรอกลมรั่ว — ไม่คิดส่วนนี้</span>':`<span>ลมรั่วไหลแบบวิกฤต ∝ ความดันสัมบูรณ์</span>: (${R.P2}+${R.Pa})/(${R.P1}+${R.Pa}) = ${R.pr.toFixed(4)}${R.Ql1!==null?` · Q_<span>รั่ว</span> ${f2(R.Ql1)} → ${f2(R.Ql2)} m³/min (<span>อ้างอิง</span>)`:''} → ${f2(R.kWb)} × ${R.L} % × (1 − ${R.pr.toFixed(4)}) × (1 − ${pc(R.f)} %) = <b>${f2(R.kW2)} kW</b>`}<br>
+      ${R.hasMoney?`kWh/<span>ปี</span> = kW × ${R.hours.toLocaleString()} h · <span>บาท/ปี</span> = kWh × ${R.rate} <span>บาท/kWh</span>`:'<span>กรอกชั่วโมงทำงานและค่าไฟในแท็บ Performance (Sequencing) เพื่อคิด kWh และบาท/ปี</span>'}<br>
+      <span>เทียบ</span>: <span>กฎหัวแม่มือของเครื่องมือ</span> 6 %/bar × ${(R.P1-R.P2).toFixed(2)} bar = ${R.thumbPct.toFixed(1)} % · <span>ทฤษฎีอัตราส่วนความดัน</span> = ${pc(R.f)} %
+    </div>
+    <div style="font-size:11px;color:var(--text3);margin-top:6px;line-height:1.7"><span>สมมุติฐาน: ปริมาณลมที่ใช้จริงคงเดิม · SEC ของเครื่องคงที่เมื่อลดความดัน (เครื่อง load/unload ที่ภาระบางส่วนประหยัดน้อยกว่าที่คิด) · งานอัดอะเดียแบติกระบายความร้อนระหว่างขั้นเต็ม · ① กับ ② คิดต่อกันไม่นับซ้ำ</span><br><span>อ้างอิงสูตร: งานอัดตามอัตราส่วนความดัน (ตำราอุณหพลศาสตร์ทั่วไป) · การไหลวิกฤตผ่านรู (สมการเดียวกับ Leakage Estimation) · กฎ 6 %/bar = ค่าแนวทางของเครื่องมือ เทียบ U.S. DOE/CAC Sourcebook ราว 1 % ต่อ 2 psi (≈ 7 %/bar)</span></div>`;
+}
+function caRPDetail(d){ // [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A1] บรรทัดรายละเอียดในตาราง ECM เมื่อใช้การ์ดลดความดัน
+  const R=d.rp, f2=x=>x.toLocaleString(undefined,{maximumFractionDigits:2});
+  return `<span>คิดตามอัตราส่วนความดัน (การ์ดมาตรการลดความดันจ่ายด้านบน)</span> · ① ${f2(R.kW1)} kW (${(R.f*100).toFixed(2)} %) + ② ${f2(R.kW2)} kW = ${f2(R.kW)} kW × ${d.hours.toLocaleString()} h = ${Math.round(R.kWh).toLocaleString()} <span>kWh/ปี</span> × ${d.rate} <span>บาท/kWh</span> · <span>เทียบกฎหัวแม่มือ</span> 6 %/bar = ${R.thumbPct.toFixed(1)} %`;
+}
+function caRPBasis(d){ // [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A1] ข้อความ basis ในไฟล์ TE_ECM
+  const R=d.rp, r=x=>Math.round(x*100)/100;
+  return 'ลดความดันจ่าย '+R.P1+' → '+R.P2+' bar g ตามอัตราส่วนความดัน (อะเดียแบติก '+R.N+' ขั้น k '+R.k+'): กำลังฐาน '+r(R.kWb)+' kW'+(R.basis==='q'?' (Q '+r(R.Qref)+' m³/min อ้างอิง × SEC '+R.sec+')':' (kW_FL × สัดส่วนเวลา load)')+' × f '+(R.f*100).toFixed(2)+' % = ① '+r(R.kW1)+' kW'+(R.L!==null?' · ② ลมรั่ว '+R.L+' % ลดตามความดันสัมบูรณ์ ×'+R.pr.toFixed(4)+' = '+r(R.kW2)+' kW':'')+' · รวม '+r(R.kW)+' kW × '+d.hours.toLocaleString()+' h · เทียบกฎหัวแม่มือ 6 %/bar (ค่าแนวทางของเครื่องมือ) = '+R.thumbPct.toFixed(1)+' %';
 }
 function runAudit() {
   const data = caAuditData(); // [แก้ไข 3 ต.ค. 2569 audit] ใช้ตัวอ่านข้อมูลกลาง (0 ไม่ถูกแทนด้วย 75)
@@ -2370,18 +2493,20 @@ function runAudit() {
   if (!alerts) alerts = `<div style="background:var(--green-lt);border:1px solid #6ddbaa;border-radius:6px;padding:9px 12px;font-size:12px;color:var(--green)">✅ ค่าที่กรอกอยู่ในเกณฑ์ปกติ — กรอกข้อมูลเพิ่มเติมเพื่อวิเคราะห์ละเอียด</div>`;
   document.getElementById('audit-alerts').innerHTML = alerts;
 
+  caRPRender(data); // [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A1]
   // ✨ ECM Priority Matrix
   const ecms = (invalid.length || missing.length) ? [] : ECM_LIBRARY.map(ecm => { // [แก้ไข 3 ต.ค. 2569 audit] · [แก้ไข 25 พ.ย. 2569] #750 F1 ช่องว่าง
     const triggered = ecm.condition(data);
     if (!triggered) return null;
-    if (ecm.id === 'reduce_pressure' && !(data.loadFrac > 0)) return null; // [แก้ไข 25 พ.ย. 2569] #752 F3 สัดส่วนเวลา load ผิดช่วง → ไม่คำนวณ (แจ้งในกล่องแจ้งเตือนแล้ว)
+    if (ecm.id === 'reduce_pressure' && !(data.loadFrac > 0) && !(data.rp && data.rp.ok && data.rp.basis === 'q')) return null; // [แก้ไข 25 พ.ย. 2569] #752 F3 สัดส่วนเวลา load ผิดช่วง → ไม่คำนวณ (แจ้งในกล่องแจ้งเตือนแล้ว) · [FREEFIX2 A1] ยกเว้นการ์ดลดความดันที่ใช้ปริมาณลมเป็นฐาน
     // Fix detail template that references data
     let detail = ecm.detail;
     if (ecm.id === 'fix_leaks' && data.leak !== null) detail = `Leak Rate ที่วัดได้ = ${data.leak.toFixed(1)}% · เป้าหมาย &lt;5% · ซ่อม 70% ของจุดรั่วก่อน`;
     if (ecm.id === 'inlet_cooling') detail = `T_intake = ${data.Tin}°C ทุก 3°C ที่ลด → SEC ลง ~1% (กำลังอัด ∝ T_abs: ลด ${data.Tin}→32°C = ${(Math.max(0,(data.Tin-32)/(data.Tin+273.15))*100).toFixed(1)} %) · ติด Air Duct ดูดอากาศจากภายนอก`;
     // [แก้ไข 3 ต.ค. 2569 audit] แสดงสมมติฐานที่ใช้คำนวณ
     /* [แก้ไข 25 พ.ย. 2569] #752 F3 บรรทัดรายละเอียด: แสดงสัดส่วนเวลา load ที่ใช้จริง + ระบุว่าเป็นค่าที่กรอกหรือค่าแนวทาง · ข้อความแจ้งเมื่อไม่ได้กรอก · ที่มาของ 6 %/bar และ 0.5 */
-    if (ecm.id === 'reduce_pressure') detail += ` · <span>ΔP ลดได้</span> = min(1, ${data.Pdis}−${data.Pplant}−0.3) = ${ecm.dP(data).toFixed(2)} bar · <span>สัดส่วนเวลา load</span> ${(data.loadFrac*100).toFixed(0)} % <span>${data.loadSrc==='user'?'(ค่าที่กรอก)':'(ค่าแนวทางของเครื่องมือ — ไม่ได้กรอก)'}</span>`
+    if (ecm.id === 'reduce_pressure' && data.rp && data.rp.ok) detail = caRPDetail(data); /* [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A1] */
+    else if (ecm.id === 'reduce_pressure') detail += ` · <span>ΔP ลดได้</span> = min(1, ${data.Pdis}−${data.Pplant}−0.3) = ${ecm.dP(data).toFixed(2)} bar · <span>สัดส่วนเวลา load</span> ${(data.loadFrac*100).toFixed(0)} % <span>${data.loadSrc==='user'?'(ค่าที่กรอก)':'(ค่าแนวทางของเครื่องมือ — ไม่ได้กรอก)'}</span>`
       + ` · kW_FL × 6 %/bar × ΔP × h × load = ${data.kwFL} × 0.06 × ${ecm.dP(data).toFixed(2)} × ${data.hours.toLocaleString()} × ${data.loadFrac.toFixed(2)} = ${Math.round(ecm.kwh(data)).toLocaleString()} <span>kWh/ปี</span> × ${data.rate} <span>บาท/kWh</span>`
       + (data.loadSrc === 'default' ? `<div class="warn-box" style="margin:6px 0 2px">⚠️ <span>ไม่ได้กรอกสัดส่วนเวลา load — ใช้ค่าแนวทางของเครื่องมือ 50 %</span></div>` : '<br>')
       + `<span style="font-size:11px;color:var(--text3)"><span>6 %/bar และสัดส่วนเวลา load 0.5 = ค่าแนวทางของเครื่องมือ (มติผู้จัดทำ 25 พ.ย. 2569) · เทียบ U.S. DOE/CAC Compressed Air Sourcebook: ราว 1 % ต่อ 2 psi (≈ 7 %/bar) ที่ full load</span><br><span>อ้างอิง: U.S. DOE / Compressed Air Challenge, Improving Compressed Air System Performance: A Sourcebook for Industry (3rd ed.) — Fact Sheet 1 หน้า 22 (ระบบราว 100 psig: ทุก 2 psi ที่เพิ่ม พลังงานเพิ่มราว 1 % ที่อัตราไหลเต็ม) · Fact Sheet 5 หน้า 34 (ทุก 2 psi ที่ลด พลังงานลดราว 1 %)</span></span>`;
@@ -2407,7 +2532,7 @@ function runAudit() {
     document.getElementById('ecm-list').innerHTML = ecms.map(({ecm, savKthb, costKthb, pbYr, qStyle, qLabel, detail}) => `
       <div class="ecm" style="background:${qStyle.split(';')[0].replace('background:','')};border:1px solid ${qStyle.split('border-color:')[1]?.split(';')[0]||'#6ddbaa'}">
         <div class="ecm-title" style="color:${qStyle.split(';color:')[1]?.split(';')[0]||'var(--green)'}">${''/* [แก้ไข 16 พ.ย. 2569] เดิม split('color:') ไปหยิบสีขอบ (border-color) มาเป็นสีตัวอักษร → ชื่อมาตรการจางจนอ่านไม่ออก; ใช้สีตัวอักษรของกลุ่มตามที่ตั้งใจไว้ */}
-          ${ecm.icon} ${ecm.title}
+          ${ecm.icon} ${ecm.title}${(ecm.id==='reduce_pressure'&&data.rp&&data.rp.ok)?' '+data.rp.P1+' → '+data.rp.P2+' bar g':''}
           <span style="float:right;font-size:11px;font-weight:600;background:rgba(0,0,0,0.08);padding:2px 8px;border-radius:12px">${qLabel}</span>
         </div>
         <div class="ecm-body">
@@ -2456,7 +2581,7 @@ function recalcAll(){
   T(updateChkProgress); T(runAudit); T(tagFieldKinds);
 }
 function teSaveJSON(){TE_JSON.save('Tool_Compressed_Air_System',teExtra());}
-function teLoadJSON(file){TE_JSON.load(file,recalcAll,function(x){var e=document.getElementById('a_loadPct');if(e)e.value='';teRestoreExtra(x);});} /* [แก้ไข 25 พ.ย. 2569] #752 F3: ล้างช่องสัดส่วนเวลา load ก่อนใส่ค่าจากไฟล์ — ไฟล์เก่าไม่มีคีย์นี้จึงได้ 50 % (ค่าแนวทาง) พร้อมข้อความแจ้ง · ไฟล์ใหม่ใส่ค่าที่บันทึกไว้ */
+function teLoadJSON(file){TE_JSON.load(file,recalcAll,function(x){var e=document.getElementById('a_loadPct');if(e)e.value='';[['rp_P1',''],['rp_P2',''],['rp_Q',''],['rp_leak',''],['rp_Qu','ref'],['rp_stage','1'],['rp_sec','7.0'],['rp_k','1.4'],['rp_Pa','1.01325']].forEach(function(a){var q=document.getElementById(a[0]);if(q)q.value=a[1];}); /* [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A1] ไฟล์เก่าไม่มีช่อง rp_* → คืนค่าตั้งต้น (ความดันเป้าหมายว่าง = ผลเดิม) */teRestoreExtra(x);});} /* [แก้ไข 25 พ.ย. 2569] #752 F3: ล้างช่องสัดส่วนเวลา load ก่อนใส่ค่าจากไฟล์ — ไฟล์เก่าไม่มีคีย์นี้จึงได้ 50 % (ค่าแนวทาง) พร้อมข้อความแจ้ง · ไฟล์ใหม่ใส่ค่าที่บันทึกไว้ */
 
 /* [แก้ไข 3 ต.ค. 2569] TE_ECM_IO — สร้างรายการมาตรการจาก ECM_LIBRARY + ข้อมูล Tab Audit (ใช้สูตรเดียวกับ runAudit) */
 function teBuildECM(){
@@ -2482,11 +2607,11 @@ function teBuildECM(){
   ECM_LIBRARY.forEach(ecm=>{
     let ok=false;try{ok=ecm.condition(d);}catch(e){}
     if(!ok)return;
-    if(ecm.id==='reduce_pressure'&&!(d.loadFrac>0))return; // [แก้ไข 25 พ.ย. 2569] #752 F3
+    if(ecm.id==='reduce_pressure'&&!(d.loadFrac>0)&&!(d.rp&&d.rp.ok&&d.rp.basis==='q'))return; // [แก้ไข 25 พ.ย. 2569] #752 F3 · [FREEFIX2 A1]
     const kthb=typeof ecm.saving==='function'?ecm.saving(d):0;
     if(!(kthb>0))return;
     const capK=typeof ecm.cost_kthb==='function'?ecm.cost_kthb(d):ecm.cost_kthb;
-    const m={id:'air-'+ecm.id.replace(/_/g,'-'),name:ecm.title.replace(/&gt;/g,'>').replace(/&lt;/g,'<'),system:'air',group:'estimate',
+    const m={id:'air-'+ecm.id.replace(/_/g,'-'),name:ecm.title.replace(/&gt;/g,'>').replace(/&lt;/g,'<')+((ecm.id==='reduce_pressure'&&d.rp&&d.rp.ok)?' '+d.rp.P1+' → '+d.rp.P2+' bar g':''),system:'air',group:'estimate',
       capex:(typeof capK==='number'&&isFinite(capK))?Math.round(capK*1000):undefined,
       mvOption:(MV[ecm.id]||{}).mv,keyParams:(MV[ecm.id]||{}).kp};
     if(ecm.id==='heat_recovery'){
@@ -2500,7 +2625,7 @@ function teBuildECM(){
       m.primary={electricity_kWh:Math.round(kWh)};
       m.savingTHB=Math.round(kWh*d.rate);
       const H=d.hours.toLocaleString()+' h';
-      const B={reduce_pressure:'ลด set pressure: kW_FL('+d.kwFL+')×6%/bar×ΔP '+Math.min(1,Math.max(0,d.Pdis-d.Pplant-0.3)).toFixed(2)+' bar×'+H+'×'+d.loadFrac.toFixed(2)+' · สัดส่วนเวลา load '+caLoadTxt(d)+' · P_dis '+d.Pdis+' / P_plant '+d.Pplant+' bar g · 6 %/bar และสัดส่วนเวลา load 0.5 = ค่าแนวทางของเครื่องมือ (มติผู้จัดทำ 25 พ.ย. 2569) · เทียบ DOE/CAC Sourcebook ราว 1 % ต่อ 2 psi (≈ 7 %/bar) ที่ full load', /* [แก้ไข 25 พ.ย. 2569] #752 F3 เดิม ×4%/bar … ×0.5 (สัดส่วนเวลา load) */
+      const B={reduce_pressure:(d.rp&&d.rp.ok)?caRPBasis(d):'ลด set pressure: kW_FL('+d.kwFL+')×6%/bar×ΔP '+Math.min(1,Math.max(0,d.Pdis-d.Pplant-0.3)).toFixed(2)+' bar×'+H+'×'+d.loadFrac.toFixed(2)+' · สัดส่วนเวลา load '+caLoadTxt(d)+' · P_dis '+d.Pdis+' / P_plant '+d.Pplant+' bar g · 6 %/bar และสัดส่วนเวลา load 0.5 = ค่าแนวทางของเครื่องมือ (มติผู้จัดทำ 25 พ.ย. 2569) · เทียบ DOE/CAC Sourcebook ราว 1 % ต่อ 2 psi (≈ 7 %/bar) ที่ full load', /* [แก้ไข 25 พ.ย. 2569] #752 F3 เดิม ×4%/bar … ×0.5 (สัดส่วนเวลา load) */
         fix_leaks:'ซ่อมรั่ว 70% ของ leak '+(d.leak!=null?d.leak.toFixed(1):'—')+'% FAD',
         vsd:'VSD: kW_FL('+d.kwFL+')×15%×'+H+'×0.6 · No-load/FL = '+(d.kwNL/d.kwFL*100).toFixed(0)+'%',
         inlet_cooling:'ลด T_intake '+d.Tin+'→32°C: kW_FL×(T_in−32)/(T_in+273.15)×'+H+'×0.6',
@@ -2521,7 +2646,7 @@ function teBuildECM(){
 window.teBuildECM=teBuildECM; // [แก้ไข 3 ต.ค. 2569]
 function teExportECM(){var r=teBuildECM();TE_ECM_IO.save('Tool_Compressed_Air_System',r.site,r.measures,r.pools);} // [แก้ไข 3 ต.ค. 2569]
 /* [ระยะ 4 10 ก.ย. 2569] ป้ายชนิดค่า: ออกแบบ/วัดจริง/ตั้งค่า/คำนวณ — กันสับสนระหว่าง nameplate กับค่าที่วัดได้ */
-var FK_DESIGN=['eta_motor', 'p_design', 'spc_design', 'pu_V', 'dp_V', 'pd_ID', 'pd_L', 'a_kwNP'], FK_MEAS=['t_amb', 'p_atm', 'rh_amb', 'p_elec', 'p_dis', 'p1_T', 'p1_P', 'p1_val', 'fad_direct', 't_intake', 'rh_intake', 'pd_perf', 'pi_perf', 'pu_t', 'pu_p1', 'pu_p2', 'pu_Tt', 'pu_Patm', 'seq_demand', 'lk_p1', 'lk_T', 'lk_D', 'dp_p1', 'dp_p2', 'dp_t', 'dp_fad', 'pd_Q', 'pd_Pline', 'pd_T', 'a_Tin', 'a_Pdis', 'a_Pplant', 'a_kwFL', 'a_kwNL', 'a_Tac', 'a_dp', 'a_loadPct'], FK_SET=['projName', 'machineTag', 'auditorName', 'testDate', 'p1_mode', 'p2_T', 'p2_P', 'p2_mode', 'p2_val', 'pv_p1', 'pv_p2', 'pv_n', 'pv_k', 'k_perf', 'seq_hours', 'seq_rate', 'seq_leak', 'a_hr_price', 'a_hr_eta', 'lk_geo', 'lk_rate', 'lk_SPC', 'dp_rate', 'pd_eps', 'pd_Leq', 'fault-sel'], FK_CALC=['lk_Cd', 'dp_spc', 'a_spc', 'a_fad', 'a_leak'];
+var FK_DESIGN=['eta_motor', 'p_design', 'spc_design', 'pu_V', 'dp_V', 'pd_ID', 'pd_L', 'a_kwNP'], FK_MEAS=['t_amb', 'p_atm', 'rh_amb', 'p_elec', 'p_dis', 'p1_T', 'p1_P', 'p1_val', 'fad_direct', 't_intake', 'rh_intake', 'pd_perf', 'pi_perf', 'pu_t', 'pu_p1', 'pu_p2', 'pu_Tt', 'pu_Patm', 'seq_demand', 'lk_p1', 'lk_T', 'lk_D', 'dp_p1', 'dp_p2', 'dp_t', 'dp_fad', 'pd_Q', 'pd_Pline', 'pd_T', 'a_Tin', 'a_Pdis', 'a_Pplant', 'a_kwFL', 'a_kwNL', 'a_Tac', 'a_dp', 'a_loadPct', 'rp_P1', 'rp_Q', 'rp_leak'], FK_SET=['projName', 'rp_P2', 'rp_stage', 'rp_Qu', 'rp_sec', 'rp_k', 'rp_Pa', 'machineTag', 'auditorName', 'testDate', 'p1_mode', 'p2_T', 'p2_P', 'p2_mode', 'p2_val', 'pv_p1', 'pv_p2', 'pv_n', 'pv_k', 'k_perf', 'seq_hours', 'seq_rate', 'seq_leak', 'a_hr_price', 'a_hr_eta', 'lk_geo', 'lk_rate', 'lk_SPC', 'dp_rate', 'pd_eps', 'pd_Leq', 'fault-sel'], FK_CALC=['lk_Cd', 'dp_spc', 'a_spc', 'a_fad', 'a_leak'];
 var FK_TXT={design:'ออกแบบ',meas:'วัดจริง',set:'ตั้งค่า',calc:'คำนวณ'}; // [แก้ไข 3 ต.ค. 2569 audit] เพิ่ม a_hr_price/a_hr_eta ใน FK_SET
 function fieldKind(id){if(FK_CALC.indexOf(id)>=0)return'calc';if(FK_MEAS.indexOf(id)>=0)return'meas';if(FK_DESIGN.indexOf(id)>=0)return'design';if(FK_SET.indexOf(id)>=0)return'set';return null;}
 function labelOfField(e){var l=null;if(e.id)l=document.querySelector('label[for="'+e.id+'"]');if(l)return l;var s=e.previousElementSibling;while(s&&s.tagName!=='LABEL'&&s.tagName!=='INPUT'&&s.tagName!=='SELECT'&&s.tagName!=='TEXTAREA')s=s.previousElementSibling;if(s&&s.tagName==='LABEL')return s;var p=e.parentElement;for(var k=0;k<3&&p&&!l;k++){l=p.querySelector('label');if(!l)p=p.parentElement;}return l;}
@@ -3091,5 +3216,41 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
 "6 %/bar และสัดส่วนเวลา load 0.5 = ค่าแนวทางของเครื่องมือ (มติผู้จัดทำ 25 พ.ย. 2569) · เทียบ U.S. DOE/CAC Compressed Air Sourcebook: ราว 1 % ต่อ 2 psi (≈ 7 %/bar) ที่ full load": "6 %/bar and load share 0.5 = tool guideline values (author's decision, 25 Nov 2026) · cf. U.S. DOE/CAC Compressed Air Sourcebook: about 1 % per 2 psi (≈ 7 %/bar) at full load",
 "อ้างอิง: U.S. DOE / Compressed Air Challenge, Improving Compressed Air System Performance: A Sourcebook for Industry (3rd ed.) — Fact Sheet 1 หน้า 22 (ระบบราว 100 psig: ทุก 2 psi ที่เพิ่ม พลังงานเพิ่มราว 1 % ที่อัตราไหลเต็ม) · Fact Sheet 5 หน้า 34 (ทุก 2 psi ที่ลด พลังงานลดราว 1 %)": "Reference: U.S. DOE / Compressed Air Challenge, Improving Compressed Air System Performance: A Sourcebook for Industry (3rd ed.) — Fact Sheet 1 p. 22 (systems around 100 psig: every 2 psi increase raises energy by about 1 % at full output flow) · Fact Sheet 5 p. 34 (every 2 psi decrease lowers energy by about 1 %)"
 },[]);</script>
+<script>/* [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A1] คู่คำแปล EN — การ์ดมาตรการลดความดันจ่ายตามอัตราส่วนความดัน + ชื่อมาตรการใหม่ */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
+"มาตรการลดความดันจ่าย — คิดตามอัตราส่วนความดัน":"Discharge-pressure reduction measure — pressure-ratio method",
+"ลดได้มากกว่า 1 bar (เช่น 7.5 → 6.0 bar g) · ① กำลังอัดที่ลดลง ② ลมรั่วที่ลดลงตามความดันสัมบูรณ์ · ชั่วโมงทำงานและค่าไฟใช้ช่องในแท็บ Performance (Sequencing)":"Reductions above 1 bar are allowed (e.g. 7.5 → 6.0 bar g) · ① lower compression power ② lower leakage with absolute pressure · operating hours and tariff come from the Performance tab (Sequencing)",
+"ความดันจ่ายเดิม (bar g)":"Present discharge pressure (bar g)",
+"ความดันที่ตั้งไว้ปัจจุบัน (ถังพัก/ทางออกเครื่อง) · เว้นว่าง = ใช้ P_discharge ของ Walk-Through":"Pressure set today (receiver/compressor outlet) · blank = uses P_discharge from the Walk-Through",
+"ความดันจ่ายใหม่ (เป้าหมาย) (bar g)":"New (target) discharge pressure (bar g)",
+"ความดันที่จะตั้งใหม่ · ต้องต่ำกว่าความดันเดิม · ตรวจว่าจุดใช้งานไกลสุดยังได้ความดันพอ (P_plant + ΔP ท่อ) · เว้นว่าง = ไม่คำนวณการ์ดนี้":"Pressure to be set · must be below the present pressure · check the farthest point of use still gets enough pressure (P_plant + piping ΔP) · blank = this card is not calculated",
+"จำนวนขั้นอัด":"Number of compression stages",
+"1 ขั้น (สกรูทั่วไป)":"1 stage (typical screw)","2 ขั้น":"2 stages","3 ขั้น":"3 stages",
+"สกรูฉีดน้ำมันส่วนใหญ่ 1 ขั้น · สกรูไร้น้ำมัน/แรงเหวี่ยง 2–3 ขั้น (มีระบายความร้อนระหว่างขั้น)":"Most lubricant-injected screws are 1 stage · oil-free screws/centrifugals 2–3 stages (with intercooling)",
+"ปริมาณลมรวมที่เครื่องอัดผลิต":"Total air produced by the compressors",
+"ลมที่ส่งเข้าระบบทั้งหมด (รวมส่วนที่รั่ว) · จาก flow meter หรือผลรวม FAD × สัดส่วนภาระ · เว้นว่าง = ใช้กำลังไฟฟ้า kW Full Load × สัดส่วนเวลา load ของ Walk-Through เป็นฐาน":"All air delivered to the system (leaks included) · from a flow meter or ΣFAD × load share · blank = uses kW Full Load × load share from the Walk-Through as the base",
+"หน่วยของปริมาณลม":"Air flow unit",
+"m³/min ที่สภาวะอ้างอิง (20 °C · 65 %RH · 1.01325 bar)":"m³/min at the reference condition (20 °C · 65 %RH · 1.01325 bar)",
+"Nm³/min (0 °C · 1.01325 bar · แห้ง)":"Nm³/min (0 °C · 1.01325 bar · dry)",
+"Nm³/min แปลงเป็นสภาวะอ้างอิงด้วยตัวประกอบเดียวกับแท็บ Air Properties":"Nm³/min is converted to the reference condition with the same factor as the Air Properties tab",
+"SEC ระบบ (kW/(m³/min อ้างอิง))":"System SEC (kW/(m³/min reference))",
+"กำลังไฟฟ้าเข้าทั้งชุด ÷ ลมที่ผลิต ที่ความดันเดิม · ใช้ SEC วัดจริงถ้ามี · 7.0 = ค่าแนวทางของเครื่องมือ (ค่าตั้งต้นเดียวกับช่อง SEC แท็บ Leakage)":"Package electrical input ÷ air produced, at the present pressure · use a measured SEC if available · 7.0 = tool guideline value (same default as the SEC field on the Leakage tab)",
+"ลมรั่วที่ความดันเดิม (% ของลมรวม)":"Leakage at the present pressure (% of total air)",
+"จาก pressure-drop test / leak survey · ลมรั่วผ่านรูไหลแบบวิกฤต ∝ ความดันสัมบูรณ์ จึงลดลงเมื่อลดความดัน · เว้นว่าง = ไม่คิดส่วนนี้":"From a pressure-drop test / leak survey · leaks are choked orifice flow ∝ absolute pressure, so they fall when pressure is lowered · blank = this part is not calculated",
+"ความดันดูด (bar a)":"Suction pressure (bar a)",
+"ความดันบรรยากาศที่ช่องดูด bar a · ระดับน้ำทะเล 1.01325":"Atmospheric pressure at the intake, bar a · sea level 1.01325",
+"เว้นว่าง = P_discharge ด้านบน":"blank = P_discharge above","เช่น 6.0 · เว้นว่าง = ไม่คำนวณ":"e.g. 6.0 · blank = not calculated","เว้นว่าง = ใช้ kW Full Load × สัดส่วน load":"blank = uses kW Full Load × load share","เว้นว่าง = ไม่คิดส่วนที่ ②":"blank = part ② not calculated",
+"กรอกความดันจ่ายใหม่ (เป้าหมาย) เพื่อคำนวณ — ตาราง ECM ด้านล่างจะใช้ผลของการ์ดนี้แทนกฎ 6 %/bar":"Enter the new (target) discharge pressure to calculate — the ECM table below will then use this card instead of the 6 %/bar rule",
+"ความดันจ่ายใหม่ต้อง ≥ 0 bar g":"New discharge pressure must be ≥ 0 bar g","ความดันจ่ายใหม่ต้องต่ำกว่าความดันเดิม":"New discharge pressure must be below the present pressure","k ต้องอยู่ระหว่าง 1–2":"k must be between 1 and 2","ความดันดูดต้อง > 0":"Suction pressure must be > 0","ปริมาณลมรวมต้อง > 0":"Total air must be > 0","SEC ต้อง > 0":"SEC must be > 0","ลมรั่วต้องอยู่ระหว่าง 0–99 %":"Leakage must be 0–99 %","ไม่มีกำลังไฟฟ้าฐาน — กรอกปริมาณลมรวม หรือ kW Full Load และสัดส่วนเวลา load":"No base power — enter the total air, or kW Full Load and the load share","คำนวณไม่ได้":"Cannot calculate",
+"กำลังอัดลด":"Compression power cut","รวม kW ที่ลด":"Total kW saved","ประหยัด":"Savings","บาท/ปี":"THB/yr","kWh/ปี":"kWh/yr","บาท/kWh":"THB/kWh","ปี":"yr",
+"ส่วนที่ประหยัด":"Saving component","กำลังอัดที่ลดลง (อัตราส่วนความดัน)":"Lower compression power (pressure ratio)","ลมรั่วที่ลดลงตามความดันสัมบูรณ์":"Lower leakage with absolute pressure","รวม ① + ②":"Total ① + ②","เทียบกฎหัวแม่มือ 6 %/bar (ค่าแนวทางของเครื่องมือ) เฉพาะ ①":"Compare: 6 %/bar rule of thumb (tool guideline value), ① only",
+"กำลังฐาน":"Base power","อ้างอิง":"reference","สัดส่วนเวลา load":"load share","ความดันเดิม = P_discharge ของ Walk-Through":"present pressure = P_discharge from the Walk-Through","เลขชี้กำลัง":"exponent","ลมรั่วไหลแบบวิกฤต ∝ ความดันสัมบูรณ์":"choked leakage ∝ absolute pressure","รั่ว":"leak","ไม่ได้กรอกลมรั่ว — ไม่คิดส่วนนี้":"leakage not entered — this part is not calculated",
+"กรอกชั่วโมงทำงานและค่าไฟในแท็บ Performance (Sequencing) เพื่อคิด kWh และบาท/ปี":"Enter operating hours and tariff on the Performance tab (Sequencing) to get kWh and THB/yr",
+"เทียบ":"Compare","กฎหัวแม่มือของเครื่องมือ":"tool rule of thumb","ทฤษฎีอัตราส่วนความดัน":"pressure-ratio theory",
+"สมมุติฐาน: ปริมาณลมที่ใช้จริงคงเดิม · SEC ของเครื่องคงที่เมื่อลดความดัน (เครื่อง load/unload ที่ภาระบางส่วนประหยัดน้อยกว่าที่คิด) · งานอัดอะเดียแบติกระบายความร้อนระหว่างขั้นเต็ม · ① กับ ② คิดต่อกันไม่นับซ้ำ":"Assumptions: actual air demand unchanged · compressor SEC constant when pressure is lowered (load/unload machines at part load save less) · adiabatic compression with full intercooling · ① and ② are chained, not double counted",
+"อ้างอิงสูตร: งานอัดตามอัตราส่วนความดัน (ตำราอุณหพลศาสตร์ทั่วไป) · การไหลวิกฤตผ่านรู (สมการเดียวกับ Leakage Estimation) · กฎ 6 %/bar = ค่าแนวทางของเครื่องมือ เทียบ U.S. DOE/CAC Sourcebook ราว 1 % ต่อ 2 psi (≈ 7 %/bar)":"Formula basis: compression work vs pressure ratio (standard thermodynamics texts) · choked orifice flow (same equation as Leakage Estimation) · 6 %/bar rule = tool guideline value, cf. U.S. DOE/CAC Sourcebook about 1 % per 2 psi (≈ 7 %/bar)",
+"คิดตามอัตราส่วนความดัน (การ์ดมาตรการลดความดันจ่ายด้านบน)":"Pressure-ratio method (discharge-pressure reduction card above)","เทียบกฎหัวแม่มือ":"cf. rule of thumb",
+"ลด Set Pressure (ความดันจ่าย)":"Lower set pressure (discharge pressure)"
+},[[/^(\s*)📉\s+ลด\s+Set\s+Pressure\s+\(ความดันจ่าย\)(.*)$/,"$1📉 Lower set pressure (discharge pressure)$2"]]);</script>
+
 </body>
 </html>
