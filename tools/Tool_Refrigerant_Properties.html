@@ -27,11 +27,13 @@ th{background:#f3f7fa;color:var(--n)} td.r,th.r{text-align:right;font-family:'IB
 .k .l{font-size:.74em;color:var(--muted)} .k .v{font-size:1.18em;font-weight:700;color:var(--n);font-family:'IBM Plex Mono',monospace} .k .u{font-size:.72em;color:var(--muted);margin-left:2px}
 .hint{font-size:.8em;color:var(--muted)} .warn{color:#9a5b00;background:#fff4e0;border:1px solid #f2c88a;border-radius:8px;padding:6px 10px;font-size:.85em;margin-top:8px}
 .badge{display:inline-block;font-size:.74em;padding:1px 9px;border-radius:999px;background:#e8f0fe;color:#1a5276;margin:0 3px 3px 0}
+.te-json{display:inline-flex;gap:6px;margin-left:auto}.te-json button,.te-json label{cursor:pointer;font:inherit;font-size:12px;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;display:inline-block;margin:0;width:auto}
+details summary{cursor:pointer;font-size:.85em;color:var(--n);font-weight:600}
 footer{max-width:1180px;margin:0 auto 26px;padding:0 18px;font-size:.78em;color:var(--muted)}
 </style>
 </head>
 <body>
-<header><div class="in"><a class="back" href="../index.html">← เครื่องมือทั้งหมด</a><h1>🧪 Refrigerant Properties (P–T)</h1><span class="sub">สารทำความเย็น 15 ชนิด — อิ่มตัว · Superheat · Subcooling · ตาราง P–T</span></div></header>
+<header><div class="in"><a class="back" href="../index.html">← เครื่องมือทั้งหมด</a><h1>🧪 Refrigerant Properties (P–T)</h1><span class="sub">สารทำความเย็น 15 ชนิด — อิ่มตัว · Superheat · Subcooling · ตาราง P–T</span><!-- [แก้ไข 19 ธ.ค. 2569 FIX3 A] บันทึก/โหลด JSON ทุกช่องกรอก --><span class="te-json"><button type="button" onclick="teSaveJSON()">💾 บันทึก JSON</button><label><span>📂 โหลด JSON</span><input type="file" accept=".json" hidden onchange="teLoadJSON(this.files[0]);this.value=''"></label></span></div></header>
 <main>
 
 <div class="card w" style="border-top-color:#117a8b"><h2>เลือกสารทำความเย็น</h2>
@@ -66,6 +68,35 @@ footer{max-width:1180px;margin:0 auto 26px;padding:0 18px;font-size:.78em;color:
   <div><label>ถึง (°C)</label><input id="pt_b" type="number" step="5" value="60"></div>
   <div><label>ขั้น (°C)</label><input id="pt_s" type="number" step="1" value="5"></div></div>
   <div id="pt_out" style="overflow:auto;max-height:420px"></div>
+</div>
+<!-- [แก้ไข 19 ธ.ค. 2569 FIX3 A] แผงใหม่ ⑥ วงจรอัดไอ → COP (ช่องใหม่ทั้งหมด cy_* · ไม่แตะ id เดิม · ใช้ TE_REFRIG.cycle()/sat() ที่มีอยู่ ไม่แตะ lib/te-core.js)
+     วงจรอัดไอขั้นเดียว: 1 ทางเข้าคอมเพรสเซอร์ (T ระเหย + SH) → 2 ทางออก (อัดไอเซนโทรปิก ÷ η) → 3 ทางออกคอนเดนเซอร์ (T ควบแน่น − SC) → 4 หลังวาล์วลดความดัน (h4 = h3)
+     โหมดเทียบ 2 สถานะ: กรอก T ควบแน่น (และ/หรือ T ระเหย) ของสถานะใหม่ → kW ลด · kWh/ปี · ฿/ปี · tCO₂e/ปี · เว้นว่าง = แสดงสถานะเดียว -->
+<div class="card w" id="cy_card" style="border-top-color:#1e9e5a"><h2>⑥ วงจรอัดไอ → COP (เทียบ 2 สถานะ)</h2>
+  <div class="hint">วงจรอัดไอขั้นเดียว: สถานะ 1 ทางเข้าคอมเพรสเซอร์ · 2 ทางออกคอมเพรสเซอร์ · 3 ทางออกคอนเดนเซอร์ · 4 หลังวาล์วลดความดัน — ใช้สมบัติสารชุดเดียวกับการ์ด ①–⑤ · เทียบสถานะเดิม/ใหม่ เช่น คอยล์ระบายความร้อนสกปรก/สะอาด (T ควบแน่นลดลง) หรือเพิ่มอุณหภูมิน้ำเย็น (T ระเหยสูงขึ้น)</div>
+  <div class="row">
+    <div><label for="cy_rf">สารทำความเย็น</label><select id="cy_rf"><option value="" selected>ตามที่เลือกด้านบน</option></select><div class="hint">เลือกสารของวงจร · ค่าตั้งต้น = สารในการ์ด "เลือกสารทำความเย็น" ด้านบน</div></div>
+    <div><label for="cy_te">T ระเหย (°C)</label><input id="cy_te" type="number" step="0.5" value="5"><div class="hint">อุณหภูมิอิ่มตัวด้านดูด (จากความดันด้านดูด) · ชิลเลอร์น้ำเย็นมัก ≈ T น้ำเย็นออก − 2…4 K · สารผสม = T dew</div></div>
+    <div><label for="cy_tc">T ควบแน่น — สถานะเดิม (°C)</label><input id="cy_tc" type="number" step="0.5" value="45"><div class="hint">อุณหภูมิอิ่มตัวด้านส่ง (จากความดันด้านส่ง) · ระบายความร้อนด้วยอากาศมัก ≈ T อากาศเข้า + 10…20 K · สารผสม = T bubble</div></div>
+    <div><label for="cy_sh">Superheat (K)</label><input id="cy_sh" type="number" step="0.5" value="5"><div class="hint">ความร้อนยวดยิ่งที่ทางเข้าคอมเพรสเซอร์ · ค่าจากการ์ด ③ ได้ · 5 K = ค่าแนวทางของเครื่องมือ</div></div>
+    <div><label for="cy_sc">Subcooling (K)</label><input id="cy_sc" type="number" step="0.5" value="3"><div class="hint">ความเย็นยิ่งที่ทางออกคอนเดนเซอร์ · ค่าจากการ์ด ④ ได้ · 3 K = ค่าแนวทางของเครื่องมือ</div></div>
+    <div><label for="cy_eta">η ไอเซนโทรปิก (0–1)</label><input id="cy_eta" type="number" step="0.01" value="0.70"><div class="hint">ประสิทธิภาพการอัดไอเซนโทรปิก (คิดคงที่ทั้งสองสถานะ) · 0.70 = ค่าแนวทางของเครื่องมือ (ค่าเดียวกับที่ไลบรารีกลางใช้) · ใช้ค่าจากผู้ผลิตเครื่องเมื่อมี</div></div>
+    <div><label for="cy_em">η มอเตอร์/ขับเคลื่อน (0–1)</label><input id="cy_em" type="number" step="0.01" value="0.92"><div class="hint">กำลังไฟฟ้า = กำลังเพลา ÷ η · รวมอินเวอร์เตอร์ถ้ามี · 0.92 = ค่าแนวทางของเครื่องมือ</div></div>
+  </div>
+  <h2 style="margin-top:12px;font-size:.98em">สถานะใหม่ (เว้นว่างทั้งสองช่อง = แสดงสถานะเดียว)</h2>
+  <div class="row">
+    <div><label for="cy_tc2">T ควบแน่น — สถานะใหม่ (°C)</label><input id="cy_tc2" type="number" step="0.5" value="" placeholder="เช่น หลังล้างคอยล์"><div class="hint">เช่น หลังล้างคอยล์/เพิ่มลมระบายความร้อน · เว้นว่าง = เท่าสถานะเดิม</div></div>
+    <div><label for="cy_te2">T ระเหย — สถานะใหม่ (°C)</label><input id="cy_te2" type="number" step="0.5" value="" placeholder="เว้นว่าง = เท่าเดิม"><div class="hint">เช่น เพิ่มอุณหภูมิน้ำเย็นออก · เว้นว่าง = เท่าสถานะเดิม</div></div>
+  </div>
+  <h2 style="margin-top:12px;font-size:.98em">ภาระและผลต่อปี (ทางเลือก)</h2>
+  <div class="row">
+    <div><label for="cy_q">ภาระความเย็น (kW)</label><input id="cy_q" type="number" step="1" value="" placeholder="เว้นว่าง = ไม่คิด kW"><div class="hint">ความเย็นที่ผลิต (คิดเท่ากันทั้งสองสถานะ) · 1 ตันความเย็น = 3.517 kW · เว้นว่าง = แสดงเฉพาะค่าต่อ kg และ COP</div></div>
+    <div><label for="cy_fan">พัดลมคอยล์/อุปกรณ์ช่วย คงที่ (kW)</label><input id="cy_fan" type="number" step="0.1" value="0"><div class="hint">กำลังไฟฟ้าที่ไม่ขึ้นกับวงจร (พัดลมคอนเดนเซอร์ ปั๊ม ชุดควบคุม) คิดเท่ากันทั้งสองสถานะ · ใช้คิด COP ระบบ</div></div>
+    <div><label for="cy_h">ชั่วโมงทำงาน (ชม./ปี)</label><input id="cy_h" type="number" step="100" value="" placeholder="เว้นว่าง = ไม่คิดต่อปี"><div class="hint">ชั่วโมงเดินเครื่องที่ภาระนี้ต่อปี · เว้นว่าง = ไม่คิด kWh/ปี</div></div>
+    <div><label for="cy_p">ค่าไฟฟ้า (฿/kWh)</label><input id="cy_p" type="number" step="0.01" value="4.2"><div class="hint">ค่าไฟเฉลี่ยรวม Ft · 4.2 = ค่าแนวทางของเครื่องมือ · ใช้ค่าจากบิลจริงเมื่อมี</div></div>
+    <div><label for="cy_ef">EF ไฟฟ้า (kgCO₂e/kWh)</label><input id="cy_ef" type="number" step="0.0001" value="0.4750"><div class="hint">0.4750 = ค่าการปล่อยไฟฟ้าระบบสายส่ง ปี 2565–2567 ของ อบก. (Scope 2)</div></div>
+  </div>
+  <div id="cy_out"></div>
 </div>
 <div class="te-srcnote" style="font-size:11px;line-height:1.5;color:#7b8794;margin-top:8px">หมายเหตุแหล่งอ้างอิงของวิธีคำนวณ: สมบัติสารทำความเย็นจากสมการสภาวะอ้างอิงแบบ Helmholtz ของแต่ละสาร/สารผสม (ตาราง TE_REFRIG ฐานอ้างอิง IIR · ช่วง −50 … +65 °C) · CO₂ (R-744): สมการ Span–Wagner (1996) คำนวณโดยตรง รวมช่วงเหนือวิกฤต</div><!-- [แก้ไข 5 ธ.ค. 2569] หน้าจอระบุสมการอ้างอิงแทนชื่อโปรแกรม · ตาราง TE_REFRIG สร้างจาก CoolProp 8.0 (HEOS) (ระบุในคอมเมนต์เท่านั้น) -->
 </main>
@@ -187,6 +218,97 @@ function go(){
 document.addEventListener('input',go);document.addEventListener('change',go);go();
 
 </script>
+<script>
+/* [แก้ไข 19 ธ.ค. 2569 FIX3 A] ⑥ วงจรอัดไอ → COP (เทียบ 2 สถานะ) — ใช้ TE_REFRIG.cycle() ของไลบรารีกลางเดิม (ไม่แตะ lib/te-core.js · ไม่แตะ go() ของการ์ด ①–⑤)
+   สมการ (ต่อ kg สารทำความเย็น): h1 = h(P_ระเหย, T_ระเหย + SH) · h2s = h(P_ควบแน่น, s1) · h2 = h1 + (h2s − h1)/η_is · h3 = h_ของเหลว(T_ควบแน่น − SC) · h4 = h3
+     q_e = h1 − h4 · w = h2 − h1 · COP วงจร = q_e/w · COP คาร์โนต์ = (T_ระเหย + 273.15)/(T_ควบแน่น − T_ระเหย) (ค่าอ้างอิงอุดมคติ)
+     มีภาระ Q: กำลังเพลา = Q/COP · kW ไฟฟ้า = กำลังเพลา/η_มอเตอร์ + พัดลมคงที่ · COP ระบบ = Q/kW ไฟฟ้า
+     เทียบ 2 สถานะ (Q · η_is · η_มอเตอร์ · พัดลม · SH · SC เท่ากัน): ΔkW = kW เดิม − kW ใหม่ · kWh/ปี = ΔkW × ชม. · ฿ = kWh × ค่าไฟ · tCO₂e = kWh × EF/1000
+     แถวเทียบ: สัดส่วนคาร์โนต์ (COP ใหม่ = COP วงจรเดิม × COP คาร์โนต์ใหม่/COP คาร์โนต์เดิม) — วิธีอย่างง่ายที่ใช้กันทั่วไป
+   ทวน: R-134a 4 °C · 55 → 47 °C · SH 5 · SC 3 · η 0.70 · มอเตอร์ 0.92 · พัดลม 12 kW · 350 kW → COP วงจร 2.882/3.645 · kW 144.01/116.38 · COP ระบบ 2.43/3.01 (ตรงผล FIX2CALC) */
+(function(){var s=$('cy_rf');if(!s)return;R.list.forEach(function(k){var o=document.createElement('option');o.value=k;var inf=R.info(k);o.text=inf.name+(inf.mix?' (ผสม)':'');s.add(o);});})();
+MISSLAB.cy_te='T ระเหย (°C)';MISSLAB.cy_tc='T ควบแน่น — สถานะเดิม (°C)';MISSLAB.cy_sh='Superheat (K)';MISSLAB.cy_sc='Subcooling (K)';MISSLAB.cy_eta='η ไอเซนโทรปิก (0–1)';MISSLAB.cy_em='η มอเตอร์/ขับเคลื่อน (0–1)';
+MISSLAB.cy_fan='พัดลมคอยล์/อุปกรณ์ช่วย คงที่ (kW)';MISSLAB.cy_p='ค่าไฟฟ้า (฿/kWh)';MISSLAB.cy_ef='EF ไฟฟ้า (kgCO₂e/kWh)';
+var CY_LAST=null,CY_DEF={};[].forEach.call(document.querySelectorAll('#cy_card input[id],#cy_card select[id]'),function(e){CY_DEF[e.id]=e.value;});   /* ผลล่าสุด (ใช้ทดสอบ/ส่งออก) */
+function cyc(){
+ var o=$('cy_out');if(!o)return;CY_LAST=null;
+ try{
+  var k=$('cy_rf').value||$('rf').value,inf=R.info(k),mix=!!inf.mix,lim=(inf.Tmax!==undefined)?inf.Tmax:R.Tmax;
+  var b=blanks(['cy_te','cy_tc','cy_sh','cy_sc','cy_eta','cy_em']);
+  var hasQ=!BL('cy_q'),hasH=!BL('cy_h');
+  if(hasQ)b=b.concat(blanks(['cy_fan']));if(hasQ&&hasH)b=b.concat(blanks(['cy_p','cy_ef']));
+  if(b.length){o.innerHTML=MISS(b);return;}
+  var Te=+$('cy_te').value,Tc=+$('cy_tc').value,SH=+$('cy_sh').value,SC=+$('cy_sc').value,eta=+$('cy_eta').value,em=+$('cy_em').value;
+  var two=!BL('cy_tc2')||!BL('cy_te2'),Tc2=BL('cy_tc2')?Tc:+$('cy_tc2').value,Te2=BL('cy_te2')?Te:+$('cy_te2').value;
+  var Q=hasQ?+$('cy_q').value:null,fan=hasQ?+$('cy_fan').value:0,H=hasH?+$('cy_h').value:null,pr=+$('cy_p').value,ef=+$('cy_ef').value;
+  var er=[];
+  if(!(eta>0&&eta<=1))er.push('η ไอเซนโทรปิกต้องมากกว่า 0 และไม่เกิน 1');
+  if(!(em>0&&em<=1))er.push('η มอเตอร์ต้องมากกว่า 0 และไม่เกิน 1');
+  if(SH<0||SC<0)er.push('Superheat และ Subcooling ต้องไม่ติดลบ');
+  if(!(Tc>Te)||(two&&!(Tc2>Te2)))er.push('T ควบแน่นต้องสูงกว่า T ระเหย');
+  if(hasQ&&!(Q>0))er.push('ภาระความเย็นต้องมากกว่า 0');
+  if(hasQ&&fan<0)er.push('กำลังพัดลมต้องไม่ติดลบ');
+  if(hasH&&!(H>0))er.push('ชั่วโมงทำงานต้องมากกว่า 0');
+  if(er.length){o.innerHTML=er.map(W).join('');return;}
+  var rng=function(t){return isFinite(t)&&t>=R.Tmin&&t<=lim;};
+  if(!rng(Te)||!rng(Tc)||!rng(Te2)||!rng(Tc2)||!rng(Tc-SC)||!rng(Tc2-SC)){o.innerHTML=W(inf.Tmax!==undefined?M_RNG744:M_RNG);return;}
+  function st(te,tc){var c=R.cycle(k,te,tc,SH,SC,eta);if(!c||!c.inRange||!isFinite(c.COP)||!(c.w>0)||!(c.qe>0))return null;
+   c.Te=te;c.Tc=tc;c.COPc=(te+273.15)/(tc-te);
+   if(hasQ){c.m=Q/c.qe;c.Ws=Q/c.COP;c.Wc=c.Ws/em;c.We=c.Wc+fan;c.COPsys=Q/c.We;c.kWt=c.We/(Q/3.51685);}
+   return c;}
+  var A=st(Te,Tc),B=two?st(Te2,Tc2):null;
+  if(!A||(two&&!B)){o.innerHTML=W(inf.Tmax!==undefined?M_RNG744:M_RNG);return;}
+  var rows=[['P ด้านดูด (P1)','bar a','P1',3],['P ด้านส่ง (P2)','bar a','P2',3],['อัตราส่วนความดัน P2/P1','–','CR',2],['T1 ทางเข้าคอมเพรสเซอร์','°C','T1',1],
+   ['h1 ทางเข้าคอมเพรสเซอร์','kJ/kg','h1',1],['h2s ทางออก (อัดไอเซนโทรปิก)','kJ/kg','h2s',1],['h2 ทางออกคอมเพรสเซอร์','kJ/kg','h2',1],['T2 ไอทางออกคอมเพรสเซอร์','°C','T2',1],
+   ['T3 ของเหลวทางออกคอนเดนเซอร์','°C','T3',1],['h3 = h4 ของเหลว / หลังวาล์วลดความดัน','kJ/kg','h3',1],['q_e = h1 − h4 ความเย็นต่อ kg','kJ/kg','qe',1],['w = h2 − h1 งานอัดต่อ kg','kJ/kg','w',1],['q_c = h2 − h3 ความร้อนทิ้งต่อ kg','kJ/kg','qc',1],
+   ['COP คาร์โนต์ (อุดมคติ อ้างอิง)','–','COPc',2],['COP ไอเซนโทรปิก (η = 1)','–','COPs',3],['COP วงจร (ที่ η ที่กรอก)','–','COP',3]];
+  if(hasQ)rows=rows.concat([['อัตราไหลสารทำความเย็น','kg/s','m',3],['กำลังเพลาคอมเพรสเซอร์','kW','Ws',2],['กำลังไฟฟ้าคอมเพรสเซอร์','kW','Wc',2],['พัดลม/อุปกรณ์ช่วย คงที่','kW','fan',2],['กำลังไฟฟ้ารวม','kW','We',2],['COP ระบบ (รวมมอเตอร์และพัดลม)','–','COPsys',2],['kW ไฟฟ้า ต่อตันความเย็น','kW/TR','kWt',3]]);
+  A.fan=fan;if(B)B.fan=fan;
+  var tb='<div style="overflow:auto"><table data-cy="tbl"><tr><th>รายการ</th><th>หน่วย</th><th class="r">สถานะเดิม</th>'+(two?'<th class="r">สถานะใหม่</th><th class="r">ผลต่าง (ใหม่ − เดิม)</th>':'')+'</tr>'
+   +'<tr><td>T ระเหย / T ควบแน่น</td><td>°C</td><td class="r">'+fx(A.Te,1)+' / '+fx(A.Tc,1)+'</td>'+(two?'<td class="r">'+fx(B.Te,1)+' / '+fx(B.Tc,1)+'</td><td class="r">'+fx(B.Te-A.Te,1)+' / '+fx(B.Tc-A.Tc,1)+'</td>':'')+'</tr>'
+   +rows.map(function(r){var a=A[r[2]],c=B?B[r[2]]:null;return '<tr data-cyk="'+r[2]+'"><td>'+r[0]+'</td><td>'+r[1]+'</td><td class="r">'+fx(a,r[3])+'</td>'+(two?'<td class="r">'+fx(c,r[3])+'</td><td class="r">'+fx(c-a,r[3])+'</td>':'')+'</tr>';}).join('')+'</table></div>';
+  var kv='<div class="kv">'+K('COP วงจร — เดิม',A.COP,'',2,'#1e9e5a')+(two?K('COP วงจร — ใหม่',B.COP,'',2,'#1e9e5a'):'')+(hasQ?K('COP ระบบ — เดิม',A.COPsys,'',2,'#117a8b')+(two?K('COP ระบบ — ใหม่',B.COPsys,'',2,'#117a8b'):'')+K('kW ไฟฟ้า — เดิม',A.We,'kW',2,'#117a8b')+(two?K('kW ไฟฟ้า — ใหม่',B.We,'kW',2,'#117a8b'):''):'');
+  var R1={k:k,A:A,B:B,two:two};
+  if(two&&hasQ){var d=A.We-B.We;R1.dkW=d;R1.pct=d/A.We*100;
+   kv+=K('kW ไฟฟ้าลดลง',d,'kW',2,'#d35400')+K('ลดลง',R1.pct,'%',1,'#d35400');
+   if(hasH){R1.kWh=d*H;R1.THB=R1.kWh*pr;R1.t=R1.kWh*ef/1000;kv+=K('พลังงานลดลง',R1.kWh,'kWh/ปี',0,'#d35400')+K('ค่าไฟลดลง',R1.THB,'฿/ปี',0,'#d35400')+K('CO₂ ลดลง',R1.t,'tCO₂e/ปี',2,'#d35400');}
+   var cr=A.COP*B.COPc/A.COPc,wc=Q/cr/em+fan;R1.carnot={COP:cr,We:wc,dkW:A.We-wc,kWh:hasH?(A.We-wc)*H:null};}
+  kv+='</div>';
+  var cmp='';
+  if(R1.carnot)cmp='<table data-cy="cmp" style="margin-top:6px"><tr><th>เทียบวิธีอย่างง่าย</th><th class="r">COP ใหม่</th><th class="r">kW ไฟฟ้าลดลง</th>'+(hasH?'<th class="r">kWh/ปี</th>':'')+'</tr><tr><td>สัดส่วนคาร์โนต์ (ประสิทธิภาพเทียบคาร์โนต์คงที่)</td><td class="r">'+fx(R1.carnot.COP,2)+'</td><td class="r">'+fx(R1.carnot.dkW,2)+'</td>'+(hasH?'<td class="r">'+fx(R1.carnot.kWh,0)+'</td>':'')+'</tr></table><div class="hint">แถวเทียบนี้ไม่ใช่ผลหลัก — ผลหลักคิดจากสมบัติสารของวงจรจริงที่ η ไอเซนโทรปิกคงที่ ซึ่งสะท้อนการเปลี่ยนความร้อนแฝงและงานอัดตามสารที่เลือก</div>';
+  function ln(t,e){return '<div><span>'+t+'</span> <b>'+e+'</b></div>';}
+  function steps(c,nm){var s='<div style="margin-top:6px"><b>'+nm+'</b></div>'
+   +ln('q_e = h1 − h4 =',fx(c.h1,2)+' − '+fx(c.h4,2)+' = '+fx(c.qe,2)+' kJ/kg')
+   +ln('h2 = h1 + (h2s − h1) ÷ η =',fx(c.h1,2)+' + ('+fx(c.h2s,2)+' − '+fx(c.h1,2)+') ÷ '+fx(eta,2)+' = '+fx(c.h2,2)+' kJ/kg')
+   +ln('COP วงจร = q_e ÷ (h2 − h1) =',fx(c.qe,2)+' ÷ '+fx(c.w,2)+' = '+fx(c.COP,3))
+   +ln('COP คาร์โนต์ = (T ระเหย + 273.15) ÷ (T ควบแน่น − T ระเหย) =',fx(c.Te+273.15,2)+' ÷ '+fx(c.Tc-c.Te,1)+' = '+fx(c.COPc,2));
+   if(hasQ)s+=ln('kW ไฟฟ้า = Q ÷ COP ÷ η มอเตอร์ + พัดลม =',fx(Q,1)+' ÷ '+fx(c.COP,3)+' ÷ '+fx(em,2)+' + '+fx(fan,1)+' = '+fx(c.We,2)+' kW');
+   return s;}
+  var det='<details style="margin-top:8px"><summary>รายการคำนวณ (แทนค่า)</summary><div class="hint" style="font-family:\'IBM Plex Mono\',monospace">'+steps(A,'สถานะเดิม')+(two?steps(B,'สถานะใหม่'):'')
+   +(R1.dkW!=null?ln('ΔkW = kW เดิม − kW ใหม่ =',fx(A.We,2)+' − '+fx(B.We,2)+' = '+fx(R1.dkW,2)+' kW'):'')
+   +(R1.kWh!=null?ln('kWh/ปี = ΔkW × ชม./ปี =',fx(R1.dkW,2)+' × '+fx(H,0)+' = '+fx(R1.kWh,0))+ln('฿/ปี = kWh × ค่าไฟ =',fx(R1.kWh,0)+' × '+fx(pr,2)+' = '+fx(R1.THB,0))+ln('tCO₂e/ปี = kWh × EF ÷ 1000 =',fx(R1.kWh,0)+' × '+fx(ef,4)+' ÷ 1000 = '+fx(R1.t,2)):'')+'</div></details>';
+  var nt='<div class="hint" style="margin-top:6px">สมมุติฐาน: วงจรอัดไอขั้นเดียว · ไม่รวมความดันตกในท่อและเครื่องแลกเปลี่ยนความร้อน · η ไอเซนโทรปิกคงที่ทั้งสองสถานะ (คอมเพรสเซอร์จริงมี η เปลี่ยนตามอัตราส่วนความดันและภาระ) · ภาระความเย็นเท่ากันทั้งสองสถานะ — ผลประหยัดจริงควรยืนยันด้วยการวัด kW ก่อน–หลัง</div>'
+   +(mix?'<div class="hint" data-cymix="1">สารผสม: T ระเหย = T dew ที่ความดันด้านดูด · T ควบแน่น = T bubble ที่ความดันด้านส่ง · Subcooling นับจาก T bubble</div>':'')
+   +(A.T2>120||(B&&B.T2>120)?W('อุณหภูมิไอทางออกคอมเพรสเซอร์สูงกว่า 120 °C — ตรวจขีดจำกัดของคอมเพรสเซอร์และน้ำมันหล่อลื่น'):'')
+   +((two&&hasQ&&R1.dkW<0)?W('สถานะใหม่ใช้ไฟฟ้ามากกว่าสถานะเดิม — ผลต่างเป็นค่าติดลบ'):'');
+  o.innerHTML=kv+tb+cmp+det+nt;CY_LAST=R1;
+ }catch(e){o.innerHTML=W(e.message);}
+}
+document.addEventListener('input',cyc);document.addEventListener('change',cyc);cyc();
+/* TE_JSON — บันทึก/โหลดทุกช่องกรอกของหน้า (input/select ที่มี id) · แบบเดียวกับการ์ด Free อื่น (meta + inputs) · ไฟล์ที่ไม่มีคีย์ cy_* → ช่องใหม่คงค่าตั้งต้น */
+var TE_JSON=(function(){
+  function collect(){var o={};var els=document.querySelectorAll('input[id],select[id],textarea[id]');for(var i=0;i<els.length;i++){var e=els[i];if(e.type==='file'||e.type==='button')continue;o[e.id]=(e.type==='checkbox'||e.type==='radio')?e.checked:e.value;}return o;}
+  function applyOnce(o){Object.keys(o).forEach(function(id){var e=document.getElementById(id);if(!e)return;if(e.type==='checkbox'||e.type==='radio')e.checked=!!o[id];else e.value=o[id];});}
+  function apply(o,after){applyOnce(o);try{if(after)after();}catch(e){}}
+  function save(name){var d={meta:{tool:name,exportedAt:new Date().toISOString(),schema:1},inputs:collect(),extra:CY_LAST?{cop_old:CY_LAST.A.COP,cop_new:CY_LAST.B?CY_LAST.B.COP:null,dkW:CY_LAST.dkW==null?null:CY_LAST.dkW,kWh:CY_LAST.kWh==null?null:CY_LAST.kWh}:null};
+    var b=new Blob([JSON.stringify(d,null,1)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name+'_'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},2000);return d;}
+  function loadText(txt){var d=JSON.parse(txt),inp=d.inputs||d;Object.keys(CY_DEF).forEach(function(id){if(!(id in inp))$(id).value=CY_DEF[id];});apply(inp,function(){go();cyc();});return d;}   /* ไฟล์ที่ไม่มีคีย์ cy_* (ไฟล์ก่อนมีแผง ⑥) → ช่องแผง ⑥ กลับเป็นค่าตั้งต้น */
+  function load(file){if(!file)return;var r=new FileReader();r.onload=function(){try{loadText(r.result);}catch(e){alert((window.TE_I18N&&TE_I18N.lang==='en')?'Invalid JSON file: '+e.message:'ไฟล์ JSON ไม่ถูกต้อง: '+e.message);}};r.readAsText(file);}
+  return{collect:collect,apply:apply,save:save,load:load,loadText:loadText};
+})();
+function teSaveJSON(){return TE_JSON.save('Tool_Refrigerant_Properties');}
+function teLoadJSON(file){TE_JSON.load(file);}
+</script>
 <script src="../te-insight.js" defer></script>
 <script src="../lib/te-i18n.js?v=20261203a"></script>
 <script>
@@ -279,5 +401,112 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
 <!-- [R0 7 พ.ย. 2569] เปิดชั้น UI กลาง: ⓘ ตามป้าย + แถบเปิดครั้งแรก -->
 <script src="../lib/te-scene.js?v=20261203a"></script>
 <script>/* [แก้ไข 27 พ.ย. 2569] #1752 ชุด 30 EN — หมายเหตุแหล่งอ้างอิงของวิธีคำนวณ */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"หมายเหตุแหล่งอ้างอิงของวิธีคำนวณ: สมบัติสารทำความเย็นจากสมการสภาวะอ้างอิงแบบ Helmholtz ของแต่ละสาร/สารผสม (ตาราง TE_REFRIG ฐานอ้างอิง IIR · ช่วง −50 … +65 °C) · CO₂ (R-744): สมการ Span–Wagner (1996) คำนวณโดยตรง รวมช่วงเหนือวิกฤต":"Method source note: refrigerant properties from the reference Helmholtz equations of state of each fluid/blend (TE_REFRIG tables, IIR reference state · range −50 … +65 °C) · CO₂ (R-744): Span–Wagner (1996) equation evaluated directly, including the transcritical region"});</script>
+<script>/* [แก้ไข 19 ธ.ค. 2569 FIX3 A] คู่คำแปล EN — แผง ⑥ วงจรอัดไอ → COP + ปุ่ม JSON */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
+"⑥ วงจรอัดไอ → COP (เทียบ 2 สถานะ)": "⑥ Vapour-compression cycle → COP (2-state comparison)",
+"วงจรอัดไอขั้นเดียว: สถานะ 1 ทางเข้าคอมเพรสเซอร์ · 2 ทางออกคอมเพรสเซอร์ · 3 ทางออกคอนเดนเซอร์ · 4 หลังวาล์วลดความดัน — ใช้สมบัติสารชุดเดียวกับการ์ด ①–⑤ · เทียบสถานะเดิม/ใหม่ เช่น คอยล์ระบายความร้อนสกปรก/สะอาด (T ควบแน่นลดลง) หรือเพิ่มอุณหภูมิน้ำเย็น (T ระเหยสูงขึ้น)": "Single-stage vapour-compression cycle: state 1 compressor inlet · 2 compressor outlet · 3 condenser outlet · 4 after the expansion valve — uses the same refrigerant properties as cards ①–⑤ · compare a present/new state, e.g. fouled/clean condenser coil (lower condensing T) or a higher chilled-water temperature (higher evaporating T)",
+"สารทำความเย็น": "Refrigerant",
+"ตามที่เลือกด้านบน": "Same as selected above",
+"เลือกสารของวงจร · ค่าตั้งต้น = สารในการ์ด \"เลือกสารทำความเย็น\" ด้านบน": "Refrigerant of the cycle · default = the refrigerant in the \"Select refrigerant\" card above",
+"T ระเหย (°C)": "Evaporating T (°C)",
+"อุณหภูมิอิ่มตัวด้านดูด (จากความดันด้านดูด) · ชิลเลอร์น้ำเย็นมัก ≈ T น้ำเย็นออก − 2…4 K · สารผสม = T dew": "Suction saturation temperature (from suction pressure) · water chillers often ≈ leaving chilled-water T − 2…4 K · blends = T dew",
+"T ควบแน่น — สถานะเดิม (°C)": "Condensing T — present state (°C)",
+"อุณหภูมิอิ่มตัวด้านส่ง (จากความดันด้านส่ง) · ระบายความร้อนด้วยอากาศมัก ≈ T อากาศเข้า + 10…20 K · สารผสม = T bubble": "Discharge saturation temperature (from discharge pressure) · air-cooled units often ≈ entering air T + 10…20 K · blends = T bubble",
+"Superheat (K)": "Superheat (K)",
+"ความร้อนยวดยิ่งที่ทางเข้าคอมเพรสเซอร์ · ค่าจากการ์ด ③ ได้ · 5 K = ค่าแนวทางของเครื่องมือ": "Superheat at the compressor inlet · may be taken from card ③ · 5 K = tool guidance value",
+"Subcooling (K)": "Subcooling (K)",
+"ความเย็นยิ่งที่ทางออกคอนเดนเซอร์ · ค่าจากการ์ด ④ ได้ · 3 K = ค่าแนวทางของเครื่องมือ": "Subcooling at the condenser outlet · may be taken from card ④ · 3 K = tool guidance value",
+"η ไอเซนโทรปิก (0–1)": "Isentropic η (0–1)",
+"ประสิทธิภาพการอัดไอเซนโทรปิก (คิดคงที่ทั้งสองสถานะ) · 0.70 = ค่าแนวทางของเครื่องมือ (ค่าเดียวกับที่ไลบรารีกลางใช้) · ใช้ค่าจากผู้ผลิตเครื่องเมื่อมี": "Isentropic compression efficiency (held constant in both states) · 0.70 = tool guidance value (same value as the core library) · use the equipment maker's value when available",
+"η มอเตอร์/ขับเคลื่อน (0–1)": "Motor/drive η (0–1)",
+"กำลังไฟฟ้า = กำลังเพลา ÷ η · รวมอินเวอร์เตอร์ถ้ามี · 0.92 = ค่าแนวทางของเครื่องมือ": "Electric power = shaft power ÷ η · include the inverter if any · 0.92 = tool guidance value",
+"สถานะใหม่ (เว้นว่างทั้งสองช่อง = แสดงสถานะเดียว)": "New state (leave both blank = single state only)",
+"T ควบแน่น — สถานะใหม่ (°C)": "Condensing T — new state (°C)",
+"เช่น หลังล้างคอยล์/เพิ่มลมระบายความร้อน · เว้นว่าง = เท่าสถานะเดิม": "e.g. after coil cleaning/more cooling air · blank = same as present state",
+"เช่น หลังล้างคอยล์": "e.g. after coil cleaning",
+"T ระเหย — สถานะใหม่ (°C)": "Evaporating T — new state (°C)",
+"เช่น เพิ่มอุณหภูมิน้ำเย็นออก · เว้นว่าง = เท่าสถานะเดิม": "e.g. raise leaving chilled-water T · blank = same as present state",
+"เว้นว่าง = เท่าเดิม": "blank = same as present",
+"ภาระและผลต่อปี (ทางเลือก)": "Load and annual results (optional)",
+"ภาระความเย็น (kW)": "Cooling load (kW)",
+"ความเย็นที่ผลิต (คิดเท่ากันทั้งสองสถานะ) · 1 ตันความเย็น = 3.517 kW · เว้นว่าง = แสดงเฉพาะค่าต่อ kg และ COP": "Cooling produced (same in both states) · 1 refrigeration ton = 3.517 kW · blank = per-kg values and COP only",
+"เว้นว่าง = ไม่คิด kW": "blank = no kW",
+"พัดลมคอยล์/อุปกรณ์ช่วย คงที่ (kW)": "Coil fans/auxiliaries, constant (kW)",
+"กำลังไฟฟ้าที่ไม่ขึ้นกับวงจร (พัดลมคอนเดนเซอร์ ปั๊ม ชุดควบคุม) คิดเท่ากันทั้งสองสถานะ · ใช้คิด COP ระบบ": "Electric power not tied to the cycle (condenser fans, pumps, controls), same in both states · used for the system COP",
+"ชั่วโมงทำงาน (ชม./ปี)": "Operating hours (h/yr)",
+"ชั่วโมงเดินเครื่องที่ภาระนี้ต่อปี · เว้นว่าง = ไม่คิด kWh/ปี": "Running hours per year at this load · blank = no kWh/yr",
+"เว้นว่าง = ไม่คิดต่อปี": "blank = no annual result",
+"ค่าไฟฟ้า (฿/kWh)": "Electricity price (THB/kWh)",
+"ค่าไฟเฉลี่ยรวม Ft · 4.2 = ค่าแนวทางของเครื่องมือ · ใช้ค่าจากบิลจริงเมื่อมี": "Average price incl. Ft · 4.2 = tool guidance value · use the actual bill when available",
+"EF ไฟฟ้า (kgCO₂e/kWh)": "Grid EF (kgCO₂e/kWh)",
+"0.4750 = ค่าการปล่อยไฟฟ้าระบบสายส่ง ปี 2565–2567 ของ อบก. (Scope 2)": "0.4750 = TGO grid emission factor 2022–2024 (Scope 2)",
+"💾 บันทึก JSON": "💾 Save JSON",
+"📂 โหลด JSON": "📂 Load JSON",
+"η ไอเซนโทรปิกต้องมากกว่า 0 และไม่เกิน 1": "Isentropic η must be greater than 0 and not above 1",
+"η มอเตอร์ต้องมากกว่า 0 และไม่เกิน 1": "Motor η must be greater than 0 and not above 1",
+"Superheat และ Subcooling ต้องไม่ติดลบ": "Superheat and subcooling must not be negative",
+"T ควบแน่นต้องสูงกว่า T ระเหย": "Condensing T must be above evaporating T",
+"ภาระความเย็นต้องมากกว่า 0": "Cooling load must be greater than 0",
+"กำลังพัดลมต้องไม่ติดลบ": "Fan power must not be negative",
+"ชั่วโมงทำงานต้องมากกว่า 0": "Operating hours must be greater than 0",
+"P ด้านดูด (P1)": "Suction P (P1)",
+"P ด้านส่ง (P2)": "Discharge P (P2)",
+"อัตราส่วนความดัน P2/P1": "Pressure ratio P2/P1",
+"T1 ทางเข้าคอมเพรสเซอร์": "T1 compressor inlet",
+"h1 ทางเข้าคอมเพรสเซอร์": "h1 compressor inlet",
+"h2s ทางออก (อัดไอเซนโทรปิก)": "h2s outlet (isentropic)",
+"h2 ทางออกคอมเพรสเซอร์": "h2 compressor outlet",
+"T2 ไอทางออกคอมเพรสเซอร์": "T2 compressor discharge vapour",
+"T3 ของเหลวทางออกคอนเดนเซอร์": "T3 liquid at condenser outlet",
+"h3 = h4 ของเหลว / หลังวาล์วลดความดัน": "h3 = h4 liquid / after expansion valve",
+"q_e = h1 − h4 ความเย็นต่อ kg": "q_e = h1 − h4 refrigerating effect per kg",
+"w = h2 − h1 งานอัดต่อ kg": "w = h2 − h1 compression work per kg",
+"q_c = h2 − h3 ความร้อนทิ้งต่อ kg": "q_c = h2 − h3 heat rejected per kg",
+"COP คาร์โนต์ (อุดมคติ อ้างอิง)": "Carnot COP (ideal reference)",
+"COP ไอเซนโทรปิก (η = 1)": "Isentropic COP (η = 1)",
+"COP วงจร (ที่ η ที่กรอก)": "Cycle COP (at the entered η)",
+"อัตราไหลสารทำความเย็น": "Refrigerant mass flow",
+"กำลังเพลาคอมเพรสเซอร์": "Compressor shaft power",
+"กำลังไฟฟ้าคอมเพรสเซอร์": "Compressor electric power",
+"พัดลม/อุปกรณ์ช่วย คงที่": "Fans/auxiliaries, constant",
+"กำลังไฟฟ้ารวม": "Total electric power",
+"COP ระบบ (รวมมอเตอร์และพัดลม)": "System COP (incl. motor and fans)",
+"kW ไฟฟ้า ต่อตันความเย็น": "Electric kW per refrigeration ton",
+"รายการ": "Item",
+"สถานะเดิม": "Present state",
+"สถานะใหม่": "New state",
+"ผลต่าง (ใหม่ − เดิม)": "Difference (new − present)",
+"T ระเหย / T ควบแน่น": "Evaporating T / condensing T",
+"COP วงจร — เดิม": "Cycle COP — present",
+"COP วงจร — ใหม่": "Cycle COP — new",
+"COP ระบบ — เดิม": "System COP — present",
+"COP ระบบ — ใหม่": "System COP — new",
+"kW ไฟฟ้า — เดิม": "Electric kW — present",
+"kW ไฟฟ้า — ใหม่": "Electric kW — new",
+"kW ไฟฟ้าลดลง": "Electric kW saved",
+"ลดลง": "Reduction",
+"พลังงานลดลง": "Energy saved",
+"kWh/ปี": "kWh/yr",
+"ค่าไฟลดลง": "Cost saved",
+"฿/ปี": "THB/yr",
+"CO₂ ลดลง": "CO₂ avoided",
+"tCO₂e/ปี": "tCO₂e/yr",
+"เทียบวิธีอย่างง่าย": "Simple-method comparison",
+"COP ใหม่": "New COP",
+"สัดส่วนคาร์โนต์ (ประสิทธิภาพเทียบคาร์โนต์คงที่)": "Carnot ratio (constant fraction of Carnot)",
+"แถวเทียบนี้ไม่ใช่ผลหลัก — ผลหลักคิดจากสมบัติสารของวงจรจริงที่ η ไอเซนโทรปิกคงที่ ซึ่งสะท้อนการเปลี่ยนความร้อนแฝงและงานอัดตามสารที่เลือก": "This comparison row is not the main result — the main result uses the refrigerant properties of the actual cycle at constant isentropic η, which reflects the change in latent heat and compression work of the selected refrigerant",
+"รายการคำนวณ (แทนค่า)": "Calculation steps (substituted)",
+"q_e = h1 − h4 =": "q_e = h1 − h4 =",
+"COP วงจร = q_e ÷ (h2 − h1) =": "Cycle COP = q_e ÷ (h2 − h1) =",
+"COP คาร์โนต์ = (T ระเหย + 273.15) ÷ (T ควบแน่น − T ระเหย) =": "Carnot COP = (T evap + 273.15) ÷ (T cond − T evap) =",
+"kW ไฟฟ้า = Q ÷ COP ÷ η มอเตอร์ + พัดลม =": "Electric kW = Q ÷ COP ÷ motor η + fans =",
+"ΔkW = kW เดิม − kW ใหม่ =": "ΔkW = present kW − new kW =",
+"kWh/ปี = ΔkW × ชม./ปี =": "kWh/yr = ΔkW × h/yr =",
+"฿/ปี = kWh × ค่าไฟ =": "THB/yr = kWh × price =",
+"tCO₂e/ปี = kWh × EF ÷ 1000 =": "tCO₂e/yr = kWh × EF ÷ 1000 =",
+"สมมุติฐาน: วงจรอัดไอขั้นเดียว · ไม่รวมความดันตกในท่อและเครื่องแลกเปลี่ยนความร้อน · η ไอเซนโทรปิกคงที่ทั้งสองสถานะ (คอมเพรสเซอร์จริงมี η เปลี่ยนตามอัตราส่วนความดันและภาระ) · ภาระความเย็นเท่ากันทั้งสองสถานะ — ผลประหยัดจริงควรยืนยันด้วยการวัด kW ก่อน–หลัง": "Assumptions: single-stage vapour compression · no pressure drop in piping and heat exchangers · constant isentropic η in both states (a real compressor's η varies with pressure ratio and load) · same cooling load in both states — confirm real savings by measuring kW before and after",
+"สารผสม: T ระเหย = T dew ที่ความดันด้านดูด · T ควบแน่น = T bubble ที่ความดันด้านส่ง · Subcooling นับจาก T bubble": "Blend: evaporating T = T dew at suction pressure · condensing T = T bubble at discharge pressure · subcooling counted from T bubble",
+"อุณหภูมิไอทางออกคอมเพรสเซอร์สูงกว่า 120 °C — ตรวจขีดจำกัดของคอมเพรสเซอร์และน้ำมันหล่อลื่น": "Compressor discharge temperature above 120 °C — check the compressor and lubricant limits",
+"สถานะใหม่ใช้ไฟฟ้ามากกว่าสถานะเดิม — ผลต่างเป็นค่าติดลบ": "The new state uses more electricity than the present state — the difference is negative"
+},[[/^(\s*)ไฟล์ JSON ไม่ถูกต้อง:/,"$1Invalid JSON file:"],[/^(\s*)(R-?\d+[A-Z]?)\s+\(ผสม\)(\s*)$/,"$1$2 (blend)$3"]]);</script>
 </body>
 </html>
