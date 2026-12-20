@@ -1016,5 +1016,87 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 [/^(\s*)— (.+?) ([\d.\-]+) % · η_overall ([\d.\-]+) %\s*(· หัวดัน\/ΔP ติดลบ)?\s*\(ต้อง < 100 %\) · ตรวจ P_elec \(kW ไม่ใช่ W\/ต่อเฟส\), อัตราไหล Q \(หน่วย (.+?)\), ความดัน P₁\/P₂ และ ΔZ ก่อนนำไปใช้ —(\s*)$/,function(m,a,e,v,o,neg,u,b){return a+'— '+e+' '+v+' % · η_overall '+o+' %'+(neg?' · negative head/ΔP':'')+' (must be < 100 %) · check P_elec (kW, not W or per phase), flow Q (unit '+u+'), pressures P₁/P₂ and ΔZ before use —'+b;}],
 [/^(\s*)Margin ([\d.\-]+)m ต่ำกว่าเกณฑ์ — ตรวจ Suction\/Filter(\s*)$/,"$1Margin $2m below criterion — check suction/filter$3"]
 ]);</script>
+<script>/* [แก้ไข 20 ธ.ค. 2569 FREEFIX5] แผงโปรไฟล์โหลด — หรี่วาล์ว/แดมเปอร์ เทียบ VSD ทั้งปี
+   คิดทีละแถวด้วย calcCompare(t) เดิมของการ์ด (เส้นโค้งที่วัด × เส้นระบบ · ไม่เพิ่มสูตรใหม่ ไม่แตะไลบรารีกลาง)
+   แถว 100 % = จุดทำงานเดิม: หรี่ = P_op · VSD = P_op ÷ η_VSD (VSD เดินเต็มรอบยังมีการสูญเสียในตัวไดรฟ์) · ช่องใหม่ทั้งหมด (<t>_lp*) */
+(function(){
+  var LPN=8, DEF={pump:[[100,10],[90,20],[80,30],[70,25],[60,15]], fan:[[100,30],[85,40],[70,30]]};
+  function el(id){return document.getElementById(id);}
+  function num(id){var e=el(id); if(!e) return NaN; var v=String(e.value).trim(); return v===''?NaN:+v;}
+  window.pfLPHTML=function(t){
+    var p=t==='pump', d=DEF[t], rows='';
+    for(var i=1;i<=LPN;i++){ var r=d[i-1]||['','']; rows+='<tr><td>'+i+'</td><td><input type="number" id="'+t+'_lpQ'+i+'" value="'+r[0]+'" step="1" style="width:100%"></td><td><input type="number" id="'+t+'_lpT'+i+'" value="'+r[1]+'" step="1" style="width:100%"></td></tr>'; }
+    return '<div class="panel" id="'+t+'_lpP">'+
+      '<div class="panel-title">📊 <span>โปรไฟล์โหลดทั้งปี — '+(p?'หรี่วาล์วด้านส่ง':'หรี่ Damper ด้านออก')+' เทียบ VSD</span></div>'+
+      '<div class="u" style="margin-bottom:8px"><span>กรอกระดับอัตราไหล (% ของจุดทำงานเดิม) และสัดส่วนเวลา (%) ของแต่ละช่วง · การ์ดคิดแต่ละแถวด้วยตารางเทียบวิธีด้านบน (เส้นโค้งที่วัด × เส้นระบบ) แล้วรวมเป็น kWh/ปี</span></div>'+
+      '<div class="g3">'+
+        '<div class="fg"><label for="'+t+'_lpH">ชั่วโมงเดินเครื่อง (h/ปี)</label><input type="number" id="'+t+'_lpH" value="6000" step="10"><div class="hint te">ชั่วโมงเดินรวมทั้งปีของทุกช่วงโหลด</div></div>'+
+        '<div class="fg"><label for="'+t+'_lpR">ค่าไฟ (บาท/kWh)</label><input type="number" id="'+t+'_lpR" value="4.20" step="0.01"><div class="hint te">ค่าไฟเฉลี่ยรวม demand</div></div>'+
+        '<div class="fg"><label for="'+t+'_lpEF">EF ไฟฟ้า (kgCO₂e/kWh)</label><input type="number" id="'+t+'_lpEF" value="0.4750" step="0.0001"><div class="hint te">ค่าการปล่อยก๊าซเรือนกระจกของไฟฟ้า · อบก. 0.4750</div></div>'+
+      '</div>'+
+      '<div class="tw"><table class="dt"><thead><tr><th>#</th><th>อัตราไหล (% ของจุดเดิม)</th><th>สัดส่วนเวลา (%)</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+      '<button class="btn '+(p?'btn-p':'btn-t')+'" style="width:100%;justify-content:center;margin-top:10px" onclick="pfLPCalc(\''+t+'\')">⟳ <span>คำนวณโปรไฟล์โหลด</span></button>'+
+      '<div id="'+t+'_lpRes" style="margin-top:12px"></div>'+
+      '<div class="alert al-i" style="font-size:11px;margin:10px 0 0;line-height:1.7"><span>📌</span><div><strong>ข้อจำกัด</strong><br><span>• อัตราไหลทุกแถวต้องอยู่ในช่วงจุดวัดของเส้นโค้ง · แถว 100 % คิด VSD เดินเต็มรอบ = P ÷ η_VSD · ใช้ η_VSD ช่องเดียวกับตารางเทียบวิธี (คงที่ทุกระดับโหลด — ที่โหลดต่ำ η จริงลดลง ผลประหยัดจริงอาจต่ำกว่านี้เล็กน้อย)</span></div></div>'+
+    '</div>';
+  };
+  window.pfLPCalc=function(t){
+    var p=t==='pump', out=el(t+'_lpRes'); if(!out) return null;
+    var H=num(t+'_lpH'), R=num(t+'_lpR'), EF=num(t+'_lpEF');
+    var cq=el(t+'_cmpQ'), keep=cq?cq.value:'';
+    var rows=[], st=0, bad=[];
+    for(var i=1;i<=LPN;i++){ var q=num(t+'_lpQ'+i), f=num(t+'_lpT'+i); if(!isFinite(q)&&!isFinite(f)) continue;
+      if(!(q>0&&q<=100)||!(f>=0)){ bad.push(i); continue; } rows.push({i:i,pct:q,f:f}); st+=f; }
+    if(!rows.length){ out.innerHTML='<div class="u">กรอกอย่างน้อย 1 แถว</div>'; return null; }
+    if(!(H>0&&H<=8784)){ out.innerHTML='<div class="u" style="color:var(--red)">กรอกชั่วโมงเดินเครื่อง 1–8,784 h/ปี</div>'; return null; }
+    var base=null, ev=num(t+'_cmpEv'); if(!(ev>0&&ev<=1)) ev=0.95;
+    /* หาจุดทำงานเดิม (op) จากการเรียกด้วย Q เล็กมาก — calcCompare คำนวณ op ก่อนตรวจ Q เป้าหมาย */
+    var b0=null; if(cq) cq.value='0.000001'; try{ b0=calcCompare(t); }catch(e){}
+    var Q0=(b0&&b0.op)?b0.op.q:null, P0=b0?b0.Pop:null;
+    rows.forEach(function(r){
+      r.h=H*r.f/100; if(!Q0) return;
+      if(r.pct>=100){ r.q=Q0; r.pt=P0; r.pv=(P0!==null&&isFinite(P0))?P0/ev:null; return; }
+      var qt=Q0*r.pct/100, res=null; if(cq) cq.value=String(qt); try{ res=calcCompare(t);}catch(e){}
+      r.q=qt; if(res){ r.pt=res.Pthr; r.pv=res.Pvfd; }
+    });
+    if(cq) cq.value=keep; try{ calcCompare(t); }catch(e){}
+    var f1=function(v,d){return (v===null||v===undefined||!isFinite(v))?'—':Number(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});};
+    var Et=0,Ev=0,miss=false, tb='';
+    var qU=(t==='pump')?'m³/h':'m³/h';
+    rows.forEach(function(r){ var et=(isFinite(r.pt)&&r.pt!==null)?r.pt*r.h:NaN, evv=(isFinite(r.pv)&&r.pv!==null)?r.pv*r.h:NaN; if(!isFinite(et)||!isFinite(evv)) miss=true; else {Et+=et;Ev+=evv;}
+      tb+='<tr><td>'+f1(r.pct,0)+' %</td><td>'+f1(r.q,p?1:0)+'</td><td>'+f1(r.h,0)+'</td><td>'+f1(r.pt,2)+'</td><td class="hi">'+f1(r.pv,2)+'</td><td>'+f1(et,0)+'</td><td class="hi">'+f1(evv,0)+'</td></tr>'; });
+    var dE=Et-Ev, pc=Et>0?dE/Et*100:NaN;
+    var thr=p?'หรี่วาล์ว':'หรี่ Damper';
+    var h='<div class="tw"><table class="dt"><thead><tr><th>อัตราไหล</th><th>Q ('+qU+')</th><th>ชั่วโมง/ปี</th><th>P '+thr+' (kW)</th><th>P VSD (kW)</th><th>kWh '+thr+'</th><th>kWh VSD</th></tr></thead><tbody>'+tb+
+      '<tr style="font-weight:700"><td colspan="2">รวม</td><td>'+f1(H*st/100,0)+'</td><td></td><td></td><td>'+f1(Et,0)+'</td><td class="hi">'+f1(Ev,0)+'</td></tr></tbody></table></div>';
+    h+='<div class="g4" style="margin-top:12px">'+
+      '<div class="kpi a"><div class="kpi-l">kWh/ปี '+thr+'</div><div class="kpi-v">'+f1(Et,0)+'</div><div class="kpi-u">kWh/ปี</div></div>'+
+      '<div class="kpi b"><div class="kpi-l">kWh/ปี VSD</div><div class="kpi-v">'+f1(Ev,0)+'</div><div class="kpi-u">kWh/ปี · η_VSD '+ev+'</div></div>'+
+      '<div class="kpi g"><div class="kpi-l">ประหยัด</div><div class="kpi-v" style="color:var(--green)">'+f1(dE,0)+'</div><div class="kpi-u">kWh/ปี · '+f1(pc,1)+' %</div></div>'+
+      '<div class="kpi t"><div class="kpi-l">เงิน / CO₂e</div><div class="kpi-v">'+f1(dE*R,0)+'</div><div class="kpi-u">บาท/ปี · '+f1(dE*EF/1000,2)+' tCO₂e</div></div></div>';
+    var w=[]; if(Math.abs(st-100)>0.5) w.push('สัดส่วนเวลารวม '+f1(st,0)+' % (ไม่เท่ากับ 100 %) — ชั่วโมงรวมจึงไม่เท่ากับชั่วโมงเดินเครื่อง');
+    if(miss) w.push('บางแถวคิดไม่ได้ (อัตราไหลอยู่นอกช่วงจุดวัด หรือยังไม่มีเส้นโค้ง/เส้นระบบ) — ไม่นับรวม');
+    if(bad.length) w.push('แถว '+bad.join(', ')+' ข้อมูลไม่ถูกต้อง (อัตราไหลต้อง 1–100 % · เวลา ≥ 0) — ไม่นับรวม');
+    if(w.length) h+='<div class="alert al-w" style="font-size:11px;margin:10px 0 0"><span>⚠️</span><div>'+w.join('<br>')+'</div></div>';
+    out.innerHTML=h;
+    window['_pfLP_'+t]={Et:Et,Ev:Ev,dE:dE,pc:pc,rows:rows};
+    return window['_pfLP_'+t];
+  };
+  function inject(){ ['pump','fan'].forEach(function(t){ var a=el(t+'_cmpP'); if(a&&!el(t+'_lpP')) a.insertAdjacentHTML('afterend',pfLPHTML(t)); }); }
+  window.addEventListener('DOMContentLoaded',function(){ inject(); ['pump','fan'].forEach(function(t){ try{pfLPCalc(t);}catch(e){} }); });
+  if(typeof recalcAll==='function'){ var _ra=recalcAll; recalcAll=function(){ var r=_ra.apply(this,arguments); ['pump','fan'].forEach(function(t){ try{pfLPCalc(t);}catch(e){} }); return r; }; }
+})();
+if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
+"โปรไฟล์โหลดทั้งปี — หรี่วาล์วด้านส่ง เทียบ VSD":"Annual load profile — discharge valve throttling vs VSD",
+"โปรไฟล์โหลดทั้งปี — หรี่ Damper ด้านออก เทียบ VSD":"Annual load profile — outlet damper vs VSD",
+"กรอกระดับอัตราไหล (% ของจุดทำงานเดิม) และสัดส่วนเวลา (%) ของแต่ละช่วง · การ์ดคิดแต่ละแถวด้วยตารางเทียบวิธีด้านบน (เส้นโค้งที่วัด × เส้นระบบ) แล้วรวมเป็น kWh/ปี":"Enter flow levels (% of the current operating point) and time share (%) of each band · each row uses the method comparison above (measured curve × system curve) and is summed to kWh/yr",
+"ชั่วโมงเดินเครื่อง (h/ปี)":"Operating hours (h/yr)","ชั่วโมงเดินรวมทั้งปีของทุกช่วงโหลด":"Total annual hours across all load bands",
+"ค่าไฟ (บาท/kWh)":"Electricity price (THB/kWh)","ค่าไฟเฉลี่ยรวม demand":"Average price incl. demand",
+"EF ไฟฟ้า (kgCO₂e/kWh)":"Grid EF (kgCO₂e/kWh)","ค่าการปล่อยก๊าซเรือนกระจกของไฟฟ้า · อบก. 0.4750":"Grid emission factor · TGO 0.4750",
+"อัตราไหล (% ของจุดเดิม)":"Flow (% of current point)","สัดส่วนเวลา (%)":"Time share (%)","คำนวณโปรไฟล์โหลด":"Calculate load profile",
+"• อัตราไหลทุกแถวต้องอยู่ในช่วงจุดวัดของเส้นโค้ง · แถว 100 % คิด VSD เดินเต็มรอบ = P ÷ η_VSD · ใช้ η_VSD ช่องเดียวกับตารางเทียบวิธี (คงที่ทุกระดับโหลด — ที่โหลดต่ำ η จริงลดลง ผลประหยัดจริงอาจต่ำกว่านี้เล็กน้อย)":"• Every flow must lie within the measured curve points · the 100 % row takes VSD at full speed = P ÷ η_VSD · uses the same η_VSD as the method comparison (constant at all loads — real η falls at low load, so real savings may be slightly lower)",
+"กรอกอย่างน้อย 1 แถว":"Enter at least one row","รวม":"Total","ประหยัด":"Savings","เงิน / CO₂e":"Money / CO₂e"
+},[]);
+</script>
 </body>
 </html>
