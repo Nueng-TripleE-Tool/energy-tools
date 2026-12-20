@@ -591,6 +591,40 @@ hr{border:none;border-top:1px solid var(--border);margin:12px 0;}
     </div>
   </div>
 
+  <!-- [แก้ไข 20 ธ.ค. 2569 FREEFIX4] การ์ดใหม่: ทดสอบลมรั่วด้วยเวลา Load ช่วงไม่มีการใช้งาน (เช่น วันหยุด) · Q_รั่ว = FAD × สัดส่วนเวลา load · ช่องใหม่ทั้งหมด (lt_*) ไม่แตะ id เดิม -->
+  <div class="card" id="lt-card">
+    <div class="card-title">⏱️ <span>ทดสอบลมรั่วด้วยเวลา Load — ช่วงไม่มีการใช้งาน</span></div>
+    <div class="card-sub"><span>ปิดจุดใช้งานทั้งหมด (เช่น วันหยุด) เดินเครื่อง 1 ชุด แล้วจับเวลา load/unload · ลมที่เครื่องผลิตขณะนั้นคือลมรั่วทั้งหมด · Q_รั่ว = FAD × สัดส่วนเวลา load</span></div>
+    <div class="g3">
+      <div>
+        <label for="lt_fad">FAD ของเครื่องที่เดินทดสอบ (m³/min)</label>
+        <input type="number" id="lt_fad" value="11.5" step="0.1" oninput="calcLTLeak()"><div class="hint">ปริมาณลมของเครื่องที่เดินขณะทดสอบ ที่สภาวะอ้างอิง (20 °C · 65 %RH · 1.01325 bar) · จาก nameplate หรือผล Performance</div>
+        <label for="lt_mode">วิธีกรอกเวลา load</label>
+        <select id="lt_mode" onchange="calcLTLeak()"><option value="pct" selected>กรอก % เวลา load ต่อรอบ</option><option value="time">กรอกเวลา load และ unload (วินาที)</option></select><div class="hint">เลือกตามข้อมูลที่จดได้หน้างาน</div>
+      </div>
+      <div>
+        <label for="lt_pct">สัดส่วนเวลา load ต่อรอบ (%)</label>
+        <input type="number" id="lt_pct" value="50" step="1" oninput="calcLTLeak()"><div class="hint">เวลา load ÷ เวลาทั้งรอบ × 100 · ใช้เมื่อเลือกวิธี %</div>
+        <label for="lt_ton">เวลา load ต่อรอบ (วินาที)</label>
+        <input type="number" id="lt_ton" value="" step="1" placeholder="เช่น 60" oninput="calcLTLeak()"><div class="hint">จับเวลาเฉลี่ยหลายรอบ · ใช้เมื่อเลือกวิธีเวลา</div>
+        <label for="lt_toff">เวลา unload ต่อรอบ (วินาที)</label>
+        <input type="number" id="lt_toff" value="" step="1" placeholder="เช่น 60" oninput="calcLTLeak()"><div class="hint">นับจากตัด load จนกลับมา load อีกครั้ง</div>
+      </div>
+      <div>
+        <label for="lt_total">ลมรวมที่ระบบผลิตตามปกติ (m³/min)</label>
+        <input type="number" id="lt_total" value="23" step="0.1" oninput="calcLTLeak()"><div class="hint">ลมรวมขณะผลิตปกติ (เช่น FAD รวมของเครื่องที่เดิน × สัดส่วนภาระ) · ใช้หา % ลมรั่ว</div>
+        <label for="lt_kwL">kW ขณะ load (kW)</label>
+        <input type="number" id="lt_kwL" value="75" step="0.1" oninput="calcLTLeak()"><div class="hint">กำลังไฟฟ้าของเครื่องที่ทดสอบขณะ load · power meter</div>
+        <label for="lt_kwU">kW ขณะ unload (kW)</label>
+        <input type="number" id="lt_kwU" value="17" step="0.1" oninput="calcLTLeak()"><div class="hint">กำลังไฟฟ้าขณะ unload · สกรูทั่วไป 20–35 % ของ full load</div>
+      </div>
+    </div>
+    <div id="lt-result" style="margin-top:12px"></div>
+    <div style="margin-top:10px;background:var(--amber-lt);border:1px solid #f5c060;border-radius:7px;padding:9px 12px;font-size:11px;color:var(--amber);line-height:1.85">
+      ⚠️ <span><b>ข้อจำกัด:</b> ต้องไม่มีจุดใช้งานเปิดอยู่ระหว่างทดสอบ · ทดสอบที่ความดันใช้งานปกติ · ลมรั่วที่ได้เป็นของความดันขณะทดสอบ (ลดลงตามความดันสัมบูรณ์เมื่อลดความดัน)</span>
+    </div>
+  </div>
+
   <!-- Pressure Drop -->
   <div class="card">
     <div class="card-title">📉 Pressure Drop — Pipe System</div>
@@ -864,6 +898,7 @@ window.addEventListener('DOMContentLoaded', () => {
   initCompTable();
   initChecklist();
   calcAmbient();
+  try { calcLTLeak(); } catch (e) {} /* [แก้ไข 20 ธ.ค. 2569 FREEFIX4] แสดงผลทดสอบลมรั่วด้วยเวลา load ตั้งแต่เปิดหน้า */
   runAudit();
   // ✨ Init pressure map with sample rows
   PMAP_DEFAULTS.forEach(d => addPmapRow(Object.assign({}, d, {label: teSVal(d.label)})));  /* [แก้ไข 18 พ.ย. 2569] #330 ชื่อจุดวัดตัวอย่างตามภาษา */
@@ -2032,6 +2067,37 @@ function drawSeqLineChart(comps, demandCurrent, leakPct) {
   ctx.fillText('Power (kW)', 0, 0); ctx.restore();
 }
 
+// [แก้ไข 20 ธ.ค. 2569 FREEFIX4] ทดสอบลมรั่วด้วยเวลา Load ช่วงไม่มีการใช้งาน — Q_รั่ว = FAD × t_load ÷ (t_load + t_unload)
+Object.assign(CA_LBL, {lt_fad:'FAD ของเครื่องที่เดินทดสอบ (m³/min)', lt_pct:'สัดส่วนเวลา load ต่อรอบ (%)', lt_ton:'เวลา load ต่อรอบ (วินาที)', lt_toff:'เวลา unload ต่อรอบ (วินาที)'});
+function calcLTLeak() {
+  const el = document.getElementById('lt-result'); if (!el) return;
+  const mode = (document.getElementById('lt_mode') || {}).value || 'pct';
+  const req = mode === 'time' ? ['lt_fad','lt_ton','lt_toff'] : ['lt_fad','lt_pct'];
+  const bad = caCheck(req, ['lt_fad']);
+  const fad = caNum('lt_fad');
+  let p = NaN;
+  if (!bad.length) {
+    if (mode === 'time') { const a = caNum('lt_ton'), b = caNum('lt_toff'); if (!(a >= 0)) bad.push(['lt_ton','pos']); else if (!(b > 0)) bad.push(['lt_toff','pos']); else p = a / (a + b); /* เวลา unload 0 = เครื่อง load ตลอด → ลมรั่วอาจเกิน FAD วัดไม่ได้ */ }
+    else { const v = caNum('lt_pct'); if (!(v >= 0 && v < 100)) bad.push(['lt_pct','range']); /* 100 % = ไม่ unload เลย → ลมรั่วอาจเกิน FAD วัดไม่ได้ */ else p = v / 100; }
+  }
+  if (bad.length) { el.innerHTML = caBadBox(bad); return; }
+  const q = fad * p, tot = caNum('lt_total'), kwL = caNum('lt_kwL'), kwU = caNum('lt_kwU');
+  const pct = tot > 0 ? q / tot * 100 : NaN;
+  const kwT = (isFinite(kwL) && isFinite(kwU)) ? kwL * p + kwU * (1 - p) : NaN;
+  window._caLT = {q:q, p:p, pct:pct};
+  el.innerHTML = `<div class="kpi-grid">
+    <div class="kpi teal"><div class="kpi-lbl">Q_รั่ว</div><div class="kpi-val" style="color:var(--teal)">${q.toFixed(2)}</div><div class="kpi-unit">m³/min (อ้างอิง) = ${fad} × ${(p*100).toFixed(1)} %</div></div>
+    <div class="kpi amber"><div class="kpi-lbl">ลมรั่ว % ของลมรวม</div><div class="kpi-val" style="color:var(--amber)">${isFinite(pct)?pct.toFixed(1):'—'}</div><div class="kpi-unit">% ของ ${isFinite(tot)?tot:'—'} m³/min</div></div>
+    <div class="kpi red"><div class="kpi-lbl">kW ขณะทดสอบ</div><div class="kpi-val" style="color:var(--red)">${isFinite(kwT)?kwT.toFixed(1):'—'}</div><div class="kpi-unit">kW = load × p + unload × (1 − p) · ไฟที่ใช้เลี้ยงลมรั่วอย่างเดียว</div></div>
+  </div>
+  <div style="margin-top:8px"><button class="btn" type="button" onclick="caLTSend()">➜ <span>ส่ง % ลมรั่วไปการ์ดลดความดันจ่ายและ Walk-Through</span></button></div>`;
+}
+function caLTSend() {
+  const r = window._caLT; if (!r || !isFinite(r.pct)) return;
+  ['rp_leak','a_leak'].forEach(id => { const e = document.getElementById(id); if (e) e.value = r.pct.toFixed(1); });
+  try { runAudit(); } catch (e) {}
+}
+
 // ══════════════════════════════════════════════════════════════
 //  ✨ NEW 1: PRESSURE DROP RATE LEAK TEST (Field Method)
 // ══════════════════════════════════════════════════════════════
@@ -2574,6 +2640,7 @@ function recalcAll(){
   T(()=>{ if(_teSeqShown||document.getElementById('seq-result').style.display!=='none') calcSeq(); }); // [แก้ไข 3 ต.ค. 2569 audit] แสดงผล Sequencing ที่บันทึกไว้หลังโหลด JSON
   T(()=>{ if(document.getElementById('leak-result').style.display!=='none') calcLeakage(); });
   T(calcDPLeak);
+  T(calcLTLeak); /* [แก้ไข 20 ธ.ค. 2569 FREEFIX4] */
   T(()=>{ if(document.getElementById('pipe-result').style.display!=='none') calcPipeDrop(); });
   T(()=>{ if(document.getElementById('pmap-result').style.display!=='none') calcPmap(); });
   T(showFault);
@@ -2581,7 +2648,7 @@ function recalcAll(){
   T(updateChkProgress); T(runAudit); T(tagFieldKinds);
 }
 function teSaveJSON(){TE_JSON.save('Tool_Compressed_Air_System',teExtra());}
-function teLoadJSON(file){TE_JSON.load(file,recalcAll,function(x){var e=document.getElementById('a_loadPct');if(e)e.value='';[['rp_P1',''],['rp_P2',''],['rp_Q',''],['rp_leak',''],['rp_Qu','ref'],['rp_stage','1'],['rp_sec','7.0'],['rp_k','1.4'],['rp_Pa','1.01325']].forEach(function(a){var q=document.getElementById(a[0]);if(q)q.value=a[1];}); /* [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A1] ไฟล์เก่าไม่มีช่อง rp_* → คืนค่าตั้งต้น (ความดันเป้าหมายว่าง = ผลเดิม) */teRestoreExtra(x);});} /* [แก้ไข 25 พ.ย. 2569] #752 F3: ล้างช่องสัดส่วนเวลา load ก่อนใส่ค่าจากไฟล์ — ไฟล์เก่าไม่มีคีย์นี้จึงได้ 50 % (ค่าแนวทาง) พร้อมข้อความแจ้ง · ไฟล์ใหม่ใส่ค่าที่บันทึกไว้ */
+function teLoadJSON(file){TE_JSON.load(file,recalcAll,function(x){var e=document.getElementById('a_loadPct');if(e)e.value='';[['lt_fad','11.5'],['lt_mode','pct'],['lt_pct','50'],['lt_ton',''],['lt_toff',''],['lt_total','23'],['lt_kwL','75'],['lt_kwU','17'],['rp_P1',''],['rp_P2',''],['rp_Q',''],['rp_leak',''],['rp_Qu','ref'],['rp_stage','1'],['rp_sec','7.0'],['rp_k','1.4'],['rp_Pa','1.01325']].forEach(function(a){var q=document.getElementById(a[0]);if(q)q.value=a[1];}); /* [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A1] ไฟล์เก่าไม่มีช่อง rp_* → คืนค่าตั้งต้น (ความดันเป้าหมายว่าง = ผลเดิม) */teRestoreExtra(x);});} /* [แก้ไข 25 พ.ย. 2569] #752 F3: ล้างช่องสัดส่วนเวลา load ก่อนใส่ค่าจากไฟล์ — ไฟล์เก่าไม่มีคีย์นี้จึงได้ 50 % (ค่าแนวทาง) พร้อมข้อความแจ้ง · ไฟล์ใหม่ใส่ค่าที่บันทึกไว้ */
 
 /* [แก้ไข 3 ต.ค. 2569] TE_ECM_IO — สร้างรายการมาตรการจาก ECM_LIBRARY + ข้อมูล Tab Audit (ใช้สูตรเดียวกับ runAudit) */
 function teBuildECM(){
@@ -2646,7 +2713,7 @@ function teBuildECM(){
 window.teBuildECM=teBuildECM; // [แก้ไข 3 ต.ค. 2569]
 function teExportECM(){var r=teBuildECM();TE_ECM_IO.save('Tool_Compressed_Air_System',r.site,r.measures,r.pools);} // [แก้ไข 3 ต.ค. 2569]
 /* [ระยะ 4 10 ก.ย. 2569] ป้ายชนิดค่า: ออกแบบ/วัดจริง/ตั้งค่า/คำนวณ — กันสับสนระหว่าง nameplate กับค่าที่วัดได้ */
-var FK_DESIGN=['eta_motor', 'p_design', 'spc_design', 'pu_V', 'dp_V', 'pd_ID', 'pd_L', 'a_kwNP'], FK_MEAS=['t_amb', 'p_atm', 'rh_amb', 'p_elec', 'p_dis', 'p1_T', 'p1_P', 'p1_val', 'fad_direct', 't_intake', 'rh_intake', 'pd_perf', 'pi_perf', 'pu_t', 'pu_p1', 'pu_p2', 'pu_Tt', 'pu_Patm', 'seq_demand', 'lk_p1', 'lk_T', 'lk_D', 'dp_p1', 'dp_p2', 'dp_t', 'dp_fad', 'pd_Q', 'pd_Pline', 'pd_T', 'a_Tin', 'a_Pdis', 'a_Pplant', 'a_kwFL', 'a_kwNL', 'a_Tac', 'a_dp', 'a_loadPct', 'rp_P1', 'rp_Q', 'rp_leak'], FK_SET=['projName', 'rp_P2', 'rp_stage', 'rp_Qu', 'rp_sec', 'rp_k', 'rp_Pa', 'machineTag', 'auditorName', 'testDate', 'p1_mode', 'p2_T', 'p2_P', 'p2_mode', 'p2_val', 'pv_p1', 'pv_p2', 'pv_n', 'pv_k', 'k_perf', 'seq_hours', 'seq_rate', 'seq_leak', 'a_hr_price', 'a_hr_eta', 'lk_geo', 'lk_rate', 'lk_SPC', 'dp_rate', 'pd_eps', 'pd_Leq', 'fault-sel'], FK_CALC=['lk_Cd', 'dp_spc', 'a_spc', 'a_fad', 'a_leak'];
+var FK_DESIGN=['eta_motor', 'p_design', 'spc_design', 'pu_V', 'dp_V', 'pd_ID', 'pd_L', 'a_kwNP'], FK_MEAS=['t_amb', 'p_atm', 'rh_amb', 'p_elec', 'p_dis', 'p1_T', 'p1_P', 'p1_val', 'fad_direct', 't_intake', 'rh_intake', 'pd_perf', 'pi_perf', 'pu_t', 'pu_p1', 'pu_p2', 'pu_Tt', 'pu_Patm', 'seq_demand', 'lk_p1', 'lk_T', 'lk_D', 'dp_p1', 'dp_p2', 'dp_t', 'dp_fad', 'pd_Q', 'pd_Pline', 'pd_T', 'a_Tin', 'a_Pdis', 'a_Pplant', 'a_kwFL', 'a_kwNL', 'a_Tac', 'a_dp', 'a_loadPct', 'rp_P1', 'rp_Q', 'rp_leak', 'lt_fad', 'lt_pct', 'lt_ton', 'lt_toff', 'lt_total', 'lt_kwL', 'lt_kwU'], FK_SET=['projName', 'lt_mode', 'rp_P2', 'rp_stage', 'rp_Qu', 'rp_sec', 'rp_k', 'rp_Pa', 'machineTag', 'auditorName', 'testDate', 'p1_mode', 'p2_T', 'p2_P', 'p2_mode', 'p2_val', 'pv_p1', 'pv_p2', 'pv_n', 'pv_k', 'k_perf', 'seq_hours', 'seq_rate', 'seq_leak', 'a_hr_price', 'a_hr_eta', 'lk_geo', 'lk_rate', 'lk_SPC', 'dp_rate', 'pd_eps', 'pd_Leq', 'fault-sel'], FK_CALC=['lk_Cd', 'dp_spc', 'a_spc', 'a_fad', 'a_leak'];
 var FK_TXT={design:'ออกแบบ',meas:'วัดจริง',set:'ตั้งค่า',calc:'คำนวณ'}; // [แก้ไข 3 ต.ค. 2569 audit] เพิ่ม a_hr_price/a_hr_eta ใน FK_SET
 function fieldKind(id){if(FK_CALC.indexOf(id)>=0)return'calc';if(FK_MEAS.indexOf(id)>=0)return'meas';if(FK_DESIGN.indexOf(id)>=0)return'design';if(FK_SET.indexOf(id)>=0)return'set';return null;}
 function labelOfField(e){var l=null;if(e.id)l=document.querySelector('label[for="'+e.id+'"]');if(l)return l;var s=e.previousElementSibling;while(s&&s.tagName!=='LABEL'&&s.tagName!=='INPUT'&&s.tagName!=='SELECT'&&s.tagName!=='TEXTAREA')s=s.previousElementSibling;if(s&&s.tagName==='LABEL')return s;var p=e.parentElement;for(var k=0;k<3&&p&&!l;k++){l=p.querySelector('label');if(!l)p=p.parentElement;}return l;}
@@ -3215,6 +3282,34 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
 "ไม่ได้กรอกสัดส่วนเวลา load — ใช้ค่าแนวทางของเครื่องมือ 50 %": "Load share not entered — using the tool guideline value of 50 %",
 "6 %/bar และสัดส่วนเวลา load 0.5 = ค่าแนวทางของเครื่องมือ (มติผู้จัดทำ 25 พ.ย. 2569) · เทียบ U.S. DOE/CAC Compressed Air Sourcebook: ราว 1 % ต่อ 2 psi (≈ 7 %/bar) ที่ full load": "6 %/bar and load share 0.5 = tool guideline values (author's decision, 25 Nov 2026) · cf. U.S. DOE/CAC Compressed Air Sourcebook: about 1 % per 2 psi (≈ 7 %/bar) at full load",
 "อ้างอิง: U.S. DOE / Compressed Air Challenge, Improving Compressed Air System Performance: A Sourcebook for Industry (3rd ed.) — Fact Sheet 1 หน้า 22 (ระบบราว 100 psig: ทุก 2 psi ที่เพิ่ม พลังงานเพิ่มราว 1 % ที่อัตราไหลเต็ม) · Fact Sheet 5 หน้า 34 (ทุก 2 psi ที่ลด พลังงานลดราว 1 %)": "Reference: U.S. DOE / Compressed Air Challenge, Improving Compressed Air System Performance: A Sourcebook for Industry (3rd ed.) — Fact Sheet 1 p. 22 (systems around 100 psig: every 2 psi increase raises energy by about 1 % at full output flow) · Fact Sheet 5 p. 34 (every 2 psi decrease lowers energy by about 1 %)"
+},[]);</script>
+<script>/* [แก้ไข 20 ธ.ค. 2569 FREEFIX4] คู่คำแปล EN — การ์ดทดสอบลมรั่วด้วยเวลา Load */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
+"ทดสอบลมรั่วด้วยเวลา Load — ช่วงไม่มีการใช้งาน":"Leak test by load time — no-demand period",
+"ปิดจุดใช้งานทั้งหมด (เช่น วันหยุด) เดินเครื่อง 1 ชุด แล้วจับเวลา load/unload · ลมที่เครื่องผลิตขณะนั้นคือลมรั่วทั้งหมด · Q_รั่ว = FAD × สัดส่วนเวลา load":"Shut all points of use (e.g. a holiday), run one compressor and time load/unload · all air produced is leakage · Q_leak = FAD × load-time share",
+"FAD ของเครื่องที่เดินทดสอบ (m³/min)":"FAD of the compressor under test (m³/min)",
+"ปริมาณลมของเครื่องที่เดินขณะทดสอบ ที่สภาวะอ้างอิง (20 °C · 65 %RH · 1.01325 bar) · จาก nameplate หรือผล Performance":"Air delivery of the running compressor at reference conditions (20 °C · 65 %RH · 1.01325 bar) · from nameplate or Performance result",
+"วิธีกรอกเวลา load":"Load-time input method",
+"กรอก % เวลา load ต่อรอบ":"Enter load % per cycle",
+"กรอกเวลา load และ unload (วินาที)":"Enter load and unload times (s)",
+"เลือกตามข้อมูลที่จดได้หน้างาน":"Choose to match the field record",
+"สัดส่วนเวลา load ต่อรอบ (%)":"Load-time share per cycle (%)",
+"เวลา load ÷ เวลาทั้งรอบ × 100 · ใช้เมื่อเลือกวิธี %":"Load time ÷ cycle time × 100 · used with the % method",
+"เวลา load ต่อรอบ (วินาที)":"Load time per cycle (s)",
+"จับเวลาเฉลี่ยหลายรอบ · ใช้เมื่อเลือกวิธีเวลา":"Average over several cycles · used with the time method",
+"เวลา unload ต่อรอบ (วินาที)":"Unload time per cycle (s)",
+"นับจากตัด load จนกลับมา load อีกครั้ง":"From unload until the next load",
+"ลมรวมที่ระบบผลิตตามปกติ (m³/min)":"Normal total system air delivery (m³/min)",
+"ลมรวมขณะผลิตปกติ (เช่น FAD รวมของเครื่องที่เดิน × สัดส่วนภาระ) · ใช้หา % ลมรั่ว":"Total air in normal production (e.g. FAD of running units × load share) · used for leak %",
+"kW ขณะ load (kW)":"kW at load (kW)",
+"กำลังไฟฟ้าของเครื่องที่ทดสอบขณะ load · power meter":"Input power of the tested unit at load · power meter",
+"kW ขณะ unload (kW)":"kW at unload (kW)",
+"กำลังไฟฟ้าขณะ unload · สกรูทั่วไป 20–35 % ของ full load":"Input power at unload · typical screw 20–35 % of full load",
+"ข้อจำกัด:":"Limitation:",
+"ต้องไม่มีจุดใช้งานเปิดอยู่ระหว่างทดสอบ · ทดสอบที่ความดันใช้งานปกติ · ลมรั่วที่ได้เป็นของความดันขณะทดสอบ (ลดลงตามความดันสัมบูรณ์เมื่อลดความดัน)":"No point of use may be open during the test · test at normal operating pressure · the leak found applies to the test pressure (it falls with absolute pressure when pressure is reduced)",
+"ลมรั่ว % ของลมรวม":"Leak % of total air",
+"kW ขณะทดสอบ":"kW during test",
+"ไฟที่ใช้เลี้ยงลมรั่วอย่างเดียว":"power spent feeding leaks only",
+"ส่ง % ลมรั่วไปการ์ดลดความดันจ่ายและ Walk-Through":"Send leak % to the pressure-reduction card and Walk-Through"
 },[]);</script>
 <script>/* [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A1] คู่คำแปล EN — การ์ดมาตรการลดความดันจ่ายตามอัตราส่วนความดัน + ชื่อมาตรการใหม่ */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
 "มาตรการลดความดันจ่าย — คิดตามอัตราส่วนความดัน":"Discharge-pressure reduction measure — pressure-ratio method",
