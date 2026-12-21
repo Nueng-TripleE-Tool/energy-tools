@@ -3163,6 +3163,39 @@ window.addEventListener('DOMContentLoaded', function() {
           <input type="number" id="lk_hr" value="6000" step="any"></div>
       </div>
 
+      <!-- [แก้ไข 21 ธ.ค. 2569] S1 ไอน้ำรั่ว — ชนิดจุดรั่ว · สัดส่วนรั่ว · ตัวช่วยวาล์ว by-pass (แสดงเฉพาะไอน้ำอิ่มตัว · ค่าตั้งต้น 100 % = ผลเท่าเดิม) -->
+      <div id="lk_sec_steamleak" style="display:none">
+        <div class="section-title">🔎 ไอน้ำรั่ว — ชนิดจุดรั่วและสัดส่วนรั่ว</div>
+        <div class="grid-3">
+          <div class="field"><label>ชนิดจุดรั่ว</label>
+            <select id="lk_stype" onchange="lk_updateSteamType()">
+              <option value="trap">กับดักไอน้ำ (เปิดค้าง/รั่วผ่าน)</option>
+              <option value="flange">หน้าแปลน/เกลียว/ท่อ</option>
+              <option value="bypass">วาล์ว by-pass</option>
+              <option value="custom">กำหนดเอง</option>
+            </select></div>
+          <div class="field"><label>สัดส่วนรั่ว <span class="sym">f</span></label>
+            <select id="lk_frac">
+              <option value="100">100 % เปิดค้าง</option>
+              <option value="75">75 % รั่วมาก</option>
+              <option value="50">50 % ปานกลาง</option>
+              <option value="25">25 % รั่วเล็ก</option>
+            </select></div>
+        </div>
+        <div class="note" id="lk_stype_note" style="margin-top:6px"></div>
+        <div id="lk_bp_box" style="display:none">
+          <div class="grid-3">
+            <div class="field"><label>ขนาดรูวาล์ว by-pass <span class="sym">D_v</span> <span class="unit">mm</span></label>
+              <input type="number" id="lk_bp_Dv" value="15" step="any" oninput="lk_bpCalc(true)"></div>
+            <div class="field"><label>พื้นที่ที่เปิด <span class="unit">%</span></label>
+              <input type="number" id="lk_bp_pct" value="5" step="any" min="0" max="100" oninput="lk_bpCalc(true)"></div>
+            <div class="field"><label>ขนาดรูเทียบเท่า <span class="sym">d_eq</span> <span class="unit">mm</span></label>
+              <div class="lk-bp-out"><b id="lk_bp_deq">—</b> <button type="button" class="btn secondary" id="lk_bp_apply" onclick="lk_bpCalc(true)" style="padding:4px 10px;font-size:.85em">ใส่ลงช่อง D</button></div></div>
+          </div>
+          <div class="note" style="margin-top:6px">📐 <b>d_eq = D_v × √(% พื้นที่ที่เปิด ÷ 100)</b> — ใส่ลงช่อง D ให้อัตโนมัติเมื่อแก้ 2 ช่องนี้ · ค่าแนวทางของเครื่องมือ</div>
+        </div>
+      </div>
+
       <div id="lk_advisor" class="note" style="display:none">
         💡 <b>ประเมินขนาด D (รั่วตามเกลียว/หน้าแปลน):</b>
         รั่วซึม (ฟองสบู่) ≈ 0.2–0.3 mm • รั่วเบา (เสียงฟู่) ≈ 0.5–0.8 mm • รั่วแรง (เสียงดัง) ≈ 1.5–3.0 mm
@@ -3207,6 +3240,13 @@ window.addEventListener('DOMContentLoaded', function() {
           <div class="field"><label>η หม้อไอน้ำ <span class="unit">% (75–90)</span></label><input type="number" id="lk_eta_boiler" value="80" step="any"></div>
           <div class="field"><label>ราคาเชื้อเพลิง <span class="unit">฿/GJ</span></label><input type="number" id="lk_cost_fuel_s" value="250" step="any"></div>
           <div class="field"><label>EF เชื้อเพลิง <span class="unit">kgCO₂/GJ</span></label><input type="number" id="lk_ef_fuel_s" value="56.1" step="any"></div>
+          <!-- [แก้ไข 21 ธ.ค. 2569] S1 ไอน้ำรั่ว — ฐานราคา: ฿/GJ เชื้อเพลิง (เดิม · ค่าตั้งต้น) หรือ ฿/ตันไอน้ำ -->
+          <div class="field"><label>ฐานราคาไอน้ำรั่ว</label>
+            <select id="lk_pbase">
+              <option value="gj">฿/GJ เชื้อเพลิง (ผ่าน η หม้อไอน้ำ)</option>
+              <option value="ton">฿/ตันไอน้ำ</option>
+            </select></div>
+          <div class="field"><label>ค่าไอน้ำ <span class="unit">฿/ตัน</span></label><input type="number" id="lk_cost_steam" value="1000" step="any"></div>
         </div>
         <div class="note" style="margin-top:6px">📌 EF (kgCO₂/GJ): NG≈56.1 • น้ำมันเตา≈77.4 • ถ่านหิน≈94.6 • LPG≈63.1 • ชีวมวล≈0 (biogenic)</div>
       </div>
@@ -3296,11 +3336,38 @@ window.addEventListener('DOMContentLoaded', function() {
     if (sel.value !== 'custom') cd.value = lk_profCd(sel.value);
   }
 
+  /* [แก้ไข 21 ธ.ค. 2569] S1 ไอน้ำรั่ว — คำแนะนำขนาดรูตามชนิดจุดรั่ว + ตัวช่วยวาล์ว by-pass (เปลี่ยนเฉพาะการแสดงผล · ไม่แตะสูตร) */
+  const LK_STYPE_NOTE = {
+    trap: '💡 <b>ขนาดรูกับดักไอน้ำ:</b> อ่านพิกัดความดัน (PMO) บนป้ายดัก → เปิดตารางในเอกสารเทคนิคของรุ่นนั้น → ขนาดรู (พิกัดยิ่งสูง รูยิ่งเล็ก) · ไม่รู้รุ่น: 3 mm (ช่วง 2–6 mm) = ค่าแนวทางของเครื่องมือ · <b>ห้ามใช้ตัวเลข kg/h ในตาราง capacity</b> เพราะเป็นอัตราระบายคอนเดนเสท ไม่ใช่ไอรั่ว',
+    flange: '💡 <b>ขนาดรูหน้าแปลน/เกลียว/ท่อ (จากเสียง):</b> รั่วซึม (ฟองสบู่) 0.2–0.3 mm · ฟู่เบา 0.5–0.8 mm · ดังแรง 1.5–3.0 mm — ค่าแนวทางของเครื่องมือ',
+    bypass: '💡 <b>วาล์ว by-pass:</b> กรอกขนาดรูวาล์ว D_v และ % พื้นที่ที่เปิด → ได้ขนาดรูเทียบเท่า d_eq ใส่ลงช่อง D — ค่าแนวทางของเครื่องมือ',
+    custom: '💡 <b>กำหนดเอง:</b> กรอกขนาดรูเทียบเท่า D จากการวัด/ประเมินเอง'
+  };
+  const LK_FRAC_NOTE = '📌 <b>สัดส่วนรั่ว f</b> คูณที่อัตราไหลมวล (ไม่ลดขนาดรู) — ประเมินจากเสียงอัลตราโซนิก + ΔT คร่อมดัก · ค่าแนวทางของเครื่องมือ';
+  window.lk_updateSteamType = function() {
+    const st = document.getElementById('lk_stype'); if (!st) return;
+    const t = st.value;
+    document.getElementById('lk_stype_note').innerHTML = (LK_STYPE_NOTE[t] || LK_STYPE_NOTE.custom) + '<br>' + LK_FRAC_NOTE;
+    document.getElementById('lk_bp_box').style.display = (t === 'bypass') ? '' : 'none';
+    if (t === 'bypass') lk_bpCalc(false);
+  };
+  window.lk_bpCalc = function(put) {
+    const Dv = +document.getElementById('lk_bp_Dv').value, pct = +document.getElementById('lk_bp_pct').value;
+    const o = document.getElementById('lk_bp_deq');
+    if (!(Dv > 0) || !(pct > 0) || pct > 100) { o.textContent = '—'; return NaN; }
+    const deq = Dv * Math.sqrt(pct / 100);
+    o.textContent = deq.toFixed(3);
+    if (put) document.getElementById('lk_dia').value = deq.toFixed(3);
+    return deq;
+  };
+
   window.lk_updateFluid = function() {
     const key = document.getElementById('lk_fluid').value;
     const F = LEAK_FLUIDS[key];
     ['compress','supply','fuel','satsteam','superheat','hotwater','chilledwater','oil','refrig']
       .forEach(c => document.getElementById('lk_sec_'+c).style.display = (F.cat===c)?'':'none');
+    document.getElementById('lk_sec_steamleak').style.display = (F.cat==='satsteam')?'':'none';   /* [แก้ไข 21 ธ.ค. 2569] S1 ไอน้ำรั่ว — แสดงเฉพาะไอน้ำอิ่มตัว */
+    lk_updateSteamType();
     const t1 = document.getElementById('lk_t1'), t1n = document.getElementById('lk_t1note');
     if (F.cat === 'satsteam') {
       t1.disabled = true; t1.style.background = 'var(--panel-2)'; t1n.textContent = '°C (จาก T_sat อัตโนมัติ)';
@@ -3348,6 +3415,7 @@ window.addEventListener('DOMContentLoaded', function() {
     if (!isFinite(P1g)||!isFinite(Cd)||!isFinite(D_mm)||D_mm<=0) { out.innerHTML='<div class="note">⚠️ กรอก P₁, C_d, D ให้ครบ</div>'; return; }
 
     const d = { key, F, cat:F.cat, name:F.name, P1g, P1abs, Patm, Cd, D_mm, D_m, A, n, hr };
+    if (F.cat === 'satsteam') { try { lk_updateSteamType(); } catch(e){} }   /* [แก้ไข 21 ธ.ค. 2569] S1 ไอน้ำรั่ว — sync คำแนะนำตามชนิดจุดรั่ว (หลังโหลดไฟล์งาน) */
     const T1 = +document.getElementById('lk_t1').value;
 
     // ---- MASS FLOW ----
@@ -3362,8 +3430,12 @@ window.addEventListener('DOMContentLoaded', function() {
       const sp = steamProp(P1g);
       /* [แก้ไข 15 พ.ย. 2569] ผลตรวจรอบ 3 ข้อ A1 · มติ D1 — เรียกฟังก์ชันกลาง TE_LEAK.steamNapier ชุดเดียวกับการ์ด Steam Trap (Pro)
          เดิม 0.24725·P(bar)·D²·(Cd/0.61) — ค่าคงที่เดียวกัน (0.002472 ต่อ kPa) แต่ฐาน C_d ที่รวมในสูตร Napier คือ 0.60 ไม่ใช่ 0.61 */
-      const mdot_kghr = TE_LEAK.steamNapier(D_mm, P1abs*100, Cd);
-      Object.assign(d, { sp, Tsat:sp[1], hf:sp[2], hfg:sp[3], hg:sp[4], mdot_kghr, mdot:mdot_kghr/3600 });
+      /* [แก้ไข 21 ธ.ค. 2569] S1 ไอน้ำรั่ว — ṁ = steamNapier(D,P,Cd) × สัดส่วนรั่ว f (คูณที่อัตราไหลมวล ไม่ลดขนาดรู) · f ค่าตั้งต้น 100 % → ผลเท่าเดิมทุกหลัก */
+      const mdot_hole_kghr = TE_LEAK.steamNapier(D_mm, P1abs*100, Cd);
+      const fEl = document.getElementById('lk_frac'), fpct = fEl ? (+fEl.value || 100) : 100, frac = fpct/100;
+      const stEl = document.getElementById('lk_stype'), stype = stEl ? stEl.value : 'custom';
+      const mdot_kghr = (frac === 1) ? mdot_hole_kghr : mdot_hole_kghr * frac;
+      Object.assign(d, { sp, Tsat:sp[1], hf:sp[2], hfg:sp[3], hg:sp[4], mdot_hole_kghr, fpct, frac, stype, mdot_kghr, mdot:mdot_kghr/3600 });
     } else if (F.cat === 'refrig') {
       const charge=+document.getElementById('lk_charge').value, leakrate=+document.getElementById('lk_leakrate').value;
       const mass_yr = charge * (leakrate/100) * n;   // F-gas method (n = จำนวนระบบ)
@@ -3408,6 +3480,10 @@ window.addEventListener('DOMContentLoaded', function() {
       const q_yr_GJ=q_kW*hr*n*3600/1e6, fuel_yr_GJ=q_yr_GJ/eta;
       Object.assign(d,{Tfw,eta,cf,ef,h_fw,dh,q_kW,P_loss_kW:q_kW,steam_yr_ton:d.mdot_kghr*hr*n/1000,
         q_yr_GJ,fuel_yr_GJ, cost_yr:fuel_yr_GJ*cf, CO2_yr:fuel_yr_GJ*ef/1000});
+      /* [แก้ไข 21 ธ.ค. 2569] S1 ไอน้ำรั่ว — ฐานราคา ฿/ตันไอน้ำ: บาท/ปี = ตัน/ปี × ฿/ตัน (ค่าตั้งต้น ฐาน ฿/GJ เดิม → ผลเดิม) · CO₂ คงคิดจากเชื้อเพลิงเหมือนเดิม */
+      const pbEl=document.getElementById('lk_pbase'), pbase=pbEl?pbEl.value:'gj';
+      d.pbase=pbase; d.kg_min=d.mdot_kghr*n/60;
+      if (pbase==='ton') { d.cs=+document.getElementById('lk_cost_steam').value; d.cost_yr=d.steam_yr_ton*d.cs; }
     } else if (F.cat === 'superheat') {
       const sp=steamProp(P1g), Tsat=sp[1], hg=sp[4];
       const cp_sh=superheatCp(P1g, T1), h_sh=(T1>Tsat)?TE_STEAM.hSup(P1g+1.01325, T1):hg; // [ระยะ 4 10 ก.ย. 2569] เดิม hg + cp·ΔT → h(P,T) IF97 ตรง
@@ -3468,8 +3544,9 @@ window.addEventListener('DOMContentLoaded', function() {
           P₁ = <span class="num">${fmt(d.P1g,2)}</span> barg → T_sat = <span class="num">${fmt(d.Tsat,1)}°C</span> ; h_g = <span class="num">${fmt(d.hg,1)} kJ/kg</span>
         </div></div>
         <div class="step"><div class="label">② อัตราการรั่ว (Napier's Equation × C_d)</div><div class="formula">
-          ṁ = 0.002472·P₁,abs(kPa)·D²(mm)·(C_d/0.60) = <span class="num">${fmt(d.mdot_kghr,2)} kg/hr</span> = <span class="num">${fmt(d.mdot,6)} kg/s</span> (ต่อจุด)
-        </div></div>`;
+          ṁ = 0.002472·P₁,abs(kPa)·D²(mm)·(C_d/0.60) = <span class="num">${fmt(d.mdot_hole_kghr,2)} kg/hr</span> = <span class="num">${fmt(d.mdot_hole_kghr/3600,6)} kg/s</span> (ต่อจุด)
+          <br><span class="lk-frac-line">ṁ × f = <span class="num">${fmt(d.mdot_hole_kghr,3)}</span> × <span class="num">${fmt(d.frac,2)}</span> = <span class="num">${fmt(d.mdot_kghr,3)} kg/hr</span> = <span class="num">${fmt(d.mdot_kghr/60,4)} kg/min</span></span> <span class="lk-frac-tag">(สัดส่วนรั่ว ต่อจุด)</span>
+        </div></div>`; /* [แก้ไข 21 ธ.ค. 2569] S1 ไอน้ำรั่ว — บรรทัด × สัดส่วนรั่ว f + kg/min */
     } else if (d.cat === 'refrig') {
       mass = `
         <div class="step"><div class="label">① มวลสารทำความเย็นรั่วต่อปี (วิธี F-gas)</div><div class="formula">
@@ -3524,15 +3601,20 @@ window.addEventListener('DOMContentLoaded', function() {
         <div class="row"><span class="k">CO₂e ต่อปี (CH₄ venting)</span><span class="v big">${fmt(d.CO2_yr,3)} tCO₂e/ปี</span></div>`;
       note = `⚠️ <b>อันตราย:</b> ก๊าซเชื้อเพลิงรั่วเสี่ยงติดไฟ/ระเบิด ต้องแก้ไขเร่งด่วน — CH₄ ที่รั่วเป็น GHG รุนแรง`;
     } else if (d.cat === 'satsteam') {
+      /* [แก้ไข 21 ธ.ค. 2569] S1 ไอน้ำรั่ว — สรุปผลเพิ่ม: สัดส่วนรั่ว f · kg/min · ตัน/ปี 2 ตำแหน่ง (ค่าเดิม แสดงละเอียดขึ้น) · บาท/ปี ตามฐานราคาที่เลือก */
       energy = `<div class="step"><div class="label">③ พลังงานหม้อไอน้ำที่ต้องผลิตเพิ่ม</div><div class="formula">
         h_fw = c_p·T_fw = <span class="num">${fmt(d.h_fw,1)}</span> ; Δh = h_g − h_fw = <span class="num">${fmt(d.dh,1)} kJ/kg</span><br>
         q = ṁ·Δh = <span class="num">${fmt(d.q_kW,2)} kW</span> ; เชื้อเพลิง = q/η = <span class="num">${fmt(d.q_kW/d.eta,2)} kW</span></div></div>`;
       summary = `
         <div class="row"><span class="k">T_sat</span><span class="v">${fmt(d.Tsat,1)}°C</span></div>
+        <div class="row"><span class="k">สัดส่วนรั่ว f</span><span class="v">${fmt(d.fpct,0)} %</span></div>
         <div class="row"><span class="k">อัตรารั่วไอน้ำ${nL}</span><span class="v">${fmt(d.mdot_kghr*d.n,2)} kg/hr</span></div>
-        <div class="row"><span class="k">มวลไอน้ำต่อปี</span><span class="v">${fmtN(d.steam_yr_ton,1)} ตัน/ปี</span></div>
+        <div class="row"><span class="k">อัตรารั่วไอน้ำต่อนาที${nL}</span><span class="v">${fmt(d.kg_min,4)} kg/min</span></div>
+        <div class="row"><span class="k">มวลไอน้ำต่อปี</span><span class="v">${fmtN(d.steam_yr_ton,2)} ตัน/ปี</span></div>
         <div class="row"><span class="k">เชื้อเพลิงต่อปี (η=${fmt(d.eta*100,0)}%)</span><span class="v">${fmtN(d.fuel_yr_GJ,1)} GJ/ปี</span></div>
-        <div class="row"><span class="k">ค่าเชื้อเพลิงต่อปี @ ${d.cf} ฿/GJ</span><span class="v big">${fmtN(d.cost_yr,0)} ฿/ปี</span></div>
+        ${d.pbase==='ton'
+          ? `<div class="row"><span class="k">ค่าไอน้ำต่อปี @ ${fmtN(d.cs,0)} ฿/ตันไอน้ำ</span><span class="v big">${fmtN(d.cost_yr,0)} ฿/ปี</span></div>`
+          : `<div class="row"><span class="k">ค่าเชื้อเพลิงต่อปี @ ${d.cf} ฿/GJ</span><span class="v big">${fmtN(d.cost_yr,0)} ฿/ปี</span></div>`}
         <div class="row"><span class="k">CO₂ ต่อปี</span><span class="v big">${fmt(d.CO2_yr,2)} tCO₂e/ปี</span></div>`;
       note = `💡 ใช้ Steam Trap Survey ร่วม และเทียบ h_g กับค่าอ้างอิงภายนอก (IAPWS-IF97) เพื่อทวนสอบ`; /* [แก้ไข 27 พ.ย. 2569] #1706 ถอดชื่อโปรแกรม */
     } else if (d.cat === 'superheat') {
@@ -3792,10 +3874,11 @@ function teLoadJSON(file){
   TE_JSON.load(file,function(){recalcAll();window._teUser={};if(_teExtraDL&&Array.isArray(_teExtraDL.userCalc))_teExtraDL.userCalc.forEach(function(k){window._teUser[k]=true;}); /* [แก้ไข 3 ต.ค. 2569 audit] */if(_teExtraDL&&_teExtraDL.activePanel){try{if(_teExtraDL.activePanel==='thermal-home')window._teLastThermal=null; /* [แก้ไข 2 ธ.ค. 2569] ไฟล์งานบันทึกหน้าเลือก → เปิดหน้าเลือก */if(['pressure','leakage','moody','thermal-home'].includes(_teExtraDL.activePanel))showCategory(_teExtraDL.activePanel==='thermal-home'?'thermal':_teExtraDL.activePanel);else showTab(_teExtraDL.activePanel);}catch(e){}}},function(x){_teExtraDL=x;});
 }
 /* ป้ายชนิดค่า: ออกแบบ/วัดจริง/ตั้งค่า/คำนวณ — กันสับสนระหว่าง nameplate กับค่าที่วัดได้ (id ส่วนใหญ่มี prefix จากฟอร์มที่สร้างด้วย makePipeForm/makeDuctForm → ใช้ suffix) */
-var FK_DESIGN=['fg_Di','fg_W','fg_H','fg_L','fg_t1','fg_t2','fg_t3','fg_t4','fg_k1','fg_k2','fg_k3','fg_k4','fg_eps','pf_D','pf_L','pf_head','pf_eps','lk_dia','lk_charge','mdf_D','mdf_L','mdf_eps','mdf_K'],
-    FK_MEAS=['fg_Tg','fg_Tamb','pf_P','pf_T','pf_Q','pf_v','lk_p1','lk_t1','lk_n','lk_tsuc','lk_tfw','lk_tfw2','lk_tmu','lk_tmu2','lk_tmu_oil','mdf_P','mdf_T','mdf_Q','mdf_V'],
-    FK_SET=['thermalSelect','fg_shape','fg_Tpreset','fg_hr','fg_cost','fg_cost_u','fg_hin','fg_hout','fg_eta_whr','fg_fuel_cost','fg_fuel_cost_u','fg_ef','pf_fluid','pf_flowmode','pf_eta_pump','pf_eta_motor','pf_hr','pf_cost','lk_fluid','lk_profile','lk_hr','lk_eta_w2a','lk_rhoref','lk_cost_elec','lk_ef_grid','lk_se','lk_costNm3','lk_ef_grid2','lk_lhv','lk_fuelprice','lk_fch4','lk_gwpch4','lk_eta_boiler','lk_cost_fuel_s','lk_ef_fuel_s','lk_eta_boiler2','lk_cost_fuel_sh','lk_ef_fuel_sh','lk_eta_heater','lk_cost_fuel_w','lk_ef_fuel_w','lk_cost_water','lk_cop','lk_cost_elec3','lk_ef_grid3','lk_cost_water2','lk_rho_oil','lk_cp_oil','lk_eta_heater2','lk_oilprice','lk_cost_fuel_o','lk_ef_fuel_o','lk_leakrate','lk_refprice','mdf_fluid','mdf_mode','mdf_mat','mdf_g','mdf_cmpRR','mdf_cmpRange'],
+var FK_DESIGN=['fg_Di','fg_W','fg_H','fg_L','fg_t1','fg_t2','fg_t3','fg_t4','fg_k1','fg_k2','fg_k3','fg_k4','fg_eps','pf_D','pf_L','pf_head','pf_eps','lk_dia','lk_charge','lk_bp_Dv','mdf_D','mdf_L','mdf_eps','mdf_K'],
+    FK_MEAS=['fg_Tg','fg_Tamb','pf_P','pf_T','pf_Q','pf_v','lk_p1','lk_t1','lk_n','lk_tsuc','lk_tfw','lk_tfw2','lk_tmu','lk_tmu2','lk_tmu_oil','lk_bp_pct','mdf_P','mdf_T','mdf_Q','mdf_V'],
+    FK_SET=['thermalSelect','fg_shape','fg_Tpreset','fg_hr','fg_cost','fg_cost_u','fg_hin','fg_hout','fg_eta_whr','fg_fuel_cost','fg_fuel_cost_u','fg_ef','pf_fluid','pf_flowmode','pf_eta_pump','pf_eta_motor','pf_hr','pf_cost','lk_fluid','lk_profile','lk_hr','lk_eta_w2a','lk_rhoref','lk_cost_elec','lk_ef_grid','lk_se','lk_costNm3','lk_ef_grid2','lk_lhv','lk_fuelprice','lk_fch4','lk_gwpch4','lk_eta_boiler','lk_cost_fuel_s','lk_ef_fuel_s','lk_eta_boiler2','lk_cost_fuel_sh','lk_ef_fuel_sh','lk_eta_heater','lk_cost_fuel_w','lk_ef_fuel_w','lk_cost_water','lk_cop','lk_cost_elec3','lk_ef_grid3','lk_cost_water2','lk_rho_oil','lk_cp_oil','lk_eta_heater2','lk_oilprice','lk_cost_fuel_o','lk_ef_fuel_o','lk_leakrate','lk_refprice','lk_stype','lk_frac','lk_pbase','lk_cost_steam','mdf_fluid','mdf_mode','mdf_mat','mdf_g','mdf_cmpRR','mdf_cmpRange'],
     FK_CALC=['ss_Tfluid','sh_Tsat','sh_Cp','lk_cd','lk_gwp','pf_rho','pf_mu','mdf_rho','mdf_mu'];
+/* [แก้ไข 21 ธ.ค. 2569] S1 ไอน้ำรั่ว — เพิ่มป้ายชนิดค่าช่องใหม่ lk_stype lk_frac lk_pbase lk_cost_steam lk_bp_Dv lk_bp_pct */
 var FK_TXT={design:'ออกแบบ',meas:'วัดจริง',set:'ตั้งค่า',calc:'คำนวณ'};
 var FK_PIPE_PREFIX=/^(chl|vnt|cv|ss|sh|cw|hw|ho)_(.+)$/;
 function fieldKind(id){
@@ -3912,6 +3995,13 @@ var FH_ID={
   lk_leakrate:'อัตรารั่วต่อปี (%/ปี) — AC ขนาดเล็ก 5–15, ระบบใหญ่/เก่า 15–30 (IPCC/ASHRAE)',
   lk_gwp:'GWP ของสารทำความเย็น (AR5) — อัตโนมัติจากชนิด; R134a 1,300, R410A 1,924, R22 1,760',
   lk_refprice:'ราคาสารทำความเย็น (฿/kg) จากใบเสนอราคา',
+  /* [แก้ไข 21 ธ.ค. 2569] S1 ไอน้ำรั่ว — hint ช่องใหม่ */
+  lk_stype:'ชนิดจุดรั่วไอน้ำ — กับดักไอน้ำ / หน้าแปลน-เกลียว-ท่อ / วาล์ว by-pass / กำหนดเอง · ใช้แสดงคำแนะนำขนาดรู ไม่เปลี่ยนสูตร',
+  lk_frac:'สัดส่วนรั่ว (%) คูณที่อัตราไหลมวล ไม่ลดขนาดรู — ประเมินจากเสียงอัลตราโซนิก + ΔT คร่อมดัก (ค่าแนวทางของเครื่องมือ)',
+  lk_pbase:'ฐานราคา — ฿/GJ เชื้อเพลิง (ผ่าน η หม้อไอน้ำ) หรือ ฿/ตันไอน้ำ (บาท/ปี = ตัน/ปี × ฿/ตัน)',
+  lk_cost_steam:'ต้นทุนไอน้ำ (฿/ตัน) — ใช้เมื่อเลือกฐาน ฿/ตันไอน้ำ · ค่าตั้งต้น 1,000',
+  lk_bp_Dv:'ขนาดรูวาล์ว by-pass (mm) จากขนาดวาล์ว/แบบ',
+  lk_bp_pct:'สัดส่วนพื้นที่รูวาล์วที่เปิด (%) — ประเมินจากจำนวนรอบที่เปิด/ตำแหน่งก้านวาล์ว (ค่าแนวทางของเครื่องมือ)',
   mdf_fluid:'เลือกของไหล — ρ, μ อัตโนมัติ (ไอน้ำ/อากาศคำนวณ IF97/ideal gas)',
   mdf_P:'ความดัน (bar g) จากเกจ — เฉพาะแก๊ส/ไอน้ำ', mdf_T:'อุณหภูมิของไหล (°C) วัดจริง',
   mdf_mode:'ระบุการไหลเป็น Q หรือ V',
@@ -4919,6 +5009,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script>/* [แก้ไข 18 พ.ย. 2569] #368 EN — ปุ่มส่งออก TE_ECM ชี้ MG-ECM-01 */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"ส่งออกมาตรการเป็นไฟล์ TE_ECM เพื่อนำเข้า MG-ECM-01 บัญชีมาตรการอนุรักษ์พลังงาน (ระดับ Pro) — Tool_ECM_Portfolio รุ่น Free ย้ายไปเป็น MG-ECM-01 แล้ว": "Export measures as a TE_ECM file for import into MG-ECM-01 ECM Portfolio (Pro tier) — the Free Tool_ECM_Portfolio has moved to MG-ECM-01", "📤 ส่งออก TE_ECM → MG-ECM-01 (Pro)": "📤 Export TE_ECM → MG-ECM-01 (Pro)"});</script>
 <script>/* [แก้ไข 18 พ.ย. 2569] #393 EN — แผ่นใยแร่ใช้ k(T) ตาม ASTM C612 */ if(window.TE_I18N)TE_I18N.set({"ชั้นที่ระบุ (คงที่): k คงที่ตามตัวเลือก — ค่าแนวทางของเครื่องมือ (วัสดุทนไฟและเหล็กไม่มีตารางข้อกำหนดที่เปิดตรวจได้)": "Layers marked (constant): k fixed as selected — tool guidance value (refractories and steel have no checkable specification table)"});</script>
 <script>/* [แก้ไข 18 พ.ย. 2569] #462 EN — ผลการคำนวณหมวดรั่ว (Leakage) ทุกสารยกเว้นอากาศอัด: หัวขั้นตอน ① ② ③ บรรทัดสรุป หมายเหตุ ยังเป็นไทยในโหมด en · ป้าย " × N จุด" — งานแปล ไม่แตะสูตร/รหัสช่อง/คีย์ไฟล์งาน */ if(window.TE_I18N)TE_I18N.set({"📐 ขั้นตอนการคำนวณ — 🟦 ไนโตรเจน (N₂)": "📐 Calculation steps — 🟦 Nitrogen (N₂)", "📐 ขั้นตอนการคำนวณ — 🟥 ออกซิเจน (O₂)": "📐 Calculation steps — 🟥 Oxygen (O₂)", "📐 ขั้นตอนการคำนวณ — 🟪 อาร์กอน (Ar)": "📐 Calculation steps — 🟪 Argon (Ar)", "📐 ขั้นตอนการคำนวณ — ⬜ คาร์บอนไดออกไซด์ (CO₂ ก๊าซ)": "📐 Calculation steps — ⬜ Carbon dioxide (CO₂ gas)", "📐 ขั้นตอนการคำนวณ — 🔥 ก๊าซธรรมชาติ (Natural Gas)": "📐 Calculation steps — 🔥 Natural gas", "📐 ขั้นตอนการคำนวณ — 🔥 แอลพีจี (LPG)": "📐 Calculation steps — 🔥 LPG", "📐 ขั้นตอนการคำนวณ — 🔥 ไบโอแก๊ส (Biogas ~60%CH₄)": "📐 Calculation steps — 🔥 Biogas (~60%CH₄)", "📐 ขั้นตอนการคำนวณ — 🌫️ ไอน้ำอิ่มตัว (Saturated Steam)": "📐 Calculation steps — 🌫️ Saturated steam", "📐 ขั้นตอนการคำนวณ — ♨️ ไอน้ำยวดยิ่ง (Superheated Steam)": "📐 Calculation steps — ♨️ Superheated steam", "📐 ขั้นตอนการคำนวณ — 💧 น้ำร้อน (Hot Water)": "📐 Calculation steps — 💧 Hot water", "📐 ขั้นตอนการคำนวณ — ❄️ น้ำเย็น (Chilled Water)": "📐 Calculation steps — ❄️ Chilled water", "📐 ขั้นตอนการคำนวณ — 🛢️ น้ำมันร้อน (Thermal Oil)": "📐 Calculation steps — 🛢️ Thermal oil", "📐 ขั้นตอนการคำนวณ — 🧊 R-22 (HCFC-22)": "📐 Calculation steps — 🧊 R-22 (HCFC-22)", "📐 ขั้นตอนการคำนวณ — 🧊 R-134a": "📐 Calculation steps — 🧊 R-134a", "📐 ขั้นตอนการคำนวณ — 🧊 R-410A": "📐 Calculation steps — 🧊 R-410A", "📐 ขั้นตอนการคำนวณ — 🧊 R-407C": "📐 Calculation steps — 🧊 R-407C", "📐 ขั้นตอนการคำนวณ — 🧊 R-404A": "📐 Calculation steps — 🧊 R-404A", "📐 ขั้นตอนการคำนวณ — 🧊 R-32": "📐 Calculation steps — 🧊 R-32", "📐 ขั้นตอนการคำนวณ — 🧊 R-717 (NH₃)": "📐 Calculation steps — 🧊 R-717 (NH₃)", "📐 ขั้นตอนการคำนวณ — 🧊 R-744 (CO₂)": "📐 Calculation steps — 🧊 R-744 (CO₂)", "📐 ขั้นตอนการคำนวณ — 🧊 R-1234yf": "📐 Calculation steps — 🧊 R-1234yf", "③ ค่าผลิต/ค่าซื้อก๊าซทดแทน": "③ Cost to produce/buy replacement gas", "; ปริมาตร =": "; volume =", "ไฟฟ้าผลิต = SE·V =": "production electricity = SE·V =", "ปริมาตรก๊าซต่อปี": "Annual gas volume", "ไฟฟ้าผลิตก๊าซต่อปี": "Annual electricity to produce the gas", "CO₂ ต่อปี (จากการผลิต)": "CO₂ per year (from production)", "💡 ก๊าซอุตสาหกรรมแพงกว่าอากาศมาก — ค่าใช้จ่ายหลักคือราคาก๊าซที่ต้องผลิต/ซื้อทดแทน": "💡 Industrial gases cost far more than air — the main cost is the price of producing/buying the replacement gas", "③ พลังงานเชื้อเพลิงที่หายไป + CH₄ venting": "③ Fuel energy lost + CH₄ venting", "พลังงานสูญเสีย = ṁ·LHV =": "energy lost = ṁ·LHV =", "CO₂e จาก CH₄ = มวล × f_CH₄ × GWP = มวล ×": "CO₂e from CH₄ = mass × f_CH₄ × GWP = mass ×", "มวลก๊าซต่อปี": "Annual gas mass", "พลังงานเชื้อเพลิงที่หายไป": "Fuel energy lost", "CO₂e ต่อปี (CH₄ venting)": "CO₂e per year (CH₄ venting)", "อันตราย:": "Danger:", "ก๊าซเชื้อเพลิงรั่วเสี่ยงติดไฟ/ระเบิด ต้องแก้ไขเร่งด่วน — CH₄ ที่รั่วเป็น GHG รุนแรง": "a fuel-gas leak is a fire/explosion risk and must be fixed urgently — leaked CH₄ is a potent GHG", "① คุณสมบัติไอน้ำอิ่มตัว (Interpolate)": "① Saturated steam properties (interpolated)", "③ พลังงานหม้อไอน้ำที่ต้องผลิตเพิ่ม": "③ Extra energy the boiler must produce", "; เชื้อเพลิง = q/η =": "; fuel = q/η =", "มวลไอน้ำต่อปี": "Annual steam mass", "💡 ใช้ Steam Trap Survey ร่วม และเทียบ h_g กับค่าอ้างอิงภายนอก (IAPWS-IF97) เพื่อทวนสอบ": "💡 Use together with a steam trap survey, and compare h_g with external reference values (IAPWS-IF97) to verify", "หมายเหตุแหล่งอ้างอิงของวิธีคำนวณ: U.S. DOE — MEASUR (Manufacturing Energy Assessment Software for Utility Reduction) — measur.ornl.gov · ใช้ทวนสอบค่า h_g ของไอน้ำร่วมกับ IAPWS-IF97": "Method source note: U.S. DOE — MEASUR (Manufacturing Energy Assessment Software for Utility Reduction) — measur.ornl.gov · used to cross-check steam h_g together with IAPWS-IF97", "③ พลังงาน (ใช้ enthalpy ที่ซูเปอร์ฮีต)": "③ Energy (using the superheated enthalpy)", "พลังงานความร้อนสูญเสีย": "Heat lost", "เชื้อเพลิงต่อปี": "Annual fuel", "💡 ไอน้ำยวดยิ่งรั่วสูญเสียพลังงานมากกว่าไอน้ำอิ่มตัวที่ความดันเดียวกัน (มี enthalpy ซูเปอร์ฮีตเพิ่ม)": "💡 A superheated steam leak loses more energy than saturated steam at the same pressure (extra superheat enthalpy)", "① ความหนาแน่น และ ΔP": "① Density and ΔP", "② อัตราการรั่ว (Orifice — อัดตัวไม่ได้)": "② Leak rate (orifice — incompressible)", "③ ความร้อนอุ่นน้ำเติม (Makeup)": "③ Heat to warm the make-up water", "ปริมาตรน้ำต่อปี": "Annual water volume", "พลังงานความร้อน": "Heat lost", "ค่าพลังงานต่อปี": "Annual energy cost", "ค่าใช้จ่ายรวมต่อปี": "Total annual cost", "💡 น้ำร้อนรั่วสูญเสียทั้งพลังงานและตัวน้ำ — ค่าใช้จ่ายรวมมีทั้งเชื้อเพลิงและค่าน้ำ": "💡 A hot-water leak loses both energy and the water itself — the total cost includes fuel and water", "③ ภาระทำความเย็นน้ำเติม ÷ COP": "③ Cooling load of the make-up water ÷ COP", "ปริมาตรน้ำเย็นต่อปี": "Annual chilled-water volume", "ไฟฟ้า Chiller ต่อปี": "Annual chiller electricity", "ค่าน้ำต่อปี": "Annual water cost", "💡 น้ำเย็นรั่วทำให้ Chiller ต้องทำความเย็นน้ำเติมที่อุ่นกว่า — พลังงานคิดผ่าน COP": "💡 A chilled-water leak makes the chiller cool warmer make-up water — the energy is counted through COP", "③ ความร้อน + ค่าน้ำมันทดแทน": "③ Heat + replacement oil cost", "มวลน้ำมันต่อปี": "Annual oil mass", "⚠️ น้ำมันร้อนรั่วเสี่ยงไฟไหม้ (เกิน Flash Point) และน้ำมันทดแทนราคาสูง — แก้ไขเร่งด่วน": "⚠️ A thermal-oil leak is a fire risk (above the flash point) and replacement oil is expensive — fix it urgently", "① มวลสารทำความเย็นรั่วต่อปี (วิธี F-gas)": "① Refrigerant mass leaked per year (F-gas method)", "③ ผลกระทบ — การปล่อยตรง (GWP) และค่าเติม": "③ Impact — direct emission (GWP) and recharge cost", "การปล่อยตรง = มวลรั่วต่อปี × GWP =": "direct emission = annual leaked mass × GWP =", "ค่าเติมสารทำความเย็น = มวล × ราคา = ×": "refrigerant recharge cost = mass × price = ×", "ปริมาณบรรจุ × อัตรารั่ว": "Charge × leak rate", "มวลสารทำความเย็นต่อปี": "Annual refrigerant mass", "ผลกระทบหลักคือ GWP": "The main impact is GWP", "(การปล่อยตรง) — สารนี้ GWP สูงมาก ควรพิจารณาเปลี่ยนเป็นสารทางเลือก GWP ต่ำ • charge ต่ำยังทำให้ COP ลด → ไฟฟ้าเพิ่ม": "(direct emission) — this refrigerant has a very high GWP; consider a low-GWP alternative • a low charge also lowers COP → more electricity"},[[/ × (\d+) จุด(\s*)$/g," × $1 points$2"],[/^(\s*)อัตรารั่วไอน้ำ( × \d+ points)?(\s*)$/,"$1Steam leak rate$2$3"],[/^(\s*)อัตรารั่ว( × \d+ points)?(\s*)$/,"$1Leak rate$2$3"],[/^(\s*)FAD รวม( × \d+ points)?(\s*)$/,"$1Total FAD$2$3"],[/^(\s*)ค่าก๊าซทดแทนต่อปี\s+@\s+(-?\d[\d,]*\.?\d*)\s+(?:฿|THB)\/Nm³(\s*)$/,"$1Annual replacement gas cost @ $2 THB/Nm³$3"],[/^(\s*)ค่าเชื้อเพลิงต่อปี\s+@\s+(-?\d[\d,]*\.?\d*)\s+(?:฿|THB)\/(kg|GJ)(\s*)$/,"$1Annual fuel cost @ $2 THB/$3$4"],[/^(\s*)(-?\d[\d,]*\.?\d*)\s+ตัน\/(?:ปี|yr)(\s*)$/,"$1$2 t/yr$3"],[/^(\s*)เชื้อเพลิงต่อปี\s+\(η=(-?\d[\d,]*\.?\d*)%\)(\s*)$/,"$1Annual fuel (η=$2%)$3"],[/^(\s*)ค่าน้ำต่อปี\s+@\s+(-?\d[\d,]*\.?\d*)\s+(?:฿|THB)\/m³(\s*)$/,"$1Annual water cost @ $2 THB/m³$3"],[/^(\s*)ค่าน้ำมันทดแทน\s+@\s+(-?\d[\d,]*\.?\d*)\s+(?:฿|THB)\/kg(\s*)$/,"$1Replacement oil cost @ $2 THB/kg$3"],[/^(\s*)มวลรั่ว\/(?:ปี|yr)\s+=\s+m_charge\s+×\s+อัตรารั่ว%\s+×\s+n\s+=(\s*)$/,"$1leaked mass/yr = m_charge × leak rate% × n =$2"],[/^(\s*)\(เฉลี่ย\s+≈\s+(-?\d[\d,]*\.?\d*)\s+kg\/hr\s+ขณะเดินเครื่อง\s+(-?\d[\d,]*\.?\d*)\s+hr\/(?:ปี|yr)\)(\s*)$/,"$1(average ≈ $2 kg/hr while running $3 hr/yr)$4"],[/^(\s*)ค่าเติมทดแทนต่อปี\s+@\s+(-?\d[\d,]*\.?\d*)\s+(?:฿|THB)\/kg(\s*)$/,"$1Annual recharge cost @ $2 THB/kg$3"],[/^(\s*)การปล่อยตรง\s+\(GWP\s+(-?\d[\d,]*\.?\d*)\)(\s*)$/,"$1Direct emission (GWP $2)$3"],[/^(\s*)\(การปล่อยตรง\)\s+•\s+charge ต่ำยังทำให้ COP ลด\s+→\s+ไฟฟ้าเพิ่ม(\s*)$/,"$1(direct emission) • a low charge also lowers COP → more electricity$2"]]);</script>
+<script>/* [แก้ไข 21 ธ.ค. 2569] S1 ไอน้ำรั่ว — EN ส่วนใหม่ (ชนิดจุดรั่ว · สัดส่วนรั่ว · ตัวช่วย by-pass · ฐานราคา ฿/ตัน · kg/min · hint) — งานแปล ไม่แตะสูตร */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"🔎 ไอน้ำรั่ว — ชนิดจุดรั่วและสัดส่วนรั่ว": "🔎 Steam leak — leak point type and leak fraction", "ชนิดจุดรั่ว": "Leak point type", "กับดักไอน้ำ (เปิดค้าง/รั่วผ่าน)": "Steam trap (failed open / passing)", "หน้าแปลน/เกลียว/ท่อ": "Flange / thread / pipe", "วาล์ว by-pass": "By-pass valve", "กำหนดเอง": "Custom", "สัดส่วนรั่ว": "Leak fraction", "100 % เปิดค้าง": "100 % failed open", "75 % รั่วมาก": "75 % heavy leak", "50 % ปานกลาง": "50 % moderate", "25 % รั่วเล็ก": "25 % small leak", "ขนาดรูวาล์ว by-pass": "By-pass valve bore", "พื้นที่ที่เปิด": "Open area", "ขนาดรูเทียบเท่า": "Equivalent hole size", "ใส่ลงช่อง D": "Put into D", "d_eq = D_v × √(% พื้นที่ที่เปิด ÷ 100)": "d_eq = D_v × √(% open area ÷ 100)", "— ใส่ลงช่อง D ให้อัตโนมัติเมื่อแก้ 2 ช่องนี้ · ค่าแนวทางของเครื่องมือ": "— filled into D automatically when these 2 fields change · tool guideline value", "ขนาดรูกับดักไอน้ำ:": "Steam trap orifice size:", "อ่านพิกัดความดัน (PMO) บนป้ายดัก → เปิดตารางในเอกสารเทคนิคของรุ่นนั้น → ขนาดรู (พิกัดยิ่งสูง รูยิ่งเล็ก) · ไม่รู้รุ่น: 3 mm (ช่วง 2–6 mm) = ค่าแนวทางของเครื่องมือ ·": "read the pressure rating (PMO) on the trap nameplate → open the table in that model's technical document → orifice size (higher rating, smaller orifice) · model unknown: 3 mm (range 2–6 mm) = tool guideline value ·", "ห้ามใช้ตัวเลข kg/h ในตาราง capacity": "Do not use the kg/h figures in the capacity table", "เพราะเป็นอัตราระบายคอนเดนเสท ไม่ใช่ไอรั่ว": "— they are condensate discharge rates, not steam leakage", "ขนาดรูหน้าแปลน/เกลียว/ท่อ (จากเสียง):": "Flange/thread/pipe hole size (by sound):", "รั่วซึม (ฟองสบู่) 0.2–0.3 mm · ฟู่เบา 0.5–0.8 mm · ดังแรง 1.5–3.0 mm — ค่าแนวทางของเครื่องมือ": "seepage (soap bubbles) 0.2–0.3 mm · light hiss 0.5–0.8 mm · loud 1.5–3.0 mm — tool guideline values", "วาล์ว by-pass:": "By-pass valve:", "กรอกขนาดรูวาล์ว D_v และ % พื้นที่ที่เปิด → ได้ขนาดรูเทียบเท่า d_eq ใส่ลงช่อง D — ค่าแนวทางของเครื่องมือ": "enter valve bore D_v and % open area → equivalent hole d_eq is put into D — tool guideline value", "กำหนดเอง:": "Custom:", "กรอกขนาดรูเทียบเท่า D จากการวัด/ประเมินเอง": "enter the equivalent hole size D from your own measurement/estimate", "สัดส่วนรั่ว f": "Leak fraction f", "คูณที่อัตราไหลมวล (ไม่ลดขนาดรู) — ประเมินจากเสียงอัลตราโซนิก + ΔT คร่อมดัก · ค่าแนวทางของเครื่องมือ": "multiplies the mass flow (does not shrink the hole) — assess from ultrasonic sound + ΔT across the trap · tool guideline value", "ฐานราคาไอน้ำรั่ว": "Steam leak price basis", "฿/GJ เชื้อเพลิง (ผ่าน η หม้อไอน้ำ)": "THB/GJ fuel (via boiler η)", "฿/ตันไอน้ำ": "THB/t steam", "ค่าไอน้ำ": "Steam cost", "฿/ตัน": "THB/t", "(สัดส่วนรั่ว ต่อจุด)": "(leak fraction, per point)", "อัตรารั่วไอน้ำต่อนาที": "Steam leak rate per minute", "ชนิดจุดรั่วไอน้ำ — กับดักไอน้ำ / หน้าแปลน-เกลียว-ท่อ / วาล์ว by-pass / กำหนดเอง · ใช้แสดงคำแนะนำขนาดรู ไม่เปลี่ยนสูตร": "Steam leak point type — steam trap / flange-thread-pipe / by-pass valve / custom · shows hole-size guidance, does not change the formula", "สัดส่วนรั่ว (%) คูณที่อัตราไหลมวล ไม่ลดขนาดรู — ประเมินจากเสียงอัลตราโซนิก + ΔT คร่อมดัก (ค่าแนวทางของเครื่องมือ)": "Leak fraction (%) multiplies the mass flow, not the hole size — assess from ultrasonic sound + ΔT across the trap (tool guideline value)", "ฐานราคา — ฿/GJ เชื้อเพลิง (ผ่าน η หม้อไอน้ำ) หรือ ฿/ตันไอน้ำ (บาท/ปี = ตัน/ปี × ฿/ตัน)": "Price basis — THB/GJ fuel (via boiler η) or THB/t steam (THB/yr = t/yr × THB/t)", "ต้นทุนไอน้ำ (฿/ตัน) — ใช้เมื่อเลือกฐาน ฿/ตันไอน้ำ · ค่าตั้งต้น 1,000": "Steam cost (THB/t) — used when the THB/t steam basis is selected · default 1,000", "ขนาดรูวาล์ว by-pass (mm) จากขนาดวาล์ว/แบบ": "By-pass valve bore (mm) from valve size/drawing", "สัดส่วนพื้นที่รูวาล์วที่เปิด (%) — ประเมินจากจำนวนรอบที่เปิด/ตำแหน่งก้านวาล์ว (ค่าแนวทางของเครื่องมือ)": "Open fraction of the valve bore area (%) — estimate from turns open/stem position (tool guideline value)"},[[/^(\s*)อัตรารั่วไอน้ำต่อนาที( × \d+ points)?(\s*)$/,"$1Steam leak rate per minute$2$3"],[/^(\s*)ค่าไอน้ำต่อปี\s+@\s+(-?\d[\d,]*\.?\d*)\s+(?:฿|THB)\/ตันไอน้ำ(\s*)$/,"$1Annual steam cost @ $2 THB/t steam$3"]]);</script>
 <script>/* [แก้ไข 18 พ.ย. 2569] #463 EN — หมวดความดัน (Darcy-Weisbach): คำเตือนความเร็วน้ำ/ความเร็วลมเกินค่าแนะนำยังเป็นไทยในโหมด en — งานแปล ไม่แตะสูตร/เกณฑ์/รหัสช่อง/คีย์ไฟล์งาน */ if(window.TE_I18N)TE_I18N.set({},[[/^(\s*)⚠️\s+ความเร็วน้ำ\s+(-?\d[\d,]*\.?\d*)\s+m\/s\s+สูงกว่าค่าแนะนำ\s+\(1–3\s+m\/s\s+สำหรับท่อน้ำ\)\s+—\s+เสี่ยงต่อ\s+Erosion,\s+Noise\s+และ\s+Pressure\s+Loss\s+สูง\s+พิจารณาเพิ่มขนาดท่อ(\s*)$/,"$1⚠️ Water velocity $2 m/s is above the recommended range (1–3 m/s for water pipes) — risk of erosion, noise and high pressure loss; consider a larger pipe$3"],[/^(\s*)⚠️\s+ความเร็วลม\s+(-?\d[\d,]*\.?\d*)\s+m\/s\s+สูงกว่าค่าแนะนำ\s+HVAC\s+\(5–10\s+m\/s\s+สำหรับ\s+duct\s+ทั่วไป\)\s+—\s+เกิดเสียงดังและ\s+Pressure\s+Loss\s+สูง(\s*)$/,"$1⚠️ Air velocity $2 m/s is above the recommended HVAC range (5–10 m/s for general ducts) — noisy, with high pressure loss$3"]]);</script>
 <script>/* [แก้ไข 25 พ.ย. 2569] #611 #612 EN — ข้อความแทนกราฟเมื่อไม่มีอินเทอร์เน็ต · ชื่อฉนวนใยหิน (เดิมเป็นชื่อทางการค้า) */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"ต้องต่ออินเทอร์เน็ตเพื่อแสดงกราฟนี้":"An internet connection is required to show this chart","ใยหิน (Rock wool / Stone wool) / Mineral Wool":"Rock wool (stone wool) / Mineral Wool","ใยหิน (Rock wool / Stone wool) (0.04)":"Rock wool (stone wool) (0.04)","ใยหิน (Rock wool / Stone wool), industrial grade (k=0.045, ≤750°C)":"Rock wool (stone wool), industrial grade (k=0.045, ≤750°C)","ใยหิน (Rock wool / Stone wool), industrial grade":"Rock wool (stone wool), industrial grade"},[[/ใยหิน\s*\(Rock wool \/ Stone wool\)/g,"Rock wool (stone wool)"]]);</script>
 <script>/* [แก้ไข 19 ธ.ค. 2569 FREEFIX1] โหมดก่อน–หลังของฉนวนในหน้าเดียว (ท่อ cv ss sh cw hw ho · ดักท์ chl vnt)
