@@ -5123,5 +5123,55 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
 "ชนิดฉนวนที่มีอยู่ (ใช้เมื่อความหนาเดิม > 0) · ผิวนอกใช้ ε เดียวกับฉนวนใหม่":"Existing insulation type (used when existing thickness > 0) · outer surface uses the same ε as the new insulation"
 },[[/^ความหนาฉนวนที่มีอยู่ตอนนี้ · 0 = ท่อ\/ดักท์เปลือย \(ผิวโลหะ ใช้ ε ไม่ต่ำกว่า ([\d.]+) เหมือนการส่งออก TE_ECM\) · ฉนวนเสื่อม\/เปียกให้ลดความหนาลงตามสภาพ$/,"Existing insulation thickness · 0 = bare pipe/duct (metal surface, ε not below $1 as in the TE_ECM export) · reduce the thickness for degraded/wet insulation"]]);
 </script>
+<script>
+/* [แก้ไข 21 ธ.ค. 2569] r52 ตัวช่วยประมาณขนาดรูกับดักจากพิกัด PMO + ขนาดต่อท่อ — d ≈ a × PMO^(−1/3) · ช่วง a ตามชนิด × ขนาดต่อ สรุปจากตารางรู–PMO ในเอกสารผู้ผลิต 2 ราย (ข้อมูล PMO 1–17 bar) = ค่าแนวทางของเครื่องมือ
+   ตารางเดียวกับการ์ด Steam Trap และ TH-TRP-01 · สร้างกล่องต่อจาก lk_bp_box แสดงเมื่อชนิดจุดรั่ว = กับดัก · ไม่เติมช่อง lk_dia จนกว่าจะกดปุ่ม → ค่าตั้งต้นผลเท่าเดิม */
+(function(){
+  var TYPE_ID='lk_stype';
+  var TRP_ORF={ib:{'0.5':[5.5,7.8],'0.75':[5.5,12.6],'1':[6.5,12.6],'1.25':[11.5,13.8],'1.5':[11.5,13.8]},
+               ft:{'0.5':[4.5,5.6],'0.75':[5.0,7.8],'1':[5.6,17.1],'1.25':[7.4,17.1],'1.5':[12.6,31.4],'2':[16.1,31.4]}};
+  function T(th,en){return (window.TE_I18N&&TE_I18N.lang==='en')?en:th;}
+  function $(id){return document.getElementById(id);}
+  function fx(v,d){return (typeof v==='number'&&isFinite(v))?v.toFixed(d):'—';}
+  function est(k,c,p){if(k==='disc'||k==='thermo')return{d:3,lo:2,hi:6,fixed:true};var t=TRP_ORF[k],r=t&&t[String(c)];if(!r||!(p>0))return null;var m=Math.pow(p,-1/3);return{d:Math.sqrt(r[0]*r[1])*m,lo:r[0]*m,hi:r[1]*m,ext:(p<1||p>17)};}
+  function build(){
+    if($('lk_orf_box'))return true;var bp=$('lk_bp_box');if(!bp||!$(TYPE_ID))return false;
+    var b=document.createElement('div');b.id='lk_orf_box';b.style.marginTop='8px';
+    b.innerHTML='<div class="grid-3">'+
+      '<div class="field"><label id="lk_orf_kind_l"></label><select id="lk_orf_kind"><option value="ib"></option><option value="ft"></option><option value="disc"></option><option value="thermo"></option></select></div>'+
+      '<div class="field"><label id="lk_orf_conn_l"></label><select id="lk_orf_conn"><option value="0.5">½"</option><option value="0.75" selected>¾"</option><option value="1">1"</option><option value="1.25">1¼"</option><option value="1.5">1½"</option><option value="2">2"</option></select></div>'+
+      '<div class="field"><label id="lk_orf_pmo_l"></label><input type="number" id="lk_orf_pmo" value="10" step="any" min="0.5"></div></div>'+
+      '<div class="note" id="lk_orf_out" style="margin-top:6px"></div><button type="button" class="btn secondary" id="lk_orf_apply" style="padding:4px 10px;font-size:.85em;margin-top:6px"></button>';
+    bp.parentNode.insertBefore(b,bp.nextSibling);
+    ['lk_orf_kind','lk_orf_conn','lk_orf_pmo'].forEach(function(id){['input','change'].forEach(function(ev){$(id).addEventListener(ev,ui);});});
+    ['input','change'].forEach(function(ev){$(TYPE_ID).addEventListener(ev,ui);});
+    b.addEventListener('click',function(e){if(e.target&&e.target.id==='lk_orf_apply'){var r=est($('lk_orf_kind').value,$('lk_orf_conn').value,parseFloat($('lk_orf_pmo').value)),d=$('lk_dia');
+      if(r&&d){d.value=r.d.toFixed(2);d.dispatchEvent(new Event('input',{bubbles:true}));d.dispatchEvent(new Event('change',{bubbles:true}));}}});
+    return true;}
+  function ui(){
+    if(!build())return;var box=$('lk_orf_box');box.style.display=($(TYPE_ID).value==='trap')?'':'none';
+    var put=function(id,t){var e=$(id);if(e&&e.textContent!==t)e.textContent=t;};
+    put('lk_orf_kind_l',T('ตัวช่วยประมาณรู · ชนิดกับดัก','Orifice estimate · trap type'));put('lk_orf_conn_l',T('ขนาดต่อท่อ','Connection size'));put('lk_orf_pmo_l',T('พิกัดบนป้าย PMO (bar g)','Nameplate rating PMO (bar g)'));
+    var nm=[T('ถ้วยคว่ำ','Inverted bucket'),T('ลูกลอย','Float'),T('ดิสก์ (เทอร์โมไดนามิก)','Disc (thermodynamic)'),T('เทอร์โมสแตติก/ไบเมทัล','Thermostatic/bimetal')],op=$('lk_orf_kind').options;
+    for(var i=0;i<op.length;i++)if(op[i].textContent!==nm[i])op[i].textContent=nm[i];
+    var k=$('lk_orf_kind').value,fxd=(k==='disc'||k==='thermo');$('lk_orf_conn').disabled=$('lk_orf_pmo').disabled=fxd;
+    var r=est(k,$('lk_orf_conn').value,parseFloat($('lk_orf_pmo').value)),o=$('lk_orf_out');
+    put('lk_orf_apply',T('ใส่ค่าแนะนำลงช่อง D','Put the suggestion into D'));$('lk_orf_apply').disabled=!r;
+    if(!r){o.innerHTML='⚠ '+T('ไม่มีข้อมูลขนาดต่อนี้สำหรับชนิดนี้ หรือยังไม่กรอกพิกัด — เปิดเอกสารผู้ผลิต','No data for this connection size and type, or no rating entered — check the manufacturer documents');return;}
+    o.innerHTML='📐 '+(r.fixed?T('ดิสก์/เทอร์โมสแตติก ไม่ขึ้นกับพิกัด · ','Disc/thermostatic, not related to the rating · '):'d ≈ a × PMO<sup>−1/3</sup> · ')+
+      '<b>'+fx(r.d,1)+' mm</b> ('+T('ช่วง','range')+' '+fx(r.lo,1)+'–'+fx(r.hi,1)+' mm) · '+T('ไอรั่วแปรตาม d² ช่วงนี้จึงต่างกันได้','the leak varies with d², so this range spans')+' '+fx(r.hi*r.hi/(r.lo*r.lo),1)+' '+T('เท่า','times')+
+      '<br><small>'+
+      T('ใช้เมื่อไม่รู้รุ่น · ใช้พิกัดบนป้าย ไม่ใช่ความดันใช้งาน · ที่มา: ตารางพิกัด–ขนาดรูในเอกสารผู้ผลิต 2 ราย (ถ้วยคว่ำ/ลูกลอย 10 ซีรีส์) · ค่าแนวทางของเครื่องมือ','Use when the model is unknown · use the nameplate rating, not the operating pressure · basis: rating vs orifice tables in 2 manufacturers’ documents (10 bucket/float series) · tool guide value')+
+      (r.ext?' · ⚠ '+T('พิกัดนอกช่วงข้อมูล 1–17 bar','rating outside the 1–17 bar data range'):'')+'</small>';}
+  window.lkOrfUi=ui;
+  document.addEventListener('DOMContentLoaded',function(){try{ui();}catch(e){}});
+  document.addEventListener('te-lang',function(){setTimeout(function(){try{ui();}catch(e){}},180);});
+  if(document.readyState!=='loading')setTimeout(function(){try{ui();}catch(e){}},0);
+  /* ฟอร์มรั่วไหลบางการ์ดสร้างภายหลัง → เฝ้าดูจน lk_bp_box เกิดแล้วจึงสร้างกล่อง (หยุดเฝ้าเมื่อสร้างแล้ว) */
+  try{var mo=new MutationObserver(function(){if(!$('lk_orf_box')&&$('lk_bp_box')&&$(TYPE_ID)){try{ui();}catch(e){}}if($('lk_orf_box'))mo.disconnect();});
+    mo.observe(document.documentElement,{childList:true,subtree:true});}catch(e){}
+})();
+</script>
+
 </body>
 </html>
