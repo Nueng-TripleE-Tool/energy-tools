@@ -113,6 +113,15 @@ svg.chs{width:100%;height:300px;display:block;max-width:100%}
 #chCtl .yrbar button{padding:5px 12px;min-height:36px}
 #chCtl .cl{font-size:13px;font-weight:600;color:var(--muted);min-width:7.5em}
 .warn{color:#9a5a00}
+.exbox{margin-top:10px;padding:8px 10px;border:1px dashed var(--line);border-radius:10px}
+.exs{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.exb{white-space:nowrap;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:4px 8px;min-height:34px;font-size:13px;font-weight:600;cursor:pointer}
+.exb.rc{border:2px solid #f07c00}
+.exb.x{background:#eef0f3;color:#8a94a0;text-decoration:line-through}
+.exb:disabled{opacity:.45;cursor:not-allowed}
+.chip:disabled{opacity:.5;cursor:not-allowed}
+.exns{display:grid;gap:4px;margin-top:4px}
+.exn{display:grid;grid-template-columns:74px minmax(0,1fr);gap:6px;align-items:center}
 .ptbl td,.ptbl th{padding:4px 6px}
 .ptbl .in{min-height:34px;font-size:14px;padding:4px 6px}
 #printArea h3{margin-top:14px}
@@ -507,6 +516,11 @@ function norm(S){
  if(!Array.isArray(S.train))S.train=[];if(!S.track||typeof S.track!=='object')S.track={};
  if(!Number.isFinite(S.seq))S.seq=S.plan.el.length+S.plan.ht.length;
  for(const g of['el','ht'])S.plan[g].forEach(p=>{if(!p.id)p.id=(g==='el'?'E':'H')+(++S.seq)});
+ /* เดือนที่ตัดออกจากสมการ (คีย์ใหม่ · ไฟล์เก่าที่ไม่มี = ว่าง) — คีย์ 'ปปปป-ดด' โดย ดด = index เดือน 00–11 (00 = ม.ค. · 07 = ส.ค.) · el/ht ใช้ร่วมทั้งสองมุมมองและโหมด 12/24 */
+ const X0=S.excl&&typeof S.excl==='object'?S.excl:{};S.excl={};
+ for(const g of['el','ht'])S.excl[g]=[...new Set((Array.isArray(X0[g])?X0[g]:[]).map(String).filter(k=>/^\d{4}-(0\d|1[01])$/.test(k)))].sort();
+ const N0=S.exclNote&&typeof S.exclNote==='object'?S.exclNote:{};S.exclNote={};
+ for(const g of['el','ht'])S.excl[g].forEach(k=>{const v=N0[g+'|'+k];if(v!=null)S.exclNote[g+'|'+k]=String(v).slice(0,200)});
  return S}
 let S=null;
 
@@ -528,17 +542,39 @@ function selVars(key){const g=S.vars[VK(key)],out=[];
  S.products.forEach((p,j)=>{if(g.prod[j]!==false)out.push({lab:p.n||('ผลผลิต '+(j+1)),u:p.u,kind:'p',j,get:m=>m.p[j]})});
  selX(key).forEach(v=>out.push({lab:v[1],u:v[2],kind:'x',j:v[3],get:m=>m.x[v[3]]}));return out}
 /* ถดถอยพหุคูณด้วยแกนกลาง TE.MLR.mlrCore (ไม่เขียน OLS เอง) · yrs = รายการปีที่ใช้สร้างสมการ */
-function fitModel(yrs,key){const sel=selVars(key),ms=yrs.flatMap(y=>[...Array(12)].map((_,i)=>month(y,i))).filter(m=>okFor(m,key,sel));
+/* เดือน: คีย์ 'ปปปป-ดด' (ดด = index 00–11) · MIN_N = ขั้นต่ำเดือนที่ใช้สร้างสมการ · EX_SIG = เกณฑ์ residual มาตรฐาน (ค่าแนวทางของเครื่องมือ) */
+const MIN_N=8,EX_SIG=2;
+const mkM=(Y,i)=>Y+'-'+String(i).padStart(2,'0'),mLab=k=>MON[+k.slice(5)]+' '+k.slice(0,4);
+/* รวมรายการเดือนเป็นข้อความต่อปี เช่น "ก.พ. มี.ค. 2569 · ธ.ค. 2568" */
+function mList(ks){const by={};ks.slice().sort().forEach(k=>{(by[k.slice(0,4)]=by[k.slice(0,4)]||[]).push(MON[+k.slice(5)])});return Object.keys(by).sort().map(Y=>by[Y].join(' ')+' '+Y).join(' · ')}
+const exG=key=>VK(key),exList=key=>(S.excl&&S.excl[exG(key)])||[];
+/* เดือนที่ SEC สูงกว่าเส้นโค้งปีเดียวกันเกิน FLAG_PCT % — สูตรเดียวกับรายการ "เดือนที่ควรตรวจ" ในกราฟ 2 · ตรวจทุกผลผลิต (ชนิดพลังงานและฐานตามสมการ) */
+function secFlags(Y,key){const out={},e=exG(key)==='ht'?'ht':'el',b=key==='elBuy'||key==='fb'?'law':'all',k=e==='el'?1:1000;
+ const ps=S.products.map((_,j)=>String(j));if(sameU())ps.push('all');
+ ps.forEach(pj=>{const c={p:pj,e,b},pts=[];for(let i=0;i<12;i++){const q=chPt(Y,i,c);if(q)pts.push(q)}const fit=lin(pts);if(!fit)return;
+  pts.forEach(q=>{if(!Number.isFinite(q.sec)||!(q.x>0))return;const ex=(fit.a/q.x+fit.b)*k;if(ex>0&&q.sec>ex*(1+FLAG_PCT/100)){const d=(q.sec/ex-1)*100,m=mkM(Y,q.i);if(!out[m]||d>out[m].d)out[m]={d,pn:pj==='all'?'ผลผลิตรวม':(S.products[+pj].n||'ผลผลิต '+(+pj+1))}}})});
+ return out}
+function mlrOn(ms,sel,key){const X5=ms.map(m=>{const r=[0,0,0,0,0];sel.forEach((v,i)=>r[i]=v.get(m));return r}),y=ms.map(m=>m[key]),idx=sel.map((_,i)=>i+1);return{fit:TE.MLR.mlrCore(X5,y,idx),idx}}
+/* ถดถอยพหุคูณด้วยแกนกลาง TE.MLR.mlrCore (ไม่เขียน OLS เอง) · yrs = รายการปีที่ใช้สร้างสมการ · ตัดเดือนใน S.excl ของชนิดพลังงานนั้นก่อน fit */
+function fitModel(yrs,key){const sel=selVars(key),L=[],miss=[];
+ yrs.forEach(Y=>{for(let i=0;i<12;i++){const d=month(Y,i);if(okFor(d,key,sel))L.push({k:mkM(Y,i),d});else miss.push(mkM(Y,i))}});
  if(!sel.length)return{err:'ยังไม่ได้เลือกตัวแปรในสมการ (ข้อมูลพื้นฐาน ข้อ 4)'};
  if(sel.length>5)return{err:`เลือกตัวแปรไว้ ${sel.length} ตัว — แกนคำนวณรับได้ไม่เกิน 5 ตัวต่อสมการ ให้ยกเลิกการติ๊กผลผลิต/ตัวแปรบางตัวในข้อมูลพื้นฐาน ข้อ 4`};
- if(ms.length<6)return{err:`ต้องมีข้อมูลครบอย่างน้อย 6 เดือน (ตอนนี้ ${ms.length} เดือน)`};
+ if(L.length<MIN_N)return{err:`ต้องมีข้อมูลครบอย่างน้อย ${MIN_N} เดือน (ตอนนี้ ${L.length} เดือน${miss.length?' · ขาด '+mList(miss):''})`,miss};
  if(!(window.TE&&TE.MLR&&window.math&&window.jStat))return{err:'โหลดแกนคำนวณไม่สำเร็จ (te-core / math.js / jStat) — ตรวจการเชื่อมต่ออินเทอร์เน็ตแล้วรีเฟรช'};
- const X5=ms.map(m=>{const r=[0,0,0,0,0];sel.forEach((v,i)=>r[i]=v.get(m));return r}),y=ms.map(m=>m[key]),idx=sel.map((_,i)=>i+1);
- let fit;try{fit=TE.MLR.mlrCore(X5,y,idx)}catch(e){return{err:'สร้างสมการไม่ได้ — '+(e&&e.message||'ข้อมูลซ้ำซ้อนหรือคงที่')}}
- if(!fit.betaFull.every(Number.isFinite))return{err:'สร้างสมการไม่ได้ — ตัวแปรซ้ำซ้อนกัน (เมทริกซ์เอกฐาน)'};
+ const cand=L.map(o=>o.k),EX=new Set(exList(key)),ex=cand.filter(k=>EX.has(k)),U=L.filter(o=>!EX.has(o.k)),ms=U.map(o=>o.d);
+ /* fit จากทุกเดือน (ก่อนตัด) → residual มาตรฐาน r = (y−ŷ)/s, s = √(SSE/(n−k−1)) และเดือนที่ SEC สูงผิดปกติ = คำแนะนำ */
+ const rec={};let r2All=NaN;
+ try{const A=mlrOn(L.map(o=>o.d),sel,key).fit;r2All=A.R2;const s=A.RMSEg14;
+  if(s>0)A.resid.forEach((e,i)=>{const r=e/s;if(!(Math.abs(r)>EX_SIG))return;const o=rec[cand[i]]={sc:Math.abs(r),sig:r,why:[]};o.why.push(`ห่างจากสมการ ${f(Math.abs(r),1)}σ (${r>0?'สูง':'ต่ำ'}กว่าที่คาด)`)})}catch(e){}
+ yrs.forEach(Y=>{const F=secFlags(Y,key);for(const k in F){if(!cand.includes(k))continue;const o=rec[k]=rec[k]||{sc:0,why:[]};o.sec=F[k].d;o.sc=Math.max(o.sc,F[k].d/FLAG_PCT);o.why.push(`SEC สูงกว่าเส้นโค้ง ${f(F[k].d,1)} % (${F[k].pn})`)}});
+ const base={sel,yrs,cand,ex,miss,rec,r2All,used:U.map(o=>o.k)};
+ if(U.length<MIN_N)return{...base,err:`ตัดเดือนออกแล้วเหลือ ${U.length} เดือน (ต่ำกว่า ${MIN_N}) — ยกเลิกการตัดบางเดือน หรือกด "ใช้ทุกเดือน"`};
+ let fit,idx;try{({fit,idx}=mlrOn(ms,sel,key))}catch(e){return{...base,err:'สร้างสมการไม่ได้ — '+(e&&e.message||'ข้อมูลซ้ำซ้อนหรือคงที่')}}
+ if(!fit.betaFull.every(Number.isFinite))return{...base,err:'สร้างสมการไม่ได้ — ตัวแปรซ้ำซ้อนกัน (เมทริกซ์เอกฐาน)'};
  const b=[fit.betaFull[0],...idx.map(i=>fit.betaFull[i])];
- return{b,sel,fit,r2:fit.R2,cv:fit.meanY?fit.RMSEg14/fit.meanY*100:NaN,n:fit.n,k:fit.k,p:[fit.pFull[0],...idx.map(i=>fit.pFull[i])],vif:[null,...idx.map(i=>fit.vifFull[i])],dropped:sel.filter((_,i)=>!fit.kept.includes(i+1)).map(v=>v.lab),yrs}}
-const MC={};const mkey=(yrs,k)=>yrs.join('+')+'|'+k;
+ return{...base,b,fit,r2:fit.R2,cv:fit.meanY?fit.RMSEg14/fit.meanY*100:NaN,n:fit.n,k:fit.k,p:[fit.pFull[0],...idx.map(i=>fit.pFull[i])],vif:[null,...idx.map(i=>fit.vifFull[i])],dropped:sel.filter((_,i)=>!fit.kept.includes(i+1)).map(v=>v.lab)}}
+const MC={};const mkey=(yrs,k)=>yrs.join('+')+'|'+k+'|'+exList(k).join(',');
 function model(Y,key,mode){const yrs=mode==='24'?[String(+Y-1),String(Y)]:[String(Y)];const c=mkey(yrs,key);if(!(c in MC))MC[c]=fitModel(yrs,key);return MC[c]}
 const ok=m=>m&&!m.err;
 /* เดือนที่ใช้ในสมการ: กรอกพลังงานชนิดนั้นครบทุกแหล่ง + กรอกตัวแปรที่เลือกครบ (ผลผลิตที่ไม่ได้ติ๊กว่างได้) */
@@ -603,20 +639,40 @@ const ADV={base:['ให้ความสำคัญกับพลังง�
  both:['ดูทั้งสองส่วน','พลังงานฐานและแปรผันมีสัดส่วนใกล้กัน → แยกมาตรการเป็น 2 กลุ่ม และติดตามค่าคงที่กับค่าความชันของสมการแยกกัน']};
 const pF=p=>Number.isFinite(p)?(p>0.05?`<b style="color:var(--bad)">${p.toFixed(4)}</b>`:p.toFixed(4)):'—';
 const vF=v=>v==null?'—':!Number.isFinite(v)?'<b style="color:var(--bad)">∞</b>':v>10?`<b style="color:var(--bad)">${v.toFixed(2)}</b>`:v.toFixed(2);
+/* ข้อความเดือนที่ใช้/ขาด/ตัด ของสมการ m (ใช้ในการ์ด สรุปรับตรวจ ขั้น 6) */
+function exInfo(m,key){const g=exG(key),full=m.yrs.length*12,o={};
+ if(m.n<full)o.use=`ใช้ข้อมูล ${m.n} เดือน (จาก ${full})${m.miss.length?': ขาด '+mList(m.miss):''}${m.ex.length?(m.miss.length?' · ':': ')+'ตัดออก '+mList(m.ex):''}`;
+ if(m.ex.length)o.ex=`ตัดออก ${m.ex.length} เดือน: `+m.ex.map(k=>mLab(k)+(S.exclNote[g+'|'+k]?` (${S.exclNote[g+'|'+k]})`:' (ยังไม่บันทึกเหตุผล)')).join(' · ');
+ if(m.ex.length&&Number.isFinite(m.r2All)&&Number.isFinite(m.r2))o.r2=`R² ก่อนตัด ${f(m.r2All,4)} → หลังตัด ${f(m.r2,4)}${m.r2>m.r2All?' (ดีขึ้น)':' (ไม่ดีขึ้น — พิจารณายกเลิกการตัด)'}`;
+ return o}
+const exMsg={};
+/* แถบเลือกเดือนที่ใช้สร้างสมการ: ปุ่มต่อเดือน · ขอบส้ม = แนะนำให้ตัด · ห้ามเหลือ < MIN_N */
+function exUI(key,m){const g=exG(key),E=new Set(m.ex),nU=m.cand.length-m.ex.length,full=nU<=MIN_N,R=m.rec,recK=Object.keys(R).filter(k=>!E.has(k));
+ const bt=m.cand.map(k=>{const x=E.has(k),r=R[k],dis=!x&&full;const tip=(x?'ตัดออกแล้ว — กดเพื่อใช้เดือนนี้':'ใช้ในสมการ — กดเพื่อตัดออก')+(r?' · แนะนำให้ตัด: '+r.why.join(' · '):'')+(dis?` · ใช้ได้ไม่น้อยกว่า ${MIN_N} เดือน`:'');
+  return `<button type="button" class="exb${x?' x':''}${r?' rc':''}" data-ex="${g}|${k}" title="${esc(tip)}" aria-pressed="${x}" ${dis?'disabled':''}>${MON[+k.slice(5)]} ${k.slice(2,4)}${r?' !':''}</button>`}).join('');
+ const notes=m.ex.map(k=>`<label class="small exn"><span>${mLab(k)}</span><input class="in" data-exn="${g}|${k}" maxlength="200" value="${esc(S.exclNote[g+'|'+k]||'')}" placeholder="เหตุผล เช่น หยุดซ่อมใหญ่ มิเตอร์ผิด"></label>`).join('');
+ const rl=Object.keys(R).sort((a,b)=>R[b].sc-R[a].sc).map(k=>`<b style="color:#9a5a00">${mLab(k)}</b> ${R[k].why.join(' · ')}${E.has(k)?' <span class="muted">(ตัดแล้ว)</span>':''}`).join('<br>');
+ return `<div class="exbox"><div class="small"><b>เดือนที่ใช้สร้างสมการ</b> ใช้ ${nU}/${m.cand.length} เดือน · กดเพื่อตัด/คืน · ขอบส้ม = แนะนำให้ตัด (|r| &gt; ${EX_SIG}σ หรือ SEC สูงกว่าเส้นโค้ง &gt; ${FLAG_PCT} %) ${GUIDE}</div>
+ <div class="exs">${bt}</div>
+ <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"><button type="button" class="chip" data-exrec="${g}" ${recK.length&&!full?'':'disabled'}>ตัดตามคำแนะนำ${recK.length?' ('+recK.length+')':''}</button><button type="button" class="chip" data-exall="${g}" ${m.ex.length?'':'disabled'}>ใช้ทุกเดือน</button></div>
+ ${full?`<p class="small warn" style="margin:6px 0 0">ใช้อยู่ ${nU} เดือน — สมการต้องใช้ไม่น้อยกว่า ${MIN_N} เดือน จึงตัดเพิ่มไม่ได้</p>`:''}${exMsg[g]?`<p class="small warn" style="margin:6px 0 0">${esc(exMsg[g])}</p>`:''}
+ ${rl?`<p class="small" style="margin:6px 0 0"><b>แนะนำให้ตัด</b> (fit จากทุกเดือนก่อนตัด · r = (y−ŷ)/s, s = √(SSE/(n−k−1))):<br>${rl}</p>`:`<p class="small muted" style="margin:6px 0 0">ไม่มีเดือนที่แนะนำให้ตัด (|r| ≤ ${EX_SIG}σ และ SEC ไม่สูงกว่าเส้นโค้งเกิน ${FLAG_PCT} %)</p>`}
+ ${notes?`<div class="small" style="margin-top:6px"><b>เหตุผลที่ตัด</b> (บันทึกไว้แสดงต่อผู้ตรวจ)</div><div class="exns">${notes}</div>`:''}
+ <p class="small muted" style="margin:6px 0 0">ตัดเฉพาะตอนสร้างสมการฐาน — CUSUM/ผลประหยัดของปีที่ติดตามยังนับทุกเดือน</p></div>`}
 function card(title,unit,key,div){const Y=S.cur,m=model(Y,key,S.fit);
- if(!ok(m))return `<div class="card"><h3 style="font-size:18px">${title}</h3><p class="small warn">⚠ ${esc(m.err)}</p></div>`;
+ if(!ok(m))return `<div class="card"><h3 style="font-size:18px">${title}</h3><p class="small warn">⚠ ${esc(m.err)}</p>${m.cand&&m.cand.length>=MIN_N?exUI(key,m):''}</div>`;
  const sp=split(Y,key,m);if(!sp.n)return `<div class="card"><h3 style="font-size:18px">${title} · ปี ${Y}</h3><p class="small warn">⚠ ปี ${Y} ยังไม่มีเดือนที่กรอกครบ</p></div>`;
  const sh=sp.sh,k=adv(sh),warn=[],lab=m.sel.map(v=>esc(v.lab));
  const pal=['#e08a00','#5b6b7b'],parts=[['ค่าคงที่',sp.cst,'#0f2a4a'],...Object.entries(sp.xp).map(([l,v],j)=>[l,v,pal[j%2]]),['ตามผลผลิต',sp.prod,'#7fd6d6']];
  if(m.b[0]<0)warn.push('ค่าคงที่ติดลบ — สมการใช้แยกพลังงานฐานไม่ได้ ลองลดจำนวนผลผลิตในสมการหรือเพิ่มข้อมูล');
  if(m.n<3*(m.k+1))warn.push(`ข้อมูล ${m.n} เดือน กับ ${m.k+1} สัมประสิทธิ์ (k = ${m.k} ตัวแปร) — น้อยกว่า 3×(k+1) = ${3*(m.k+1)} เดือน ค่าความชันอาจไม่นิ่ง`);
- if(m.r2<0.75)warn.push('R² ต่ำกว่า 0.75 — ตัวแปรในสมการอธิบายการใช้พลังงานได้ไม่ดี — ตรวจข้อมูลผิดปกติหรือเพิ่มตัวแปร');
+ if(m.r2<0.75)warn.push('R² ต่ำกว่า 0.75 — ตัวแปรในสมการอธิบายการใช้พลังงานได้ไม่ดี — ตรวจข้อมูลผิดปกติหรือเพิ่มตัวแปร หรือตัดเดือนผิดปกติในแถบเดือนด้านบนพร้อมบันทึกเหตุผล');
  if(m.dropped.length)warn.push(`ตัวแปรที่เป็นศูนย์ทั้งคอลัมน์ถูกตัดออกจากสมการ: ${m.dropped.map(esc).join(', ')}`);
  m.b.slice(1).forEach((b,j)=>{if(b<0)warn.push(`ค่าความชันของ ${lab[j]} ติดลบ — ตรวจข้อมูลหรือรวมตัวแปร`)});
  if(m.vif.some(v=>v!=null&&(!Number.isFinite(v)||v>10)))warn.push('VIF > 10 — ตัวแปรเคลื่อนไหวตามกันมาก สัมประสิทธิ์ไม่นิ่ง ควรเลือกตัวแทนตัวเดียว');
  if(m.p.slice(1).some(p=>p>0.05))warn.push('p-value > 0.05 — ตัวแปรนั้นอาจไม่มีผลจริง พิจารณาตัดออก');
  const col={base:'#0f2a4a',var:'#12a4a4',both:'#e08a00'}[k];
- return `<div class="card"><h3 style="font-size:18px">${title} · ปี ${Y}</h3><p class="small muted" style="margin:2px 0 0">สมการจากข้อมูล ${m.yrs.join(' + ')} (${m.n} เดือน)</p>
+ return `<div class="card"><h3 style="font-size:18px">${title} · ปี ${Y}</h3><p class="small muted" style="margin:2px 0 0">สมการจากข้อมูล ${m.yrs.join(' + ')} (${m.n} เดือน)</p>${(I=>(I.use?`<p class="small warn" style="margin:2px 0 0">${esc(I.use)}</p>`:'')+(I.ex?`<p class="small" style="margin:2px 0 0;color:#9a5a00">✂ ${esc(I.ex)}</p>`:'')+(I.r2?`<p class="small" style="margin:2px 0 0"><b>${esc(I.r2)}</b></p>`:''))(exInfo(m,key))}
  <div class="eq" style="font-size:20px">${unit}/เดือน = ${f(m.b[0]/div)}${m.b.slice(1).map((b,j)=>` ${b<0?'−':'+'} ${f(Math.abs(b)/div,m.sel[j].kind==='p'?1:0)} × ${lab[j]}`).join('')}</div>
  <div class="stk" style="height:26px">${parts.map(([l,v,c])=>`<i title="${esc(l)}" style="width:${Math.max(0,v/sp.tot*100).toFixed(2)}%;background:${c}"></i>`).join('')}</div>
  <div class="lg" style="margin-top:6px">${parts.map(([l,v,c])=>`<span><i style="background:${c}"></i>${esc(l)} ${f(v/sp.tot*100,1)} %</span>`).join('')}</div>
@@ -624,6 +680,7 @@ function card(title,unit,key,div){const Y=S.cur,m=model(Y,key,S.fit);
  <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="kpi"><div class="num" style="font-size:24px">${f(m.r2,4)}</div><div class="small">R²</div></div><div class="kpi"><div class="num" style="font-size:24px">${f(m.cv,1)} %</div><div class="small">CV(RMSE)</div></div><div class="kpi"><div class="num" style="font-size:24px">${m.n}</div><div class="small">เดือนที่ใช้</div></div></div>
  <div class="scroll" style="margin-top:8px"><table class="small"><thead><tr><th>ตัวแปร</th><th class="r">สัมประสิทธิ์</th><th class="r">p-value</th><th class="r">VIF</th></tr></thead><tbody><tr><td>ค่าคงที่</td><td class="r">${f(m.b[0],2)}</td><td class="r">${pF(m.p[0])}</td><td class="r">—</td></tr>${m.sel.map((v,j)=>`<tr><td>${esc(v.lab)}</td><td class="r">${f(m.b[j+1],4)}</td><td class="r">${pF(m.p[j+1])}</td><td class="r">${vF(m.vif[j+1])}</td></tr>`).join('')}</tbody></table></div>
  <p class="small muted" style="margin:4px 0 0">CV(RMSE) = √(SSE/(n−k−1)) ÷ ค่าเฉลี่ย · หน่วยสัมประสิทธิ์ในตาราง: ${VK(key)==='ht'?'MJ':'kWh'} ต่อหน่วยตัวแปร</p>
+ ${exUI(key,m)}
  <div class="rec" style="background:var(--soft);border-left:6px solid ${col}"><b style="color:${col}">${ADV[k][0]}</b> ${GUIDE}<div class="small" style="margin-top:4px">${ADV[k][1]}</div></div>
  ${warn.map(w=>`<p class="small warn" style="margin:8px 0 0">⚠ ${w}</p>`).join('')}</div>`}
 function ana(){yrbar('yrbar2');const Y=S.cur,a=yearSum(Y),kE=KE(),kH=KH(),law=VW()==='law',me=model(Y,kE,S.fit),mh=model(Y,kH,S.fit);
@@ -636,6 +693,19 @@ function ana(){yrbar('yrbar2');const Y=S.cur,a=yearSum(Y),kE=KE(),kH=KH(),law=VW
  $('histBars').innerHTML=H.map(([y,s])=>{const v=[[s.elBuy*3.6,'#0f2a4a'],[s.elNF*3.6,'#7fd6d6'],[s.fos,'#d1495b'],[s.ren,'#1e9e5a']],t=v.reduce((q,x)=>q+x[0],0)||1;return `<div class="hb"><b>${y}</b><div class="stk" style="width:${(t/mx*100).toFixed(1)}%">${v.map(([x,c])=>`<i style="width:${(x/t*100).toFixed(2)}%;background:${c}"></i>`).join('')}</div><span class="small r">หมุนเวียน ${f(s.ren/(s.heat||1)*100,0)} % ของเชื้อเพลิง</span></div>`}).join('');
  charts()}
 $('fitBox').onclick=e=>{const b=e.target.closest('button');if(b){S.fit=b.dataset.fit;refresh()}};
+/* ตัด/คืนเดือนในสมการ · เหตุผลเริ่มต้นจากคำแนะนำของการ์ด */
+const keyOfG=g=>g==='ht'?KH():KE();
+function exSet(g,k,on){const L=S.excl[g];if(on){if(!L.includes(k)){L.push(k);L.sort()}const m=model(S.cur,keyOfG(g),S.fit),r=m&&m.rec&&m.rec[k];if(!S.exclNote[g+'|'+k])S.exclNote[g+'|'+k]=r?r.why.join(' · '):''}
+ else{S.excl[g]=L.filter(x=>x!==k);delete S.exclNote[g+'|'+k]}}
+$('anaCards').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
+ if(b.dataset.ex){const[g,k]=b.dataset.ex.split('|');const m=model(S.cur,keyOfG(g),S.fit),on=!S.excl[g].includes(k);
+  if(on&&m.cand&&m.cand.length-m.ex.length<=MIN_N){exMsg[g]=`ตัดเพิ่มไม่ได้ — สมการต้องใช้ไม่น้อยกว่า ${MIN_N} เดือน`;ana();return}
+  exMsg[g]='';exSet(g,k,on);refresh();return}
+ if(b.dataset.exrec){const g=b.dataset.exrec,m=model(S.cur,keyOfG(g),S.fit);if(!m.cand)return;let nU=m.cand.length-m.ex.length;const skip=[];
+  Object.keys(m.rec).filter(k=>!m.ex.includes(k)).sort((a,c)=>m.rec[c].sc-m.rec[a].sc).forEach(k=>{if(nU>MIN_N){exSet(g,k,true);nU--}else skip.push(k)});
+  exMsg[g]=skip.length?`ไม่ได้ตัด ${mList(skip)} — สมการต้องใช้ไม่น้อยกว่า ${MIN_N} เดือน`:'';refresh();return}
+ if(b.dataset.exall){const g=b.dataset.exall,m=model(S.cur,keyOfG(g),S.fit);(m.cand||[]).forEach(k=>exSet(g,k,false));exMsg[g]='';refresh()}});
+$('anaCards').addEventListener('change',e=>{const n=e.target.dataset.exn;if(!n)return;S.exclNote[n]=e.target.value.trim().slice(0,200);refresh()});
 
 /* ---------- กราฟพลังงาน/SEC กับผลผลิตรายเดือน ---------- */
 const YC={'ปีปัจจุบัน':'#12a4a4','ปีก่อนหน้า':'#0f2a4a','ปีฐาน':'#7b4fc9'},FLAGC='#f07c00',FLAG_PCT=10;
@@ -688,7 +758,7 @@ function charts(){const c=S.chart;if(c.p==='all'?!sameU():!(+c.p<S.products.leng
  chSvg($('chS'),GS.map(g=>({P:g.pts.map(p=>({x:p.x,v:p.sec})),ext:g.cur.map(q=>q[1])})),xl,`SEC ${en} ${su}`,(X,Y)=>GS.map(g=>(g.cur.length?`<polyline fill="none" stroke="${g.col}" stroke-width="2" stroke-dasharray="6 4" opacity=".85" points="${g.cur.map(q=>X(q[0]).toFixed(1)+','+Y(q[1]).toFixed(1)).join(' ')}"/>`:'')+g.pts.map(p=>`<circle cx="${X(p.x)}" cy="${Y(p.sec)}" r="${p.flag?6:5}" fill="${g.col}" fill-opacity=".85" stroke="${p.flag?FLAGC:'#fff'}" stroke-width="${p.flag?3:1}" data-y="${p.Y}" data-m="${p.i}"${p.flag?' data-flag="1"':''}><title>ปี ${p.Y} ${MON[p.i]} · x = ${f(p.x,1)} ${esc(u)} · SEC = ${fS(p.sec)} ${esc(su)}${p.exp?` · เส้นโค้ง ${fS(p.exp)}`:''}${p.flag?' · สูงกว่าเส้นโค้งเกิน '+FLAG_PCT+' %':''}</title></circle>`).join('')).join(''));
  $('chLgS').innerHTML=GS.slice().reverse().map(g=>`<span><i style="background:${g.col};border-radius:50%"></i>${g.role} ${g.Y}${g.fit?` · SEC = ${fS(g.fit.a*k)}/x ${g.fit.b<0?'−':'+'} ${fS(Math.abs(g.fit.b*k))}`:''}</span>`).join('')+`<span><i style="background:#fff;border:3px solid ${FLAGC};border-radius:50%;width:8px;height:8px"></i>SEC สูงกว่าเส้นโค้งปีเดียวกันเกิน ${FLAG_PCT} %</span>`;
  $('chNoteS').innerHTML=`SEC = ${en} ÷ ผลผลิต (${esc(su)}) · เส้นประ = เส้นโค้งคาดการณ์ SEC = a/x + b จากเส้นแนวโน้มกราฟ 1 ปีเดียวกัน — ผลิตมาก SEC ลดลงเพราะพลังงานส่วน a ถูกเฉลี่ยบนผลผลิตมากขึ้น`;
- $('chFlag').innerHTML=`<b>เดือนที่ควรตรวจ</b> (SEC สูงกว่าเส้นโค้งปีเดียวกันเกิน ${FLAG_PCT} % · ${GUIDE}): `+(flags.length?flags.sort((p,q)=>q[2]-p[2]).map(([g,p,d])=>`<span style="color:#9a5a00;font-weight:600">${MON[p.i]} ${p.Y}</span> (+${f(d,1)} %)`).join(' · '):'<span class="muted">ไม่มี</span>')}
+ $('chFlag').innerHTML=`<b>เดือนที่ควรตรวจ</b> (SEC สูงกว่าเส้นโค้งปีเดียวกันเกิน ${FLAG_PCT} % · ${GUIDE}): `+(flags.length?flags.sort((p,q)=>q[2]-p[2]).map(([g,p,d])=>`<span style="color:#9a5a00;font-weight:600">${MON[p.i]} ${p.Y}</span> (+${f(d,1)} %)`).join(' · ')+' <span class="muted">— ตรวจสาเหตุ หรือตัดเดือนออกจากสมการในการ์ดสมการด้านบนพร้อมบันทึกเหตุผล</span>':'<span class="muted">ไม่มี</span>')}
 $('chCtl').onclick=e=>{const b=e.target.closest('button[data-ck]');if(!b)return;S.chart[b.dataset.ck]=b.dataset.cv;charts();persist()};
 new ResizeObserver(()=>{if(!$('v-ana').hidden)charts()}).observe($('chE'));
 
@@ -761,7 +831,9 @@ function dash(){const ys=RY(),Y=String(S.yr.cur),P=String(+Y-1),Bs=String(S.yr.b
  {const nb=s=>s.tot>0?(s.tot-s.law)/s.tot*100:NaN,y1=nb(a);let w=null;for(const[yy,s]of[[P,b],[Bs,bb]]){const y0=nb(s);if(Number.isFinite(y1)&&Number.isFinite(y0)&&Math.abs(y1-y0)>NFB_PT&&(!w||Math.abs(y1-y0)>Math.abs(w[2]-w[1])))w=[yy,y0,y1]}
   if(w)add(2,`สัดส่วนพลังงานที่ไม่ได้ซื้อเปลี่ยนจาก ${f(w[1],1)} % (ปี ${w[0]}) เป็น ${f(w[2],1)} % (ปี ${Y}) — ผลประหยัดตามกฎหมายอาจมาจากการเปลี่ยนแหล่งพลังงาน ดูมุมมองบริหารจัดการประกอบ (เกณฑ์ต่างกันเกิน ${NFB_PT} จุด: ค่าแนวทางของเครื่องมือ)`,'ana')}
  for(const[k,n]of[[KE(),'ไฟฟ้า'],[KH(),'ความร้อน']]){const m=model(Y,k,S.fit);if(!ok(m)){if(a.nf>=6)add(2,`สมการ${n}: ${m.err}`,'ana');continue}const B=baseSh(Y,k);if(!B)continue;const s=B.sh,g=adv(s);
-  if(m.r2<0.75)add(2,`สมการ${n} R² ${f(m.r2,2)} ต่ำ — ตรวจเดือนผิดปกติในกราฟ SEC แท็บวิเคราะห์ หรือเพิ่ม/ตัดตัวแปร ก่อนใช้พิสูจน์ผลประหยัด`,'ana');
+  if(m.r2<0.75)add(2,`สมการ${n} R² ${f(m.r2,2)} ต่ำ — ตรวจเดือนผิดปกติในกราฟ SEC แท็บวิเคราะห์ หรือตัดเดือนในการ์ดสมการพร้อมบันทึกเหตุผล หรือเพิ่ม/ตัดตัวแปร ก่อนใช้พิสูจน์ผลประหยัด`,'ana');
+  if(m.miss.length&&m.n<m.yrs.length*12)add(2,`สมการ${n}ใช้ข้อมูล ${m.n} เดือน — เติมข้อมูลเดือนที่ขาด: ${mList(m.miss)} ให้ครบ ${m.yrs.length*12} เดือน`,'data');
+  {const nn=m.ex.filter(x=>!S.exclNote[exG(k)+'|'+x]);if(nn.length)add(2,`สมการ${n}: ตัดเดือน ${mList(nn)} แต่ยังไม่บันทึกเหตุผล — ผู้ตรวจจะถามที่มา`,'ana')}
   add(g==='both'?1:2,`${n}: พลังงานฐาน ${f(s,0)} % → ${ADV[g][0]}`,'ana')}
  if(sv.el!=null&&sv.el<1)add(2,'ไฟฟ้าไม่ลดลงเมื่อปรับฐานผลผลิตแล้ว — ตรวจว่ามาตรการขั้น 5 ทำจริงและยังได้ผล','track');
  if(b.full)S.products.forEach((p,j)=>{if(!a.p[j]||!b.p[j])return;const s1=a[KE()]*num(p.ae)/100/a.p[j],s0=b[KE()]*num(p.ae)/100/b.p[j];if(s0&&s1>s0*1.03)add(2,`SEC ไฟฟ้า ${p.n} เพิ่ม ${f((s1/s0-1)*100,1)} % จากปี ${P}`,'ana')});
@@ -831,7 +903,7 @@ $('trackT').addEventListener('change',e=>{const r=e.target.dataset.tr;if(!r)retu
 function cusumOne(key,svg,noteId,txtId,unit,div){const Y=String(S.yr.cur),B=S.ref==='prev'?String(+Y-1):String(S.yr.base),s=$(svg);
  const m=model(B,key,'12');if(!ok(m)){$(noteId).textContent=`สมการปี ${B}: ${m.err}`;s.innerHTML='';$(txtId).textContent='';return}
  const CU=[0];let t=0,exp=0;for(let i=0;i<12;i++){const d=month(Y,i);if(!okFor(d,key,m.sel))break;const e=pred(m,d);exp+=e;t+=(d[key]-e)/div;CU.push(t)}
- $(noteId).textContent=`${VW()==='law'?(VK(key)==='ht'?'เชื้อเพลิงที่ซื้อ':'ไฟฟ้าที่ซื้อ'):(VK(key)==='ht'?'เชื้อเพลิงทั้งหมด':'ไฟฟ้าทุกแหล่ง')} · ปีปัจจุบัน ${Y} เทียบสมการปี ${B} (R² ${f(m.r2,3)} · สมการจากข้อมูล 12 เดือนของปี ${B}) — เส้นลงต่อเนื่อง = ประหยัดจริง`;
+ $(noteId).textContent=`${VW()==='law'?(VK(key)==='ht'?'เชื้อเพลิงที่ซื้อ':'ไฟฟ้าที่ซื้อ'):(VK(key)==='ht'?'เชื้อเพลิงทั้งหมด':'ไฟฟ้าทุกแหล่ง')} · ปีปัจจุบัน ${Y} เทียบสมการปี ${B} (R² ${f(m.r2,3)} · สมการจากข้อมูล ${m.n} เดือนของปี ${B}) — เส้นลงต่อเนื่อง = ประหยัดจริง`+(m.ex.length?` · สมการฐาน${exInfo(m,key).ex} — เดือนที่ตัดออกใช้เฉพาะตอนสร้างสมการฐาน ปีที่ติดตามยังนับทุกเดือนใน CUSUM`:'');
  $(txtId).innerHTML=CU.length>1?`<b>ผลประหยัดหลังปรับฐานตัวแปร:</b> ${f(-t)} ${unit} (${f(-t*div/exp*100,1)} % ของค่าที่คาดจากสมการ) ใน ${CU.length-1} เดือน`:`ปี ${Y} ยังไม่มีเดือนที่กรอกครบ`;
  const W=s.clientWidth||600,H=240,L=64,R=12,T=16,Bm=30,mn=Math.min(-1,...CU)*1.1,mx=Math.max(1,...CU)*1.1,x=i=>L+(W-L-R)*i/12,y=v=>T+(H-T-Bm)*(mx-v)/(mx-mn);
  let g='';const st=Math.pow(10,Math.floor(Math.log10((mx-mn)/4))),step=st*Math.ceil((mx-mn)/st/5);for(let v=Math.ceil(mn/step)*step;v<=mx;v+=step)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity=".12"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="currentColor" opacity=".7">${Math.abs(v)>=1e4?f(v/1000)+'k':f(v)}</text>`;
@@ -853,6 +925,14 @@ $('cyc').innerHTML=MON.map((m,i)=>`<div style="background:${i<2?'#0f2a4a':i===2?
 
 /* ---------- สรุปรับตรวจ (พิมพ์ได้) ---------- */
 const STL={y:'ครบ',p:'บางส่วน',n:'ยังไม่มี'};
+/* สรุปสมการพลังงาน + เดือนที่ตัดออก (สรุปรับตรวจ: h = HTML, t = ข้อความ) */
+function exSum(mode){const Y=S.cur,rows=[];
+ for(const[k,n]of[[KE(),VW()==='law'?'ไฟฟ้าที่ซื้อ':'ไฟฟ้า (ทุกแหล่ง)'],[KH(),VW()==='law'?'ความร้อนจากเชื้อเพลิงที่ซื้อ':'ความร้อนจากเชื้อเพลิง']]){const m=model(Y,k,S.fit);
+  if(!ok(m)){rows.push([n,m.err,'','']);continue}const I=exInfo(m,k);rows.push([n,`${m.yrs.join(' + ')} · ${m.n} เดือน · R² ${f(m.r2,4)}${I.use?' · '+I.use:''}`,I.ex||'ไม่ได้ตัดเดือน',I.r2||''])}
+ const other=['el','ht'].flatMap(g=>S.excl[g].map(x=>[g,x])).filter(([g,x])=>{const m=model(Y,g==='ht'?KH():KE(),S.fit);return !(m.cand||[]).includes(x)});
+ const ot=other.length?'เดือนที่ตัดในปีอื่น (ใช้กับสมการฐานปีนั้น): '+other.map(([g,x])=>`${g==='ht'?'ความร้อน':'ไฟฟ้า'} ${mLab(x)}${S.exclNote[g+'|'+x]?' ('+S.exclNote[g+'|'+x]+')':''}`).join(' · '):'';
+ if(mode==='t')return `สมการพลังงาน ปี ${Y} (${VTXT[VW()]})\n`+rows.map(r=>`  ${r[0]}: ${r[1]}\n    ${r[2]}${r[3]?' · '+r[3]:''}`).join('\n')+(ot?'\n  '+ot:'');
+ return `<h3 style="font-size:17px">สมการพลังงาน ปี ${Y} และเดือนที่ตัดออก (มุมมอง${VTXT[VW()]})</h3><div class="scroll"><table><thead><tr><th>สมการ</th><th>ข้อมูลที่ใช้</th><th>เดือนที่ตัดออก (เหตุผล)</th><th>R² ก่อน → หลัง</th></tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)||'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${ot?`<p class="small">${esc(ot)}</p>`:''}<p class="small muted">เกณฑ์แนะนำให้ตัด |r| &gt; ${EX_SIG}σ หรือ SEC สูงกว่าเส้นโค้ง &gt; ${FLAG_PCT} % ${GUIDE} · ตัดเฉพาะตอนสร้างสมการฐาน</p>`}
 function summaryHTML(){const all=S.steps.flatMap(s=>s.it),v=ermEval(),ys=RY();
  const tb=(h,rows)=>`<div class="scroll"><table><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')||`<tr><td colspan="${h.length}" class="muted">—</td></tr>`}</tbody></table></div>`;
  return `<h2 style="font-size:22px">สรุปความพร้อมรับตรวจ — ${esc(S.fac.name||'(ยังไม่ระบุชื่อ)')} (${esc(S.fac.type)})</h2>
@@ -863,6 +943,7 @@ function summaryHTML(){const all=S.steps.flatMap(s=>s.it),v=ermEval(),ys=RY();
  <p class="small">${v.big?'ขนาดใหญ่ (ต้องมี ≥ 2 คน และ ผอส./สอบผ่าน ≥ 1 คน)':'ขนาดเล็กกว่าเกณฑ์ (ต้องมี ≥ 1 คน)'} · ${v.R.map(([o,t])=>(o?'✔ ':'✘ ')+esc(t)).join(' · ')}</p>
  <h3 style="font-size:17px">การใช้พลังงาน (ตามกฎหมาย = เฉพาะที่ซื้อ · ใช้ทั้งหมด = รวมที่ไม่ได้ซื้อ)</h3>
  ${tb(['ปี','ไฟฟ้าซื้อ kWh','ไฟฟ้าผลิตเอง kWh','เชื้อเพลิง ล้าน MJ','หมุนเวียน %','ตามกฎหมาย ล้าน MJ','ใช้ทั้งหมด ล้าน MJ','เดือนครบ'],ys.map(y=>{const s=yearSum(y);return `<tr><td>${y} ${roleOf(y)}</td><td class="r">${f(s.elBuy)}</td><td class="r">${f(s.elAll-s.elBuy)}</td><td class="r">${f(s.heat/1e6,2)}</td><td class="r">${f(s.ren/(s.heat||1)*100,0)}</td><td class="r"><b>${f(s.law/1e6,2)}</b></td><td class="r"><b>${f(s.tot/1e6,2)}</b></td><td class="r">${s.nf}/12</td></tr>`}))}
+ ${exSum('h')}
  ${S.steps.map((s,k)=>`<h3 style="font-size:17px">ขั้นที่ ${k+1} ${s.t} — ${pct(s)} %</h3><p class="small muted" style="margin:0">${esc(s.n)}</p>${tb(['รายการ','สถานะ','หลักฐาน','ระดับ'],s.it.map(i=>`<tr><td>${esc(i[0])}</td><td><span class="tag ${i[2]==='y'?'tr':i[2]==='p'?'tm':'tf'}">${STL[i[2]]}</span></td><td>${esc(i[1])||'—'}</td><td>${SEV(i[3])}</td></tr>`))}`).join('')}
  <h3 style="font-size:17px">แผนอนุรักษ์พลังงาน ปี ${planYear()}</h3>
  ${tb(['รหัส','มาตรการ','ผลประหยัด','บาท/ปี','ลงทุน','คืนทุน','ช่วงเวลา','ผู้รับผิดชอบ','สถานะ/ผลจริง'],allPlan().map(([g,p])=>{const t=S.track[p.id]||{};return `<tr><td>${esc(p.id)}</td><td>${esc(p.n)}</td><td class="r">${f(num(p.sv))} ${g==='el'?'kWh':'MJ'}</td><td class="r">${f(num(p.bt))}</td><td class="r">${f(num(p.inv))}</td><td class="r">${num(p.bt)?f(num(p.inv)/num(p.bt),2):'—'}</td><td>${esc(p.st)}–${esc(p.en)}</td><td>${esc(p.own)}</td><td>${(TST.find(x=>x[0]===(t.st||'wait'))||TST[0])[1]}${t.act!==''&&t.act!=null?' · '+f(num(t.act)):''}</td></tr>`}))}
@@ -870,7 +951,7 @@ function summaryHTML(){const all=S.steps.flatMap(s=>s.it),v=ermEval(),ys=RY();
  ${tb(['หลักสูตร/กิจกรรม','กลุ่มเป้าหมาย','ระยะเวลา','ผู้รับผิดชอบ'],S.train.map(r=>`<tr><td>${esc(r.c)}</td><td>${esc(r.g)}</td><td>${esc(r.d)}</td><td>${esc(r.own)}</td></tr>`))}
  <p class="small muted">เครื่องมือช่วยเตรียมความพร้อม ไม่ใช่การรับรองผล — ผลการตรวจสอบเป็นของผู้ตรวจสอบพลังงานที่ได้รับใบอนุญาต · Triple E Energy Tools</p>`}
 function summaryText(){const all=S.steps.flatMap(s=>s.it);
- return `สรุปความพร้อมรับตรวจ — ${S.fac.name} (${S.fac.type})\nคะแนนความพร้อม ${scoreAll()}/100 · ครบ ${all.filter(i=>i[2]==='y').length} · บางส่วน ${all.filter(i=>i[2]==='p').length} · ยังไม่มี ${all.filter(i=>i[2]==='n').length}\n\nการใช้พลังงาน (ตามกฎหมาย = เฉพาะที่ซื้อ · ใช้ทั้งหมด = รวมที่ไม่ได้ซื้อ เพื่อการวางแผน)\n`+RY().map(y=>{const s=yearSum(y);return `  ${y}: ไฟฟ้าซื้อ ${f(s.elBuy)} kWh · ผลิตเอง ${f(s.elAll-s.elBuy)} kWh · เชื้อเพลิง ${f(s.heat/1e6,2)} ล้าน MJ (หมุนเวียน ${f(s.ren/(s.heat||1)*100,0)} %) · ตามกฎหมาย (ซื้อ) ${f(s.law/1e6,2)} ล้าน MJ · ใช้ทั้งหมด ${f(s.tot/1e6,2)} ล้าน MJ`}).join('\n')+'\n\n'+S.steps.map((s,k)=>`ขั้นที่ ${k+1} ${s.t} — ${pct(s)} %\n`+s.it.map(i=>`  [${STL[i[2]]}] ${i[0]}${i[1]?' · หลักฐาน: '+i[1]:''}`).join('\n')).join('\n\n')}
+ return `สรุปความพร้อมรับตรวจ — ${S.fac.name} (${S.fac.type})\nคะแนนความพร้อม ${scoreAll()}/100 · ครบ ${all.filter(i=>i[2]==='y').length} · บางส่วน ${all.filter(i=>i[2]==='p').length} · ยังไม่มี ${all.filter(i=>i[2]==='n').length}\n\nการใช้พลังงาน (ตามกฎหมาย = เฉพาะที่ซื้อ · ใช้ทั้งหมด = รวมที่ไม่ได้ซื้อ เพื่อการวางแผน)\n`+RY().map(y=>{const s=yearSum(y);return `  ${y}: ไฟฟ้าซื้อ ${f(s.elBuy)} kWh · ผลิตเอง ${f(s.elAll-s.elBuy)} kWh · เชื้อเพลิง ${f(s.heat/1e6,2)} ล้าน MJ (หมุนเวียน ${f(s.ren/(s.heat||1)*100,0)} %) · ตามกฎหมาย (ซื้อ) ${f(s.law/1e6,2)} ล้าน MJ · ใช้ทั้งหมด ${f(s.tot/1e6,2)} ล้าน MJ`}).join('\n')+'\n\n'+exSum('t')+'\n\n'+S.steps.map((s,k)=>`ขั้นที่ ${k+1} ${s.t} — ${pct(s)} %\n`+s.it.map(i=>`  [${STL[i[2]]}] ${i[0]}${i[1]?' · หลักฐาน: '+i[1]:''}`).join('\n')).join('\n\n')}
 function report(){$('printArea').innerHTML=summaryHTML()}
 
 /* ---------- ไฟล์งาน / จำค่า ---------- */
