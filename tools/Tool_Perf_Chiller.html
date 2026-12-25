@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>สมรรถนะระบบน้ำเย็น (Chiller) และการปล่อยก๊าซเรือนกระจก | Triple E Energy Tools</title>
+<meta name="description" content="คำนวณ TR, kW/TR, COP, EER, heat balance, ค่าแก้สู่สภาวะอ้างอิง, ค่ายอมรับ, ความไม่แน่นอน, kW/TR ทั้ง plant และก๊าซเรือนกระจกของเครื่องทำน้ำเย็น ทั้งการทดสอบเพื่อตรวจรับและสมรรถนะขณะใช้งานจริง">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@600&family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="../lib/te-core.js?v=20261208f"></script>
+<script src="../lib/te-perf.js?v=20261225a"></script>
+<script src="../lib/te-perf-chl.js?v=20261225a"></script>
+</head>
+<body>
+<script>
+(function(){
+var F=TEP.fmt,ok=function(x){return typeof x==='number'&&isFinite(x);};
+var air=function(v){return v.cool==='air';},wat=function(v){return v.cool!=='air';};
+var plant=function(v,m){return m==='B'&&v.srcB==='plant';},np=function(v,m){return !plant(v,m);};
+var tabled=function(v,m,l){return m==='A'?l===2&&v.srcA==='rows':v.srcB!=='avg';};
+var avg=function(v,m,l){return !tabled(v,m,l);};
+var both=function(){var a=[].slice.call(arguments);return function(v,m,l){return a.every(function(f){return f(v,m,l);});};};
+var B=function(v,m){return m==='B';};
+var TA='T<sub>amb</sub>';
+var sections=[
+ {t:'เครื่องและวิธีกรอกข้อมูล',fields:[
+  {id:'cool',l:'การระบายความร้อนและมอเตอร์',t:'sel',opts:[['wh','น้ำ · มอเตอร์แบบปิด'],['wo','น้ำ · มอเตอร์แบบเปิด'],['air','อากาศ']],h:'ใช้เลือกสมการ heat balance (ตารางที่ 20)'},
+  {id:'comp',l:'ชนิดคอมเพรสเซอร์',t:'sel',opts:[['cf','Centrifugal ความเร็วคงที่'],['vsd','Centrifugal VSD'],['sc','Screw'],['ot','อื่น ๆ / ใช้ curve ของเครื่อง']],h:'ใช้เลือกตัวคูณภาระบางส่วนและเกณฑ์เปรียบเทียบ'},
+  {id:'ref',l:'สารทำความเย็น',t:'sel',opts:['R-134a','R-513A','R-1234ze(E)','R-1233zd(E)','R-123','R-22','R-410A','R-32','R-407C','R-717'].map(function(x){return [x,x];}),h:'อ่านจากป้ายเครื่อง ใช้กับอุณหภูมิอิ่มตัวและ GWP'},
+  {id:'cap',l:'ความสามารถทำความเย็นพิกัด ต่อเครื่อง',u:'TR',k:'design',min:10,max:5000,h:'โหมด A ใส่ค่ารับประกัน TR<sub>guar</sub>'},
+  {id:'dTFL',l:'ΔT<sub>FL</sub> ผลต่างอุณหภูมิน้ำเย็นออกแบบที่ภาระเต็ม',u:'K',k:'design',d:5.5,min:4,max:10,show:np,h:'CHWR − CHWS ที่ค่ารับประกัน'},
+  {id:'fluid',l:'ของไหลในวงจรน้ำเย็น',t:'sel',opts:[['water','น้ำ'],['eg20','เอทิลีนไกลคอล 20%'],['eg30','เอทิลีนไกลคอล 30%'],['eg40','เอทิลีนไกลคอล 40%'],['pg20','โพรพิลีนไกลคอล 20%'],['pg30','โพรพิลีนไกลคอล 30%'],['pg40','โพรพิลีนไกลคอล 40%']],h:'% โดยมวล ต้องวัดความเข้มข้นจริง'},
+  {id:'etaM',l:'ประสิทธิภาพมอเตอร์ η<sub>motor</sub>',u:'%',k:'design',d:95,min:80,max:98,show:both(np,function(v){return v.cool==='wo';}),h:'ความร้อนมอเตอร์แบบเปิดไม่เข้า condenser'},
+  {id:'srcA',m:'A',lv:2,l:'วิธีกรอกค่าที่วัด',t:'sel',opts:[['rows','ตารางค่าเฉลี่ยรายช่วง (ไม่เกิน 16 ช่วง)'],['avg','ค่าเฉลี่ยทั้งคาบ']],h:'แบบตารางให้การ์ดคิดการกระจายและตรวจสภาวะคงตัวให้'},
+  {id:'srcB',m:'B',l:'วิธีกรอกค่าที่วัด',t:'sel',opts:[['hour','ข้อมูลรายชั่วโมง 24 แถว'],['avg','ค่าเฉลี่ยทั้งคาบ'],['plant','plant หลายเครื่อง: เทียบก่อน–หลังแก้ ΔT']],h:'แบบรายชั่วโมงแบ่งช่วงภาระ (bin) ให้'}]},
+ {t:'ค่าที่วัดของ chiller',note:'ใช้ค่าเฉลี่ยหลังเข้าสภาวะคงตัว วัดที่ท่อแยกของเครื่องที่ทดสอบ ไม่ใช่ท่อรวม',fields:[
+  {id:'F1',code:'F1',l:'อัตราไหลน้ำเย็น',u:'L/s',k:'meas',show:avg,h:'m<sup>3</sup>/h × 0.2778 หรือ GPM × 0.06309'},
+  {id:'T1',code:'T1',l:'น้ำเย็นออก (จ่าย) CHWS',u:'°C',k:'meas',min:3,max:15,show:avg,h:'ทั่วไป 6–8 °C'},
+  {id:'T2',code:'T2',l:'น้ำเย็นเข้า (กลับ) CHWR',u:'°C',k:'meas',min:5,max:22,show:avg,h:'ต้องสูงกว่า T1'},
+  {id:'F2',code:'F2',lv:2,l:'อัตราไหลน้ำหล่อเย็น',u:'L/s',k:'meas',show:both(avg,wat),h:'ใช้คิด Q<sub>c</sub> และ heat balance'},
+  {id:'T3',code:'T3',l:'น้ำหล่อเย็นเข้า condenser (ECWT)',u:'°C',k:'meas',min:15,max:36,show:both(avg,wat),h:'ทั่วไป 24–32 °C'},
+  {id:'T4',code:'T4',l:'น้ำหล่อเย็นออก condenser',u:'°C',k:'meas',min:18,max:43,show:both(avg,wat),h:'ต้องสูงกว่า T3'},
+  {id:'Tamb',l:TA+' อุณหภูมิอากาศเข้าคอยล์',u:'°C',k:'meas',min:15,max:46,show:both(avg,air),h:'ค่าเฉลี่ยอย่างน้อย 4 จุดที่ลมเข้าคอยล์'},
+  {id:'W1',code:'W1',l:'กำลังไฟฟ้าของ chiller',u:'kW',k:'meas',show:avg,h:'วัดด้านไฟเข้าของ starter หรือ VFD'},
+  {id:'rowsW',m:'A',lv:2,t:'rows',n:16,l:'ค่าเฉลี่ยรายช่วง (เช่น ทุก 15 นาที)',k:'meas',show:both(tabled,wat),h:'เว้นแถวที่ไม่ใช้ว่างไว้',cols:[{id:'F1',l:'F1',u:'L/s'},{id:'T1',l:'T1',u:'°C'},{id:'T2',l:'T2',u:'°C'},{id:'F2',l:'F2',u:'L/s'},{id:'T3',l:'T3',u:'°C'},{id:'T4',l:'T4',u:'°C'},{id:'W1',l:'W1',u:'kW'}]},
+  {id:'rowsA',m:'A',lv:2,t:'rows',n:16,l:'ค่าเฉลี่ยรายช่วง (เช่น ทุก 5 นาที)',k:'meas',show:both(tabled,air),h:'เว้นแถวที่ไม่ใช้ว่างไว้',cols:[{id:'F1',l:'F1',u:'L/s'},{id:'T1',l:'T1',u:'°C'},{id:'T2',l:'T2',u:'°C'},{id:'W1',l:'W1',u:'kW'},{id:'a1',l:TA+' จุด 1',u:'°C'},{id:'a2',l:'จุด 2',u:'°C'},{id:'a3',l:'จุด 3',u:'°C'},{id:'a4',l:'จุด 4',u:'°C'}]},
+  {id:'dtm',m:'B',l:'ช่วงเวลาต่อแถว',u:'ชม.',k:'set',d:1,min:.05,max:24,show:function(v){return v.srcB==='hour';},h:'รายชั่วโมงใส่ 1'},
+  {id:'hr1',m:'B',lv:1,t:'rows',n:24,l:'ข้อมูลรายชั่วโมงจาก BMS',k:'meas',show:function(v){return v.srcB==='hour';},h:'เครื่องระบายความร้อนด้วยอากาศใส่ '+TA+' ในช่อง T3 และเว้น T4',cols:[{id:'t',l:'เวลา',txt:true},{id:'F1',l:'F1',u:'L/s'},{id:'T1',l:'T1',u:'°C'},{id:'T2',l:'T2',u:'°C'},{id:'T3',l:'T3',u:'°C'},{id:'T4',l:'T4',u:'°C'},{id:'W1',l:'W1',u:'kW'}]},
+  {id:'hr2',m:'B',lv:2,t:'rows',n:24,l:'ข้อมูลรายชั่วโมงจากเครื่องมือสอบเทียบ',k:'meas',show:function(v){return v.srcB==='hour';},h:'เครื่องระบายความร้อนด้วยอากาศใส่ '+TA+' ในช่อง T3 และเว้น F2 กับ T4',cols:[{id:'t',l:'เวลา',txt:true},{id:'F1',l:'F1',u:'L/s'},{id:'T1',l:'T1',u:'°C'},{id:'T2',l:'T2',u:'°C'},{id:'F2',l:'F2',u:'L/s'},{id:'T3',l:'T3',u:'°C'},{id:'T4',l:'T4',u:'°C'},{id:'W1',l:'W1',u:'kW'}]},
+  {id:'lds',code:'% load',l:'ภาระจากหน้าจอเครื่อง',u:'%',k:'meas',opt:true,min:10,max:110,show:np,h:'ใช้ตรวจไขว้กับ TR ที่คำนวณ (±10)'}]},
+ {t:'ข้อมูล plant ปฐมภูมิ-ทุติยภูมิ',m:'B',note:'เทียบ 3 กรณี: ปัจจุบัน → แก้ ΔT และลำดับเครื่อง → เพิ่ม VFD',fields:[
+  {id:'pTR',l:'ภาระความเย็นรวมเฉลี่ย',u:'TR',k:'meas',show:plant,h:'ΣTR-h ÷ ชั่วโมง'},
+  {id:'pN1',l:'จำนวนเครื่องที่เดินปัจจุบัน',u:'เครื่อง',k:'meas',show:plant},
+  {id:'pN2',l:'จำนวนเครื่องหลังแก้ ΔT',u:'เครื่อง',k:'set',show:plant,h:'ต้องรับภาระและน้ำทุติยภูมิได้พอ'},
+  {id:'pdT1',l:'ΔT วงจรทุติยภูมิที่วัดได้',u:'°C',k:'meas',min:1,max:10,show:plant},
+  {id:'pdT2',l:'ΔT ออกแบบ',u:'°C',k:'design',d:5.5,min:4,max:10,show:plant},
+  {id:'pE',l:'ECWT หรือ '+TA+' เฉลี่ย',u:'°C',k:'meas',opt:true,min:15,max:46,show:plant,h:'เว้นว่าง = ใช้ค่าอ้างอิง'},
+  {id:'pF',l:'อัตราไหลปั๊มปฐมภูมิ ต่อเครื่อง',u:'L/s',k:'design',show:plant},
+  {id:'pWp',code:'W2a',l:'กำลังปั๊มปฐมภูมิ ต่อเครื่อง',u:'kW',k:'meas',show:plant},
+  {id:'pFs',l:'อัตราไหลออกแบบของปั๊มทุติยภูมิรวม',u:'L/s',k:'design',show:plant},
+  {id:'pWs',code:'W2b',l:'กำลังออกแบบของปั๊มทุติยภูมิรวม',u:'kW',k:'design',show:plant,h:'มี VFD อยู่แล้ว กำลังแปรตาม (F)<sup>2.5</sup>'},
+  {id:'pW3',code:'W3',l:'กำลังปั๊มน้ำหล่อเย็น ต่อเครื่อง',u:'kW',k:'meas',opt:true,show:plant},
+  {id:'pW4',code:'W4',l:'กำลังพัดลมหอผึ่งน้ำ ต่อเครื่อง',u:'kW',k:'meas',opt:true,show:plant},
+  {id:'pMin',l:'อัตราไหลต่ำสุดของ evaporator',u:'%',k:'set',d:60,min:40,max:100,show:plant,h:'ตามผู้ผลิต'},
+  {id:'pFan',l:'ความเร็วพัดลมหอหลังติด VFD',u:'%',k:'set',d:70,min:30,max:100,show:plant}]},
+ {t:'ค่ารับประกันและกติกาตัดสิน',m:'A',fields:[
+  {id:'gk',l:'ชนิดของค่ารับประกัน',t:'sel',opts:[['kwtr','kW/TR'],['eer','EER'],['cop','COP']]},
+  {id:'gv',l:'ค่ารับประกันที่สภาวะอ้างอิง',k:'design',h:'หน่วยตามชนิดที่เลือก · kW/TR ทั่วไป 0.55–1.4, EER 9–22, COP 2.6–6.5'},
+  {id:'kind',l:'ภาระที่ทดสอบ',t:'sel',opts:[['max','กำลังสูงสุดของเครื่อง (≥ 90%)'],['part','ภาระบางส่วนตามที่ตกลง']],h:'ภาระบางส่วนใช้ค่ารับประกันของจุดนั้น และไม่ตัดสินความสามารถทำความเย็น'},
+  {id:'rule',l:'กติกาตัดสิน (ข้อ 4.5)',t:'sel',opts:[['a','แบบ ก: รวม Tol1 ไม่บวก U'],['b','แบบ ข: ใช้ U ไม่ใช้ Tol1']],h:'แบบ ข ต้องเขียนในสัญญาก่อนทดสอบ'},
+  {id:'tolOn',l:'สัญญาให้ค่ายอมรับ Tol<sub>1</sub>',t:'sel',opts:[['y','ให้ ตามรูปสูตร AHRI 550/590, 551/591'],['n','ไม่ให้ (Tol1 = 0)']],show:function(v){return v.rule!=='b';}},
+  {id:'Umax',l:'U สูงสุดที่ยอมรับ',u:'%',k:'set',d:3,min:1,max:10,h:'ค่าเสนอในคู่มือ 3%'}]},
+ {t:'สภาวะอ้างอิงและความชันแก้ค่า',note:'ใช้ correction curve ของผู้ผลิตก่อนเสมอ ค่าตั้งต้นใช้เมื่อไม่มี curve',fields:[
+  {id:'kwRef',m:'B',l:'kW/TR<sub>ref</sub> อ้างอิงที่ภาระเต็ม',u:'kW/TR',k:'design',opt:true,min:.4,max:1.6,h:'ค่าที่แก้แล้วจากตอนตรวจรับ เว้นว่าง = ไม่คิดค่าคาดหวัง (แบบ plant ต้องกรอก)'},
+  {id:'ECWTr',l:'ECWT<sub>ref</sub>',u:'°C',k:'design',d:29.4,min:24,max:33,show:wat,h:'I-P 29.4 · SI 30.0 · สภาวะ พพ. 32.2'},
+  {id:'Tambr',l:TA+' อ้างอิง',u:'°C',k:'design',d:35,min:27,max:46,show:air},
+  {id:'CHWSr',l:'CHWS<sub>ref</sub>',u:'°C',k:'design',d:6.7,min:4,max:12,show:np,h:'I-P 6.7 · SI 7.0 · สภาวะ พพ. 7.2'},
+  {id:'kE',l:'k<sub>ECWT</sub> ความชันของ kW/TR',u:'% ต่อ °C',k:'set',d:2.3,min:1.8,max:2.8,show:wat},
+  {id:'kT',l:'ความชันของ kW/TR ต่อ '+TA,u:'% ต่อ °C',k:'set',d:3,min:2.5,max:3.5,show:air},
+  {id:'kC',l:'k<sub>CHWS</sub> ความชันของ kW/TR',u:'% ต่อ °C',k:'set',d:0,min:0,max:2,show:np,h:'ทั่วไป 1–2 · ใส่ 0 เมื่อ CHWS ต่างจากอ้างอิงไม่เกิน 0.3 °C'},
+  {id:'kQ',m:'A',l:'k<sub>cap</sub> ความชันของความสามารถทำความเย็น',u:'% ต่อ °C',k:'design',opt:true,min:0,max:2,h:'จาก curve ของผู้ผลิต ไม่มีค่าแนะนำทั่วไป'},
+  {id:'curve',m:'B',t:'rows',n:6,l:'curve ของเครื่องที่ ECWT คงที่ (kW/TR เทียบภาระ 100%)',k:'design',show:function(v){return v.comp==='ot';},h:'เช่น ภาระ 50% ตัวคูณ 0.85 · การ์ดเติมจุด 100% = 1.00 ให้',cols:[{id:'L',l:'ภาระ',u:'%'},{id:'f',l:'ตัวคูณ'}]}]},
+ {t:'ความไม่แน่นอนของเครื่องมือ (k = 2)',note:'ใส่จากใบรับรองหรือผลทวนสอบ ค่าตั้งต้นตามระดับการตรวจวัดในตารางที่ 17 และ 23',fields:[
+  {id:'pair',l:'หัววัด T1 T2',t:'sel',opts:[['p','จับคู่แล้ว'],['s','ไม่ได้จับคู่ (สองตัวแยกกัน)']],show:np},
+  {id:'uF1',lv:1,l:'u<sub>F</sub> อัตราไหล',u:'%',k:'set',d:3,min:.5,max:10,show:np},
+  {id:'uT1',lv:1,l:'u<sub>คู่</sub> หรือ u<sub>T</sub> อุณหภูมิ',u:'°C',k:'set',d:.3,min:.02,max:1,show:np},
+  {id:'uW1',lv:1,l:'u<sub>W</sub> กำลังไฟฟ้า',u:'%',k:'set',d:1.5,min:.2,max:5,show:np},
+  {id:'uF2',lv:2,l:'u<sub>F</sub> อัตราไหล',u:'%',k:'set',d:1.5,min:.5,max:5,show:np,h:'ในท่อ ±1% · clamp-on ±2%'},
+  {id:'uT2',lv:2,l:'u<sub>คู่</sub> หรือ u<sub>T</sub> อุณหภูมิ',u:'°C',k:'set',d:.1,min:.02,max:.5,show:np,h:'Pt100 จับคู่ ±0.05–0.15 °C'},
+  {id:'uW2',lv:2,l:'u<sub>W</sub> กำลังไฟฟ้า',u:'%',k:'set',d:.5,min:.1,max:2,show:np},
+  {id:'uk',m:'A',l:'ความไม่แน่นอนของความชันแก้ค่า',u:'% ต่อ °C',k:'set',d:.5,min:0,max:2},
+  {id:'sMan',m:'A',l:'ส่วนเบี่ยงเบนมาตรฐานของ kW/TR รายช่วง',u:'%',k:'meas',opt:true,min:0,max:10,show:avg,h:'ใช้คิด u<sub>rand</sub> = 2s/√n'},
+  {id:'nMan',m:'A',l:'จำนวนช่วงข้อมูล n',k:'meas',opt:true,min:2,max:500,show:avg}]},
+ {t:'อุปกรณ์ส่วนควบ',note:'ใช้คิด kW/TR ของ plant ใส่กำลังเฉลี่ยของคาบ ช่องที่เว้นว่างนับเป็น 0',fields:[
+  {id:'W2a',code:'W2a',l:'ปั๊มน้ำเย็นปฐมภูมิ',u:'kW',k:'meas',opt:true,show:np},
+  {id:'W2b',code:'W2b',l:'ปั๊มน้ำเย็นทุติยภูมิ',u:'kW',k:'meas',opt:true,show:np},
+  {id:'W3',code:'W3',l:'ปั๊มน้ำหล่อเย็น',u:'kW',k:'meas',opt:true,show:both(np,wat)},
+  {id:'W4',code:'W4',l:'พัดลมหอผึ่งน้ำ',u:'kW',k:'meas',opt:true,show:both(np,wat)},
+  {id:'Twb',code:'T<sub>wb</sub>',l:'กระเปาะเปียกที่ลมเข้าหอ',u:'°C',k:'meas',opt:true,min:10,max:32,show:both(np,wat),h:'Level 1 ใช้สถานีอากาศได้ · Level 2 วัดเอง'},
+  {id:'sys',m:'B',l:'ระบบจ่ายน้ำเย็น',t:'sel',opts:[['3w','ปฐมภูมิไหลคงที่ วาล์ว 3 ทาง'],['ps','ปฐมภูมิ-ทุติยภูมิ'],['vp','ปฐมภูมิไหลแปรผัน']],show:np,h:'ใช้แปลความหมายของ ΔT ต่ำ (ตารางที่ 8)'},
+  {id:'vMin',m:'B',l:'ถ้าไหลแปรผัน: อัตราไหลปั๊มปฐมภูมิ',u:'%',k:'set',opt:true,min:40,max:100,show:both(np,wat),h:'ไม่ต่ำกว่าขีดต่ำสุดของ evaporator เช่น 60'},
+  {id:'vFan',m:'B',l:'ถ้าไหลแปรผัน: ความเร็วพัดลมหอ',u:'%',k:'set',opt:true,min:30,max:100,show:both(np,wat),h:'เช่น 70'},
+  {id:'W4d',m:'B',l:'กำลังพัดลมหอเต็มพิกัด',u:'kW',k:'design',opt:true,show:both(np,wat),h:'กรอกครบ 3 ช่องนี้เพื่อดูผลของ VFD'}]},
+ {t:'วงจรสารทำความเย็น',lv:2,note:'ใส่ความดันสัมบูรณ์ (เกจ + 1.013 bar) การ์ดหาอุณหภูมิอิ่มตัวจากตารางที่ 40 ให้ ถ้าวัดหรืออ่านอุณหภูมิอิ่มตัวได้ให้ใส่ตรง',fields:[
+  {id:'Pe',code:'P<sub>evap</sub>',l:'ความดันด้านระเหย',u:'bar abs',k:'meas',opt:true,show:np},
+  {id:'Pc',code:'P<sub>cond</sub>',l:'ความดันด้านควบแน่น',u:'bar abs',k:'meas',opt:true,show:np},
+  {id:'Tes',l:'T<sub>evap,sat</sub> (ใส่ตรง)',u:'°C',k:'meas',opt:true,min:-5,max:15,show:np},
+  {id:'Tcs',l:'T<sub>cond,sat</sub> (ใส่ตรง)',u:'°C',k:'meas',opt:true,min:20,max:65,show:np},
+  {id:'Tsuc',code:'T<sub>suction</sub>',l:'ท่อดูด',u:'°C',k:'meas',opt:true,show:np},
+  {id:'Tliq',code:'T<sub>liquid</sub>',l:'ท่อของเหลว',u:'°C',k:'meas',opt:true,show:np},
+  {id:'Tdis',code:'T<sub>discharge</sub>',l:'ท่ออัด',u:'°C',k:'meas',opt:true,min:30,max:120,show:np,h:'บันทึกเป็นค่าฐาน'},
+  {id:'rTR',m:'B',l:'TR ขณะวัดวงจร',u:'TR',k:'meas',opt:true,show:np,h:'เว้นว่าง 4 ช่องนี้ = ใช้ค่าเฉลี่ยคาบ'},
+  {id:'rW1',m:'B',l:'W1 ขณะวัดวงจร',u:'kW',k:'meas',opt:true,show:np},
+  {id:'rT1',m:'B',l:'T1 ขณะวัดวงจร',u:'°C',k:'meas',opt:true,show:np},
+  {id:'rT4',m:'B',l:'T4 ขณะวัดวงจร',u:'°C',k:'meas',opt:true,show:both(np,wat)}]},
+ {t:'ค่าฐานจากตอนตรวจรับ',m:'B',note:'กรอกเมื่อมีผลตรวจรับของเครื่องเดียวกัน ใช้แยกผลของคราบและตรวจนัยสำคัญของส่วนต่าง',fields:[
+  {id:'bTR',l:'TR ตอนตรวจรับ',u:'TR',k:'design',opt:true,show:np},
+  {id:'bW1',l:'W1 ตอนตรวจรับ',u:'kW',k:'design',opt:true,show:np},
+  {id:'bF1',l:'F1 ตอนตรวจรับ',u:'L/s',k:'design',opt:true,show:np},
+  {id:'bdT',l:'ΔT ตอนตรวจรับ',u:'°C',k:'design',opt:true,show:np},
+  {id:'bU',l:'U ของผลตรวจรับ',u:'%',k:'design',opt:true,min:.5,max:15,show:np},
+  {id:'bAc',lv:2,l:'approach condenser ตอนตรวจรับ',u:'K',k:'design',opt:true,min:.3,max:4,show:both(np,wat)},
+  {id:'bAe',lv:2,l:'approach evaporator ตอนตรวจรับ',u:'K',k:'design',opt:true,min:.3,max:4,show:np}]},
+ {t:'IPLV / NPLV จากห้องปฏิบัติการ',m:'A',lv:2,note:'ไม่ใช่ค่าที่วัดภาคสนาม กรอกเมื่อมีผลทดสอบจากโรงงานผู้ผลิต หน่วยเดียวกับค่ารับประกัน',fields:[
+  {id:'iA',l:'A ที่ภาระ 100%',k:'design',opt:true},{id:'iB',l:'B ที่ภาระ 75%',k:'design',opt:true},{id:'iC',l:'C ที่ภาระ 50%',k:'design',opt:true},{id:'iD',l:'D ที่ภาระ 25%',k:'design',opt:true},
+  {id:'iG',l:'IPLV หรือ NPLV ที่รับประกัน',k:'design',opt:true,h:'เทียบด้วย Tol<sub>2</sub>'}]},
+ {t:'ก๊าซเรือนกระจก',fields:[
+  {id:'hrs',l:'ชั่วโมงเดินเครื่องต่อปี',u:'ชม./ปี',k:'set',opt:true,min:100,max:8784,h:'เว้นว่าง = แสดงเฉพาะค่าต่อ TR-h'},
+  {id:'EFc',l:'EF ไฟฟ้า สำหรับ CFO ขอบเขต 2',u:'kgCO<sub>2</sub>e/kWh',k:'set',d:.475,min:.3,max:.7,h:'อบก. ฉบับ ม.ค. 2569 ตรวจค่าล่าสุดก่อนใช้'},
+  {id:'EFt',l:'EF ไฟฟ้า สำหรับโครงการ T-VER',u:'kgCO<sub>2</sub>e/kWh',k:'set',d:.4682,min:.3,max:.7,h:'ประกาศ อบก. 28 พ.ค. 2568 ใช้กับผลประหยัดเท่านั้น'},
+  {id:'rAdd',l:'สารทำความเย็นที่เติมทั้งปี',u:'kg/ปี',k:'meas',opt:true,min:0,h:'จากบันทึกซ่อมบำรุง'},
+  {id:'rRec',l:'สารทำความเย็นที่ดูดกลับ',u:'kg/ปี',k:'meas',opt:true,min:0,h:'เติมสุทธิ = เติม − ดูดกลับ'},
+  {id:'ar',l:'ชุดค่า GWP',t:'sel',opts:[['ar5','AR5 (รายงาน อบก.)'],['ar6','AR6']]},
+  {id:'gwpO',l:'GWP กำหนดเอง',k:'set',opt:true,min:0,max:15000,h:'เว้นว่าง = ใช้ตารางที่ 38'}]}
+];
+
+/* ภาพแท่งแนวนอน กว้าง 320 หน่วย ตัวอักษร 13 */
+function bars(title,rows,unit,d,lim){
+  var mx=Math.max.apply(null,rows.map(function(r){return r.v;}).concat(lim||[]))*1.02,y=44,s='';
+  rows.forEach(function(r){var x=0,w;s+='<text x="0" y="'+y+'" fill="#33475b">'+r.l+'</text><text x="320" y="'+y+'" text-anchor="end" font-weight="600" fill="#0f2a4a">'+F(r.v,d)+(r.n||'')+'</text>';
+    (r.p||[[r.v,r.c]]).forEach(function(q){w=q[0]/mx*320;s+='<rect x="'+x.toFixed(1)+'" y="'+(y+5)+'" width="'+Math.max(1,w-1).toFixed(1)+'" height="13" rx="2" fill="'+q[1]+'"/>';x+=w;});y+=38;});
+  return '<svg viewBox="0 0 320 '+(y-12)+'" role="img" aria-label="'+title+'" style="width:100%;max-width:420px;display:block;margin:14px 0" font-size="13" font-family="IBM Plex Sans Thai,Tahoma,sans-serif"><text x="0" y="16" font-weight="700" font-size="14" fill="#0f2a4a">'+title+(unit?' ('+unit+')':'')+'</text>'+s+'</svg>';}
+var pct=function(x,d){return ok(x)?(x>0?'+':'')+F(x,d===undefined?1:d)+'%':'—';},sg=function(x,d){return (x>0?'+':'')+F(x,d);};
+
+function gTable(g,v,L){var r=[];
+  if(ok(g.s1))r.push(['ขอบเขต 1 สารทำความเย็น '+v.ref,F(g.net,1)+' kg/ปี','GWP '+F(g.gwp,g.gwp<10?1:0)+(ok(v.gwpO)?' (กำหนดเอง)':v.ar==='ar6'?' (AR6)':' (AR5)'),F(g.s1,1)]);
+  r.push(['ขอบเขต 2 ไฟฟ้า',ok(g.kWh)?F(g.kWh,0)+' kWh/ปี':F(g.kW,1)+' kW',F(g.EFc,4)+' kgCO<sub>2</sub>e/kWh',ok(g.s2)?F(g.s2,1):'ใส่ชั่วโมงเดินต่อปี']);
+  if(ok(g.total))r.push(['<b>รวม'+(ok(g.s1)&&ok(g.s2)?'':' (เท่าที่กรอก)')+'</b>','','','<b>'+F(g.total,1)+'</b>']);
+  return {t:'การปล่อยก๊าซเรือนกระจก'+(L||''),head:['แหล่งปล่อย','ข้อมูลกิจกรรม','EF / GWP','tCO<sub>2</sub>e/ปี'],rows:r,note:'ความเข้มการปล่อยจากไฟฟ้า '+F(g.perTRh,3)+' kgCO<sub>2</sub>e/TR-h · ปริมาณเติมสุทธิใช้แทนปริมาณรั่วของปีนั้น · ห้ามใช้ EF ของ CFO ปนกับ EF ของ T-VER'};}
+function gSteps(g){var s=[];if(ok(g.s2))s.push(['ก๊าซเรือนกระจก ขอบเขต 2 (ข้อ 8.1)',F(g.kWh,0)+' × '+F(g.EFc,4)+' / 1,000 = '+F(g.s2,1)+' tCO<sub>2</sub>e/ปี']);
+  if(ok(g.s1))s.push(['ก๊าซเรือนกระจก ขอบเขต 1 (ข้อ 8.1)','เติมสุทธิ '+F(g.net,1)+' kg × GWP '+F(g.gwp,g.gwp<10?1:0)+' / 1,000 = '+F(g.s1,1)+' tCO<sub>2</sub>e/ปี']);return s;}
+function gKpi(g){return ok(g.total)?{l:'ก๊าซเรือนกระจก',v:g.total,d:1,u:'tCO<sub>2</sub>e/ปี',n:ok(g.s1)&&ok(g.s2)?'ขอบเขต 1 และ 2':ok(g.s2)?'ขอบเขต 2':'ขอบเขต 1 เท่านั้น'}:{l:'ก๊าซเรือนกระจกจากไฟฟ้า',v:g.perTRh,d:3,u:'kgCO<sub>2</sub>e/TR-h',n:'ใส่ชั่วโมงเดินต่อปีเพื่อได้ค่ารายปี'};}
+
+function common(R,v,o){            // ตารางที่ใช้ทั้งโหมด A และ B
+  var a=R.a,isA=R.mode==='A',E=R.air?TA:'T3';
+  var r=[['F1 / T1 / T2',F(a.F1,1)+' L/s / '+F(a.T1,2)+' / '+F(a.T2,2)+' °C'],['ΔT น้ำเย็น',F(R.dT,2)+' °C'],['ρ / c<sub>p</sub> น้ำเย็น',F(R.pe.rho,4)+' kg/L / '+F(R.pe.cp,3)+' kJ/kg·K'],
+    ['Q<sub>e</sub>',F(R.Qe,0)+' kW = '+F(R.TR,1)+' TR ('+F(R.load,1)+'% ของพิกัด)'],['W1',F(isA?a.W1:R.W,1)+' kW'],['kW/TR (chiller)',F(R.kwtr,3)],['COP / EER',F(R.COP,2)+' / '+F(R.EER,2)]];
+  if(R.air)r.push([TA,F(a.Tamb,1)+' °C']);else r.push(['T3 / T4',F(a.T3,2)+' / '+F(a.T4,2)+' °C']);
+  if(ok(R.Qc))r.push(['Q<sub>c</sub>',F(R.Qc,0)+' kW'],['heat balance',pct(R.HB)+' (เกณฑ์ ±'+(isA?5:10)+'%) '+(Math.abs(R.HB)<=(isA?5:10)?'อยู่ในเกณฑ์':'<b>เกินเกณฑ์</b>')]);
+  o.tables.push({t:'ผลการวัดเฉลี่ยคาบ',head:['รายการ','ค่า'],rows:r,note:ok(R.Qc)?'heat balance ที่อยู่ในเกณฑ์แปลว่ายังไม่พบหลักฐานว่ามาตรวัดผิด ไม่ได้แปลว่าถูกทุกตัว':R.air?'':'Level 1 ไม่มี F2 จึงตรวจ heat balance ไม่ได้'});
+  var u=R.u,ur=[['u<sub>F</sub> อัตราไหล',F(u.uF,1)],['u<sub>ΔT</sub> ผลต่างอุณหภูมิ',F(u.uT,1)],['u<sub>W</sub> กำลังไฟฟ้า',F(u.uW,1)]];
+  if(isA)ur.push(['u<sub>corr</sub> การแก้ค่า',F(u.uC,1)],['u<sub>rand</sub> การกระจาย'+(R.n>1?' (s '+F(R.s,2)+'%, n '+R.n+')':''),R.n>1&&ok(R.s)?F(u.uR,1):'ไม่มีข้อมูล (คิดเป็น 0)']);
+  ur.push(['<b>U รวม (k = 2)</b>','<b>'+F(R.U,1)+'</b> (±'+F(R.U/100*(isA?R.kwC:R.kwtr),3)+' kW/TR)']);
+  o.uTab={t:'งบความไม่แน่นอน',head:['ส่วนประกอบ','% ของ kW/TR'],rows:ur,note:'ผลต่างที่เล็กกว่า U ห้ามสรุปว่าเครื่องดีขึ้นหรือแย่ลง'};
+  if(R.aux.any)o.pTab={t:'kW/TR ระดับ plant',head:['ขอบเขต','kW/TR'],rows:[['plant รวมปั๊มทุติยภูมิ',F(R.plant,3)],['plant ไม่รวมปั๊มทุติยภูมิ',F(R.plantX,3)],['chiller เท่านั้น',F(R.kwtr,3)],['อุปกรณ์ช่วยรวม',F(R.aux.all,1)+' kW ('+F(R.auxShare,0)+'% ของไฟ)']]};
+  if(R.ct&&ok(R.ct.app))o.tTab={t:'หอผึ่งน้ำ',head:['รายการ','ค่า'],rows:[['approach = T3 − T<sub>wb</sub>',F(R.ct.app,1)+' °C'],['range = T4 − T3',F(R.ct.range,1)+' °C'],['effectiveness',F(R.ct.eff*100,0)+'%']],note:'เทียบกับค่าออกแบบที่ภาระและ T<sub>wb</sub> เดียวกันเท่านั้น'};
+  var c=R.cir;if(c&&c.any){var q=[];
+    if(ok(c.Tes))q.push(['T<sub>evap,sat</sub>',F(c.Tes,1)+' °C']);if(ok(c.appE))q.push(['approach evaporator',F(c.appE,1)+' °C'+(ok(c.refE)?' (อ้างอิงที่ภาระนี้ '+F(c.refE,2)+')':'')]);
+    if(ok(c.Tcs))q.push(['T<sub>cond,sat</sub>',F(c.Tcs,1)+' °C']);if(ok(c.appC)&&!R.air)q.push(['approach condenser',F(c.appC,1)+' °C'+(ok(c.refC)?' (อ้างอิงที่ภาระนี้ '+F(c.refC,2)+' ส่วนที่เกิน '+F(c.exC,1)+')':'')]);
+    if(ok(c.sh))q.push(['superheat',F(c.sh,1)+' °C']);if(ok(c.sc))q.push(['subcooling',F(c.sc,1)+' °C']);if(ok(c.CR))q.push(['อัตราส่วนความดัน CR',F(c.CR,2)]);
+    if(ok(c.carnot))q.push(['COP<sub>Carnot</sub> / RER',F(c.carnot,2)+(ok(c.RER)?' / '+F(c.RER*100,0)+'%':'')]);if(ok(v.Tdis))q.push(['T<sub>discharge</sub>',F(v.Tdis,1)+' °C']);
+    o.cTab={t:'วงจรสารทำความเย็น ('+v.ref+')',head:['รายการ','ค่า'],rows:q,note:'เกณฑ์ superheat 3–8 °C ใช้กับเครื่องขยายตรงเท่านั้น เครื่องแบบท่วมให้เทียบค่าฐานของเครื่องนั้น'};}
+  o.steps.push(['ความสามารถทำความเย็น (ข้อ 1.2)','Q<sub>e</sub> = F<sub>1</sub> × ρ × c<sub>p</sub> × (T<sub>2</sub> − T<sub>1</sub>) = '+F(a.F1,1)+' × '+F(R.pe.rho,4)+' × '+F(R.pe.cp,3)+' × ('+F(a.T2,2)+' − '+F(a.T1,2)+') = '+F(R.pe.rho*R.pe.cp*a.F1*R.dT,0)+' kW; TR = Q<sub>e</sub>/3.517'+(isA?' = '+F(R.TR,1):'')]);
+  o.steps.push(isA?['kW/TR, COP, EER',F(a.W1,1)+' / '+F(R.TR,1)+' = '+F(R.kwtr,3)+' kW/TR; COP = 3.517/(kW/TR) = '+F(R.COP,2)+'; EER = 12/(kW/TR) = '+F(R.EER,2)]:
+    ['kW/TR รายคาบ (ข้อ 3.4)','ΣkWh ÷ ΣTR-h = '+F(R.kWh,R.h>1?0:1)+' / '+F(R.TRh,R.h>1?0:1)+' = '+F(R.kwtr,3)+(R.pts.length>1?' · ถ้าเฉลี่ยรายแถวตรง ๆ จะได้ '+F(R.simple,3)+' ซึ่งไม่ถูกวิธี':'')]);
+  if(ok(R.Qc))o.steps.push(['heat balance (ตารางที่ 20)','Q<sub>c</sub> = '+F(a.F2,1)+' × '+F(R.pc.rho,4)+' × '+F(R.pc.cp,3)+' × ('+F(a.T4,2)+' − '+F(a.T3,2)+') = '+F(R.Qc,0)+' kW; (Q<sub>e</sub> + W<sub>1</sub>'+(v.cool==='wo'?' × η<sub>motor</sub>':'')+')/Q<sub>c</sub> − 1 = '+pct(R.HB)]);}
+
+function viewA(R,v){
+  var o={kpis:[],tables:[],steps:[],warn:R.warn},E=R.air?TA:'ECWT',nm={kwtr:'kW/TR',eer:'EER',cop:'COP'}[v.gk],d=R.inv?2:3,le=R.inv?'≥':'≤';
+  var vt={pass:['ผ่าน','ok'],fail:['ไม่ผ่าน','bad'],hold:['ยังตัดสินไม่ได้','warn']}[R.verdict];
+  o.kpis=[{l:'ผลตัดสินแบบ '+(v.rule==='b'?'ข':'ก'),v:vt[0],s:vt[1],n:R.verdict==='hold'?'ดูสาเหตุในช่อง "ควรตรวจ"':(R.passE?nm+' ผ่าน':nm+' ไม่ผ่าน')+(R.passQ===null?'':R.passQ?' · ความสามารถผ่าน':' · ความสามารถไม่ผ่าน')},
+    {l:nm+' ที่แก้สู่สภาวะอ้างอิง',v:R.val,d:d,u:nm,n:'รับประกัน '+F(v.gv,d)+' · เบี่ยงเบน '+pct(R.dev)+' ของ kW/TR'},
+    {l:'ความสามารถทำความเย็นที่แก้แล้ว',v:R.TRc,d:1,u:'TR',n:'วัดได้ '+F(R.TR,1)+' TR ('+F(R.load,1)+'%)'},
+    {l:'ความไม่แน่นอน U (k = 2)',v:R.U,d:1,u:'% ของ kW/TR',s:R.U>v.Umax?'warn':'',n:'ตกลงไว้ไม่เกิน '+F(v.Umax,1)+'%'}];
+  if(ok(R.HB))o.kpis.push({l:'heat balance',v:pct(R.HB),s:Math.abs(R.HB)<=5?'ok':'bad',n:'เกณฑ์ ±5%'});
+  o.kpis.push(gKpi(R.ghg));o.warn=R.hold.concat(R.warn);
+  var ef=v.rule==='b'?(R.inv?nm+' × (1 + U)':nm+' × (1 − U)'):nm+' ที่แก้แล้ว',b=function(p){return p===null?'ไม่ตัดสิน':p?'ผ่าน':'<b>ไม่ผ่าน</b>';};
+  o.tables.push({t:'เทียบค่ารับประกัน',head:['รายการ','ค่าที่ใช้เทียบ','ขีดจำกัด','ผล'],rows:[[ef,F(R.cmpE,d),le+' '+F(R.limE,d),b(R.passE)],['TR'+(v.rule==='b'?' × (1 + U ของ Q<sub>e</sub>)':' ที่แก้แล้ว'),F(R.cmpQ,1),'≥ '+F(R.limQ,1),b(R.passQ)]],
+    note:v.rule==='b'?'แบบ ข ไม่ใช้ Tol<sub>1</sub> · U ของ Q<sub>e</sub> = '+F(R.UQ,1)+'%':'Tol<sub>1</sub> ที่ภาระทดสอบ = '+F(R.tol*100,2)+'% · ไม่บวก U ซ้ำ'+(R.verdict==='hold'?' · ผลรายข้อเป็นค่าชั่วคราวจนกว่าจะแก้เหตุที่ตัดสินไม่ได้':'')});
+  common(R,v,o);o.tables.push(o.uTab);
+  if(R.steady)o.tables.push({t:'สภาวะคงตัว (ตารางที่ 15)',head:['เกณฑ์','ช่วงที่หลุด'],rows:R.steady.map(function(x){return [x[0],x[1]+' จาก '+R.n];}),note:R.air?'':'heat balance รายช่วง '+pct(Math.min.apply(null,R.iv.map(function(x){return x.HB;})))+' ถึง '+pct(Math.max.apply(null,R.iv.map(function(x){return x.HB;})))+' เกณฑ์ 5% ใช้กับค่าเฉลี่ยทั้งคาบ'});
+  [o.cTab,o.pTab,o.tTab].forEach(function(t){if(t)o.tables.push(t);});
+  if(R.grade)o.tables.push({t:'เทียบเกณฑ์แนะนำที่ภาระเต็ม (ตารางที่ 10)',head:['รายการ','ค่า'],rows:[[(R.air?'EER':'kW/TR')+' ที่ '+(R.air?TA+' 35':'ECWT 29.4')+' °C',F(R.g10,R.air?2:3)],['ระดับ',R.grade]],note:'เป็นค่าแนะนำของผู้จัดทำคู่มือ ไม่ใช่เกณฑ์ตรวจรับหรือกฎหมาย'});
+  if(ok(R.iplv))o.tables.push({t:'IPLV / NPLV',head:['รายการ','ค่า'],rows:[['IPLV ('+nm+')',F(R.iplv,d)],['Tol<sub>2</sub>',F(R.tol2*100,2)+'%']].concat(ok(R.iLim)?[['ขีดจำกัด '+le+' '+F(R.iLim,d),R.iPass?'ผ่าน':'<b>ไม่ผ่าน</b>']]:[])});
+  o.tables.push(gTable(R.ghg,v));
+  o.steps.push(['แก้ค่าสู่สภาวะอ้างอิง (ข้อ 3.2.5)','kW/TR<sub>corr</sub> = '+F(R.kwtr,3)+' × [1 + '+F(R.kE,4)+' × ('+F(R.Er,1)+' − '+F(R.E,2)+')]'+(R.kC?' × [1 + '+F(R.kC,4)+' × ('+F(R.a.T1,2)+' − '+F(v.CHWSr,1)+')]':'')+' = '+F(R.kwC,3)+(R.inv?' → '+nm+' = '+F(R.val,2):'')+'<br>TR<sub>corr</sub> = '+F(R.TR,1)+' × [1 − '+F(R.kQ,4)+' × ('+F(R.Er,1)+' − '+F(R.E,2)+')] = '+F(R.TRc,1)]);
+  if(v.rule!=='b')o.steps.push(['ค่ายอมรับ (ข้อ 4.5)',v.tolOn==='n'?'สัญญาไม่ให้ค่ายอมรับ Tol<sub>1</sub> = 0':'Tol<sub>1</sub> = 0.105 − 0.07 × %Load + 0.0833/(ΔT<sub>FL</sub> × %Load) ที่ %Load '+F(Math.min(1,R.load/100),3)+' และ ΔT<sub>FL</sub> '+F(v.dTFL,1)+' K = '+F(R.tol*100,2)+'%<br>ขีดจำกัด '+nm+' = '+F(v.gv,d)+(R.inv?' ÷ ':' × ')+'(1 + '+F(R.tol,4)+') = '+F(R.limE,d)+'; TR ขั้นต่ำ = '+F(v.cap,0)+' × (1 − '+F(R.tol,4)+') = '+F(R.limQ,1)]);
+  o.steps.push(['ความไม่แน่นอน (ข้อ 4.5)','U = √('+[R.u.uF,R.u.uT,R.u.uW,R.u.uC,R.u.uR].map(function(x){return F(x,1)+'<sup>2</sup>';}).join(' + ')+') = '+F(R.U,1)+'%']);
+  o.steps=o.steps.concat(gSteps(R.ghg));
+  o.svg=bars(nm+' เทียบค่ารับประกัน',[{l:'วัดได้',v:R.inv?(v.gk==='eer'?R.EER:R.COP):R.kwtr,c:'#7fa8c9'},{l:'แก้สู่สภาวะอ้างอิง',v:R.val,c:R.passE?'#1e9e5a':'#c0394b'},{l:'รับประกัน',v:v.gv,c:'#33496b'},{l:v.rule==='b'?'ขีดจำกัด (แบบ ข)':'ขีดจำกัดรวม Tol1',v:R.limE,c:'#b8c4d2'}],R.inv?'ค่าสูง = ดี':'ค่าต่ำ = ดี',d);
+  return o;}
+
+function viewB(R,v){
+  var o={kpis:[],tables:[],steps:[],warn:R.warn},a=R.a,hr=R.pts.length>1,E=R.air?TA:'ECWT';
+  o.kpis=[{l:'kW/TR (chiller)',v:R.kwtr,d:3,u:'COP '+F(R.COP,2)+' · EER '+F(R.EER,2),n:ok(R.exp)?'คาดหวัง '+F(R.exp,3)+' ('+pct(R.DCp)+')':'',s:ok(R.exp)?(R.sig&&R.DC>0?'bad':R.DC<=0?'ok':''):''},
+    {l:'ภาระเฉลี่ย',v:R.TR,d:1,u:'TR',n:F(R.load,1)+'% ของพิกัด'}];
+  if(R.aux.any)o.kpis.push({l:'kW/TR (plant)',v:R.plant,d:2,u:'รวมปั๊มทุติยภูมิ',n:'ไม่รวม '+F(R.plantX,2)+' · อุปกรณ์ช่วย '+F(R.auxShare,0)+'%'});
+  o.kpis.push({l:'ความไม่แน่นอน U (k = 2)',v:R.U,d:1,u:'% ของ kW/TR',n:'ΔT '+F(R.dT,2)+' °C',s:R.U>10?'warn':''});
+  if(ok(R.HB))o.kpis.push({l:'heat balance',v:pct(R.HB),s:Math.abs(R.HB)<=10?'ok':'bad',n:'เกณฑ์ ±10%'});
+  o.kpis.push(gKpi(R.ghg));
+  common(R,v,o);
+  if(hr){var ex=ok(R.exp),pl=R.aux.any,H=['ภาระ (%)','ชม.','TR-h','kWh','kW/TR','ภาระเฉลี่ย (%)',E+' (°C)'].concat(ex?['f<sub>PL</sub>','คาดหวัง','ผลต่าง']:[],pl?['plant']:[]);
+    o.tables.unshift({t:'แบ่งช่วงภาระ (bin)',head:H,rows:R.bins.map(function(z){return [z.lo>=100?'≥ 100':z.lo+'–'+z.hi,F(z.h,z.h%1?1:0),F(z.TRh,0),F(z.kWh,0),F(z.kw,3),F(z.load,1),F(z.E,1)].concat(ex?[F(z.f,3),F(z.exp,3),pct(z.d)]:[],pl?[F(z.plant,2)]:[]);}).concat([['<b>รวม</b>',F(R.h,R.h%1?1:0),F(R.TRh,0),F(R.kWh,0),F(R.kwtr,3),F(R.load,1),F(R.Ew,2)].concat(ex?['—',F(R.exp,3),pct(R.DCp)]:[],pl?[F(R.plant,2)]:[])]),
+      note:E+' ของแถวรวมถ่วงด้วย TR-h'+(pl?' · คิดอุปกรณ์ช่วยคงที่ทุกชั่วโมง':'')});}
+  if(ok(R.exp))o.tables.push({t:'แยกส่วนต่างของ kW/TR (ข้อ 4.4)',head:['ส่วน','kW/TR','ความหมาย'],num:false,rows:[['อ้างอิงที่ภาระเต็ม',F(v.kwRef,3),''],['D<sub>ECWT</sub>',sg(R.DE,3),'ผลของสภาวะ '+E],['D<sub>load</sub>',sg(R.DL,3),'ผลของกลไกลดภาระ'],['คาดหวัง',F(R.exp,3),''],['D<sub>cond</sub>',sg(R.DC,3)+' ('+pct(R.DCp)+')','สภาพเครื่อง: คราบ ประจุสาร ก๊าซไม่กลั่นตัว'],['วัดได้',F(R.kwtr,3),'']],
+    note:(R.sig?'|D<sub>cond</sub>| '+F(Math.abs(R.DCp),1)+'% มากกว่า U ของผลต่าง '+F(R.Ud,1)+'% จึงมีนัยสำคัญ':'|D<sub>cond</sub>| '+F(Math.abs(R.DCp),1)+'% ไม่เกิน U ของผลต่าง '+F(R.Ud,1)+'% ยังสรุปไม่ได้ว่าเครื่องเปลี่ยนไป')+(ok(v.bU)?'':' (ยังไม่รวม U ของผลตรวจรับ)')+' · ยังไม่รวมความไม่แน่นอนของ f<sub>PL</sub>'});
+  var c=R.cir;if(c&&ok(c.foul))o.tables.push({t:'ผลของคราบใน condenser',head:['รายการ','ค่า'],rows:[['approach ส่วนที่เกิน ณ ภาระที่วัด',F(c.exC,1)+' °C'],['ปรับมาที่ภาระเฉลี่ย',F(c.exA,1)+' °C'],['ผลต่อ kW/TR',F(c.foul,3)+(ok(c.share)?' (ราว '+F(c.share,0)+'% ของ D<sub>cond</sub>)':'')]],note:'ใช้ 2.3% ต่อ approach ส่วนที่เกิน 1 °C'});
+  if(o.cTab)o.tables.push(o.cTab);o.tables.push(o.uTab);if(o.pTab)o.tables.push(o.pTab);
+  if(R.vf){var w=R.vf;o.tables.push({t:'ถ้าเปลี่ยนเป็นไหลแปรผันพร้อม VFD',head:['รายการ','ค่า'],rows:[['ปั๊มปฐมภูมิ W2a',F(v.W2a,1)+' → '+F(w.W2a,1)+' kW'],['พัดลมหอ W4',F(v.W4||0,1)+' → '+F(w.W4,1)+' kW'],['kW/TR plant',F(R.plant,2)+' → '+F(w.plant,2)+' (ลดลง '+F(w.cut,0)+'%)']].concat(ok(w.save)?[['ประหยัดไฟฟ้า',F(w.save/1000,0)+' MWh/ปี'],['ลด GHG: CFO / T-VER',F(w.gC,0)+' / '+F(w.gT,0)+' tCO<sub>2</sub>e/ปี']]:[]),note:'ระบบวาล์ว 3 ทางต้องเปลี่ยนเป็น 2 ทางด้วย ติด VFD อย่างเดียวจะไม่ได้ผลนี้ · ยังไม่หักผลของ ECWT ที่สูงขึ้น'});}
+  var ds={'3w':'ระบบไหลคงที่ วาล์ว 3 ทาง: ΔT ลดตามภาระเป็นลักษณะปกติของระบบ','ps':'ระบบปฐมภูมิ-ทุติยภูมิ: ให้ดู ΔT ที่ท่อกลับรวมของวงจรทุติยภูมิ ซึ่งควรใกล้ค่าออกแบบ','vp':'ระบบปฐมภูมิไหลแปรผัน: ΔT ควรใกล้ค่าออกแบบ ถ้าต่ำคืออาการผิดปกติ'}[v.sys];
+  o.tables.push({t:'ΔT และอัตราไหลจำเพาะ (ข้อ 1.5)',head:['รายการ','ค่า'],rows:[['ΔT ที่วัด / ออกแบบ',F(R.dT,2)+' / '+F(v.dTFL,1)+' °C']].concat(ok(R.dTx)?[['ΔT ที่ควรเป็นเมื่อน้ำไหลคงที่',F(R.dTx,2)+' °C']]:[],[['อัตราไหลจำเพาะ',F(R.sp,3)+' L/s ต่อ TR'],['ค่าออกแบบ',F(R.sp0,3)+' L/s ต่อ TR']]),note:ds});
+  if(o.tTab)o.tables.push(o.tTab);o.tables.push(gTable(R.ghg,v));
+  if(ok(R.exp)){o.steps.push(['kW/TR คาดหวัง (ข้อ 4.4)','แต่ละช่วง = '+F(v.kwRef,3)+' × f<sub>PL</sub> × [1 − '+F(R.kE,3)+' × ('+F(R.Er,1)+' − '+E+')]'+(R.kC?' × [1 + '+F(R.kC,4)+' × ('+F(v.CHWSr,1)+' − '+F(a.T1,2)+')]':'')+' ถ่วงด้วย TR-h = '+F(R.exp,3)]);
+    o.steps.push(['แยกส่วนต่าง','D<sub>ECWT</sub> = '+F(v.kwRef,3)+' × '+F(R.kE,3)+' × ('+F(R.Ew,2)+' − '+F(R.Er,1)+') = '+sg(R.DE,3)+'<br>D<sub>load</sub> = '+F(R.exp,3)+' − '+F(v.kwRef,3)+' − ('+F(R.DE,3)+') = '+sg(R.DL,3)+'<br>D<sub>cond</sub> = '+F(R.kwtr,3)+' − '+F(R.exp,3)+' = '+sg(R.DC,3)]);}
+  if(c&&ok(c.refC))o.steps.push(['approach อ้างอิง (ข้อ 4.4)',F(v.bAc,1)+' × '+F(c.Qm,0)+'/'+F(c.Qb,0)+' = '+F(c.refC,2)+' °C; ส่วนที่เกิน = '+F(c.appC,1)+' − '+F(c.refC,2)+' = '+F(c.exC,1)+' °C']);
+  if(R.aux.any)o.steps.push(['kW/TR plant (ตารางที่ 9)','('+F(R.W,1)+' + '+F(R.aux.all,1)+') / '+F(R.TR,1)+' = '+F(R.plant,2)]);
+  o.steps.push(['ความไม่แน่นอน (ข้อ 4.5)','U = √('+[R.u.uF,R.u.uT,R.u.uW].map(function(x){return F(x,1)+'<sup>2</sup>';}).join(' + ')+') = '+F(R.U,1)+'%']);o.steps=o.steps.concat(gSteps(R.ghg));
+  var bs=[];R.bins.forEach(function(z){var n=hr?'ภาระ '+z.lo+'–'+z.hi+'%':'';bs.push({l:(n?n+' ':'')+'วัดได้',v:z.kw,c:'#0b7d7d'});if(ok(z.exp))bs.push({l:(n?n+' ':'')+'คาดหวัง',v:z.exp,c:'#b8c4d2'});});
+  if(bs.length>1)o.svg=bars('kW/TR ของ chiller',bs,'ค่าต่ำ = ดี',3);
+  return o;}
+
+function viewP(R,v){
+  var s=R.sc,o={warn:R.warn,steps:[],tables:[]},row=function(l,k,d){return [l].concat(s.map(function(z){return F(z[k],d);}));};
+  o.kpis=[{l:'kW/TR (plant) ปัจจุบัน',v:s[0].plant,d:2,u:'รวมปั๊มทุติยภูมิ',n:'ไม่รวม '+F(s[0].plantX,2)},{l:'หลังแก้ ΔT และลำดับเครื่อง',v:s[1].plant,d:2,u:'kW/TR',n:'เดิน '+s[1].n+' เครื่อง'},{l:'หลังเพิ่ม VFD',v:s[2].plant,d:2,u:'kW/TR',s:s[2].plant<s[0].plant?'ok':'bad'}];
+  if(ok(R.sv))o.kpis.push({l:'ประหยัดไฟฟ้า',v:R.sv,d:0,u:'MWh/ปี'},{l:'GHG ที่ลดได้',v:R.gC,d:0,u:'tCO<sub>2</sub>e/ปี (CFO)',n:'T-VER '+F(R.gT,0)+' ก่อนหักตามระเบียบวิธี'});
+  o.kpis.push(gKpi(R.ghg));
+  o.tables.push({t:'เปรียบเทียบ 3 กรณี (kW)',head:['รายการ'].concat(s.map(function(z){return z.name+' · '+z.n+' เครื่อง';})),rows:[row('ภาระต่อเครื่อง (%)','load',1),row('f<sub>PL</sub>','f',3),row('kW/TR chiller','kw',3),row('อัตราไหลทุติยภูมิ (L/s)','F',1),row('chiller W1','W1',1),row('ปั๊มปฐมภูมิ W2a','W2a',1),row('ปั๊มทุติยภูมิ W2b','W2b',1),row('ปั๊มน้ำหล่อเย็น W3','W3',1),row('พัดลมหอผึ่งน้ำ W4','W4',1),row('<b>รวม</b>','sum',1),row('kW/TR plant รวมปั๊มทุติยภูมิ','plant',2),row('kW/TR plant ไม่รวมปั๊มทุติยภูมิ','plantX',2)],note:'ใช้ ECWT เท่ากันทุกกรณีเพื่อตัดผลของสภาวะ · กำลังปั๊มและพัดลม VFD แปรตามเลขชี้กำลัง 2.5'});
+  if(ok(R.sv))o.tables.push({t:'ผลประหยัดและก๊าซเรือนกระจกที่ลดได้',head:['มาตรการ','MWh/ปี','tCO<sub>2</sub>e/ปี (CFO)','tCO<sub>2</sub>e/ปี (T-VER)'],rows:[['แก้ ΔT และลำดับเครื่อง',F(R.sv1,0),F(R.sv1*R.ghg.EFc,0),F(R.sv1*R.ghg.EFt,0)],['VFD ปั๊มปฐมภูมิและพัดลมหอ',F(R.sv2,0),F(R.sv2*R.ghg.EFc,0),F(R.sv2*R.ghg.EFt,0)],['<b>รวม</b>',F(R.sv,0),F(R.gC,0),F(R.gT,0)]]});
+  o.tables.push(gTable(R.ghg,v,' (กรณีปัจจุบัน)'));
+  o.steps=[['อัตราไหลทุติยภูมิ (ข้อ 4ก.4)',F(v.pTR,0)+' × 3.517/('+F(R.p.rho,4)+' × '+F(R.p.cp,3)+' × ΔT): ΔT '+F(v.pdT1,1)+' → '+F(s[0].F,1)+' L/s; ΔT '+F(v.pdT2,1)+' → '+F(s[1].F,1)+' L/s'],['ปั๊มทุติยภูมิ',F(v.pWs,0)+' × (F/'+F(v.pFs,0)+')<sup>2.5</sup> = '+F(s[0].W2b,1)+' → '+F(s[1].W2b,1)+' kW'],['VFD','ปั๊มปฐมภูมิ '+s[2].n+' × '+F(v.pWp,0)+' × '+F(s[2].ratio,2)+'<sup>2.5</sup> = '+F(s[2].W2a,1)+' kW; พัดลมหอ '+s[2].n+' × '+F(v.pW4||0,0)+' × '+F(v.pFan/100,2)+'<sup>2.5</sup> = '+F(s[2].W4,1)+' kW']];
+  if(ok(R.sv))o.steps.push(['ผลประหยัด','('+F(s[0].sum,1)+' − '+F(s[2].sum,1)+') × '+F(v.hrs,0)+'/1,000 = '+F(R.sv,0)+' MWh/ปี']);o.steps=o.steps.concat(gSteps(R.ghg));
+  o.svg=bars('กำลังไฟฟ้ารวมของ plant (kW)',s.map(function(z){return {l:z.name,v:z.sum,p:[[z.W1,'#0b7d7d'],[z.sum-z.W1,'#e0a03a']]};}),'',0)+'<p style="font-size:13px;color:#5b6b7b;margin:0">สีเขียว = chiller · สีส้ม = อุปกรณ์ช่วย</p>';
+  return o;}
+
+TEP.mount({id:'perf-chiller',title:'สมรรถนะระบบน้ำเย็น (Chiller) และการปล่อยก๊าซเรือนกระจก',sub:'TR · kW/TR · COP · EER · heat balance · kW/TR ทั้ง plant · ก๊าซเรือนกระจก',version:'1.0',mode:'B',level:1,
+ refs:['สภาวะพิกัด IPLV และรูปสูตรค่ายอมรับ: AHRI 550/590 (I-P) และ 551/591 (SI)','วิธีทดสอบภาคสนาม: ASHRAE 184 · การติดตามระยะยาว: ASHRAE Guideline 22','เลขข้อและตารางในหน้านี้อ้างคู่มือตรวจวัดสมรรถนะด้านพลังงาน ระบบน้ำเย็น ฉบับที่ 3.0 (ร่างเพื่อพิจารณา) ตัวอย่างทั้งหมดเป็นข้อมูลสมมุติเพื่อการสอน','คู่มือคิดต่อจากค่าที่ปัดแล้ว แต่การ์ดปัดเฉพาะค่าเฉลี่ยคาบและสมบัติน้ำ ผลจึงอาจต่างจากตัวอย่างในหลักสุดท้าย โดยผลตัดสินไม่เปลี่ยน','ใช้กับ chiller แบบอัดไอ 10–5,000 TR ไม่ครอบคลุมแบบดูดซึม ระบบกักเก็บความเย็น และ free cooling','EF และ GWP แก้ไขได้ ให้ตรวจค่าล่าสุดของ อบก. ก่อนใช้ทุกครั้ง'],
+ modeText:{A:['โหมด A: การทดสอบเพื่อตรวจรับ','เทียบค่ารับประกันที่ภาระ ≥ 90%'],B:['โหมด B: สมรรถนะขณะใช้งานจริง','หา kW/TR จริงของ chiller และ plant']},
+ levelText:{1:['Level 1','BMS หรือมิเตอร์ที่ทวนสอบแล้ว ใช้คัดกรอง'],2:['Level 2','เครื่องมือสอบเทียบ ใช้กับโหมด A ทุกกรณี']},
+ sections:sections,samples:TE_PERF_CHL.SAMPLES,
+ calc:function(v,mode,level,hid){
+  sections.forEach(function(s){s.fields.forEach(function(f){if(hid[f.id]&&f.t!=='sel')v[f.id]=f.t==='rows'?[]:NaN;});});   // ช่องที่ซ่อนไม่เข้าสูตร
+  var R=TE_PERF_CHL.calc(v,mode,level);if(R.err.length)return {err:R.err};
+  var o=R.mode==='A'?viewA(R,v):R.mode==='P'?viewP(R,v):viewB(R,v);
+  return {err:[],warn:o.warn,kpis:o.kpis,tables:o.tables,steps:o.steps,svg:o.svg||'',result:R};}});
+})();
+</script>
+<script src="../te-insight.js" defer></script>
+</body>
+</html>

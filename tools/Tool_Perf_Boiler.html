@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>สมรรถนะหม้อไอน้ำและการปล่อยก๊าซเรือนกระจก — Triple E Energy Tools</title>
+<meta name="description" content="คำนวณประสิทธิภาพหม้อไอน้ำด้วยวิธีทางตรงและวิธีทางอ้อม L1–L7 ฐาน NCV และ GCV เทียบค่ารับประกัน ค่าคาดหวังที่ภาระต่ำ ความไม่แน่นอน และการปล่อยก๊าซเรือนกระจก">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&family=IBM+Plex+Mono:wght@600&display=swap" rel="stylesheet">
+</head>
+<body>
+<script src="../lib/te-core.js?v=20261208f"></script>
+<script src="../lib/te-perf.js?v=20261225a"></script>
+<script src="../lib/te-perf-blr.js?v=20261225a"></script>
+<script>
+(function(){
+var B=TE_PERF_BLR,D=B.DEF;
+function gas(v){return B.cls(v.fuel)==='gas';}
+function oil(v){return B.cls(v.fuel)==='oil';}
+function sol(v){return B.isSolid(v.fuel);}
+function avg(v,m){return !(m==='A'&&v.src==='log');}
+function calcRef(v){return v.ref==='calc';}
+function solRef(v){return calcRef(v)&&sol(v);}
+function cyc(v){return v.Nc>0;}
+function l4(v,l){return l===2?v.L4m2:v.L4m1;}
+var fuels=Object.keys(B.FUEL).map(function(k){return [k,B.FUEL[k].n];});
+TEP.mount({
+  id:'perf-blr',version:'1.0',mode:'B',level:1,
+  title:'สมรรถนะหม้อไอน้ำ',
+  sub:'การคำนวณสมรรถนะด้านพลังงานและการปล่อยก๊าซเรือนกระจก · วิธีทางตรงและวิธีทางอ้อม L1–L7',
+  modeText:{A:['โหมด A ตรวจรับเครื่องใหม่','ทดสอบที่ภาระรับประกัน แล้วเทียบค่ารับประกัน'],B:['โหมด B เครื่องที่ใช้งาน','วัดรายคาบที่ภาระจริง แล้วเทียบค่าคาดหวังที่ภาระนั้น']},
+  levelText:{1:['Level 1 อย่างง่าย','มิเตอร์โรงงานและเครื่องวิเคราะห์ไอเสียแบบพกพา'],2:['Level 2 เต็มรูปแบบ','เครื่องมือสอบเทียบ วัดผิว เถ้า และคิดความไม่แน่นอน']},
+  refs:['วิธีคำนวณตามคู่มือการตรวจวัดสมรรถนะหม้อไอน้ำ: วิธีทางตรง และวิธีทางอ้อม L1–L7 รายงานฐาน NCV และ GCV คู่กัน',
+    'หลักสมดุลพลังงานเดียวกับ ASME PTC 4 และ BS 845-2 แต่ L2 ฐาน NCV คิดเฉพาะความร้อนสัมผัส จึงได้ η สูงกว่า BS 845-1 ราว 0.8–1.4 จุด สัญญาที่อ้างมาตรฐานใดต้องใช้สมการของมาตรฐานนั้น',
+    'คุณสมบัติน้ำและไอน้ำ IAPWS-IF97 · ความชื้นอากาศ Hyland-Wexler ที่ 101.325 kPa · ค่าความร้อนก๊าซจากองค์ประกอบใช้ ISO 6976 (25 °C, ก๊าซอุดมคติ)',
+    'ค่า EF จาก IPCC 2006 และ GWP ชุด AR5 · EF ไฟฟ้าสำหรับบัญชีองค์กร 0.4750 kgCO<sub>2</sub>e/kWh (อบก. ใช้ตั้งแต่ 1 มกราคม 2569)',
+    'ใช้กับหม้อไอน้ำที่ผลิตไอน้ำอิ่มตัวหรือไอน้ำร้อนยวดยิ่ง ไม่รวมหม้อน้ำร้อน หม้อน้ำมันร้อน และเครื่องที่มี condensing economizer หรือฉีดน้ำลดอุณหภูมิไอน้ำ'],
+  sections:[
+   {t:'หม้อไอน้ำและเชื้อเพลิง',fields:[
+     {id:'cap',l:'พิกัดหม้อไอน้ำ',u:'kg/h',k:'design',min:300,max:500000,h:'อัตราการผลิตไอน้ำสูงสุดต่อเนื่องบนแผ่นป้าย 1 t/h = 1,000 kg/h'},
+     {id:'eco',l:'Economizer',t:'sel',opts:[['no','ไม่มี'],['yes','มี']],h:'ใช้ตรวจว่าอุณหภูมิไอเสียสมเหตุผลหรือไม่'},
+     {id:'fuel',l:'ชนิดเชื้อเพลิง',t:'sel',opts:fuels,h:'เชื้อเพลิงแข็งชนิดอื่น เลือกชนิดที่ใกล้ที่สุดแล้วกรอกองค์ประกอบเอง'},
+     {id:'Qr',l:'พลังงานเชื้อเพลิงที่พิกัด (NCV)',u:'kW',k:'design',opt:true,min:200,h:'Q<sub>in</sub> จากการตรวจรับที่ 100 % ใช้หา x ของ L4 และอัตราลม purge เว้นว่างได้ ระบบจะประมาณให้'},
+     {id:'Tref',l:'อุณหภูมิอ้างอิงของปริมาตรก๊าซ',t:'sel',opts:[['0','0 °C (นอร์มัลลูกบาศก์เมตร)'],['15','15 °C (สแตนดาร์ดลูกบาศก์เมตร)'],['25','25 °C']],show:gas,h:'ต้องเป็นฐานเดียวกับค่าความร้อนในใบรับรอง ใช้ผิดฐานคลาดได้ 5–9 %'},
+     {id:'NCVg',l:'ค่าความร้อนต่ำ NCV',u:'MJ/m<sup>3</sup>',k:'meas',opt:true,min:15,max:130,show:gas,h:'จากใบรับรอง (ก๊าซธรรมชาติราว 36.5) เว้นว่างจะคำนวณจากองค์ประกอบ'},
+     {id:'GCVg',l:'ค่าความร้อนสูง GCV',u:'MJ/m<sup>3</sup>',k:'meas',opt:true,min:15,max:140,show:gas,h:'ก๊าซธรรมชาติราว 40.5'},
+     {id:'NCVk',l:'ค่าความร้อนต่ำ NCV',u:'MJ/kg',k:'meas',opt:true,min:4,max:47,show:function(v){return !gas(v);},h:'ฐาน as-received เชื้อเพลิงแข็งที่เว้นว่างจะประมาณจากองค์ประกอบ'},
+     {id:'GCVk',l:'ค่าความร้อนสูง GCV',u:'MJ/kg',k:'meas',opt:true,min:5,max:51,show:function(v){return !gas(v);},h:'ฐานความชื้นเดียวกับองค์ประกอบที่กรอก กรอกช่องเดียวได้ ระบบคิดอีกฐานให้'},
+     {id:'Mt',l:'ความชื้น ณ จุดป้อน M<sub>AR</sub>',u:'%',k:'meas',opt:true,min:0,max:65,show:sol,h:'ค่าเฉลี่ยวันทดสอบ ถ้าต่างจากความชื้นขององค์ประกอบ ระบบจะแปลงองค์ประกอบและค่าความร้อนให้'}]},
+   {t:'องค์ประกอบเชื้อเพลิง',note:'เว้นว่างทั้งชุดได้ ระบบจะใช้องค์ประกอบตั้งต้นของเชื้อเพลิงที่เลือก · เชื้อเพลิงแข็งใช้ฐาน as-received ถ้าใบรายงานเป็นฐาน air-dried หรือ dry ให้กรอกความชื้นของฐานนั้น แล้วกรอกความชื้น ณ จุดป้อนในหัวข้อก่อนหน้า',fields:[
+     {id:'yCH4',l:'CH<sub>4</sub>',u:'% vol',k:'meas',opt:true,min:0,max:100,show:gas},{id:'yC2',l:'C<sub>2</sub>H<sub>6</sub>',u:'% vol',k:'meas',opt:true,min:0,max:100,show:gas},{id:'yC3',l:'C<sub>3</sub>H<sub>8</sub>',u:'% vol',k:'meas',opt:true,min:0,max:100,show:gas},
+     {id:'yC4',l:'C<sub>4</sub>H<sub>10</sub>',u:'% vol',k:'meas',opt:true,min:0,max:100,show:gas},{id:'yCO2',l:'CO<sub>2</sub>',u:'% vol',k:'meas',opt:true,min:0,max:50,show:gas},{id:'yN2',l:'N<sub>2</sub>',u:'% vol',k:'meas',opt:true,min:0,max:50,show:gas},
+     {id:'fC',l:'คาร์บอน C',u:'%',k:'meas',opt:true,min:15,max:90,show:function(v){return !gas(v);}},{id:'fH',l:'ไฮโดรเจน H',u:'%',k:'meas',opt:true,min:1,max:15,show:function(v){return !gas(v);},h:'ไม่รวมไฮโดรเจนในความชื้น ถ้าใบรายงานรวม ให้หัก 0.1119 M ก่อน'},
+     {id:'fS',l:'กำมะถัน S',u:'%',k:'meas',opt:true,min:0,max:5,show:function(v){return !gas(v);}},{id:'fN',l:'ไนโตรเจน N',u:'%',k:'meas',opt:true,min:0,max:5,show:function(v){return !gas(v);}},
+     {id:'fO',l:'ออกซิเจน O',u:'%',k:'meas',opt:true,min:0,max:45,show:function(v){return !gas(v);},h:'ไม่รวมออกซิเจนในความชื้น ถ้าใบรายงานรวม ให้หัก 0.8881 M ก่อน'},{id:'fM',l:'ความชื้น M',u:'%',k:'meas',opt:true,min:0,max:65,show:function(v){return !gas(v);},h:'ความชื้นของฐานที่ใช้รายงานองค์ประกอบ'},
+     {id:'fA',l:'เถ้า A',u:'%',k:'meas',opt:true,min:0,max:45,show:function(v){return !gas(v);}}]},
+   {t:'ค่าวัดหลักของคาบทดสอบ',note:'รหัสตามตารางจุดวัดในคู่มือ · โหมด B ใช้ผลรวมจากมิเตอร์สะสมตลอดคาบ ส่วนไอเสียเฉลี่ยเฉพาะช่วงหัวเผาติด',fields:[
+     {id:'src',l:'รูปแบบข้อมูล',t:'sel',opts:[['avg','ค่าเฉลี่ยคาบ'],['log','บันทึกรายช่วงเวลา (log sheet)']],m:'A',h:'แบบ log sheet จะตรวจสภาวะคงตัวให้ด้วย'},
+     {id:'tb',l:'ระยะเวลาคาบ',u:'ชั่วโมง',k:'meas',min:1,max:750,h:'โหมด A ก๊าซ/น้ำมัน ≥ 2 เชื้อเพลิงแข็ง ≥ 4 · โหมด B ≥ 24'},
+     {id:'uG',l:'หน่วยของเชื้อเพลิง F1',t:'sel',opts:[['m3','ลูกบาศก์เมตร ที่สภาวะมิเตอร์'],['nm3','ลูกบาศก์เมตร ที่อุณหภูมิอ้างอิงแล้ว'],['kg','kg']],show:gas},
+     {id:'uO',l:'หน่วยของเชื้อเพลิง F1',t:'sel',opts:[['kg','kg'],['L','ลิตร ที่สภาวะมิเตอร์']],show:oil},
+     {id:'F1',code:'F1',l:'อัตราการใช้เชื้อเพลิง',u:'หน่วย/h',k:'meas',m:'A',show:avg,h:'เชื้อเพลิงแข็งเป็น kg/h ก๊าซและน้ำมันใช้หน่วยที่เลือก'},
+     {id:'F1B',code:'F1',l:'เชื้อเพลิงรวมทั้งคาบ',u:'หน่วย/คาบ',k:'meas',m:'B',h:'ผลต่างมิเตอร์สะสมต้นถึงปลายคาบ เชื้อเพลิงแข็งเป็น kg'},
+     {id:'P1',code:'P1',l:'ความดันก๊าซที่มิเตอร์',u:'barg',k:'meas',min:0,max:40,show:function(v){return gas(v)&&v.uG==='m3';}},
+     {id:'T1',code:'T1',l:'อุณหภูมิที่มิเตอร์เชื้อเพลิง',u:'°C',k:'meas',min:0,max:130,show:function(v){return gas(v)&&v.uG==='m3'||oil(v)&&v.uO==='L';}},
+     {id:'Zm',l:'แฟกเตอร์ Z ที่มิเตอร์',k:'set',d:D.Z,min:0.8,max:1.05,show:function(v){return gas(v)&&v.uG==='m3';},h:'ใช้ 1 ถ้าไม่มีข้อมูล ก๊าซธรรมชาติความดันต่ำราว 0.997'},
+     {id:'ZN',l:'แฟกเตอร์ Z<sub>N</sub> ที่สภาวะอ้างอิง',k:'set',d:D.ZN,min:0.9,max:1.02,show:function(v){return gas(v)&&v.uG==='m3';},h:'ใช้ 1 เมื่อค่าความร้อนอยู่บนฐานก๊าซอุดมคติ'},
+     {id:'rho15',l:'ความหนาแน่นน้ำมันที่ 15 °C',u:'kg/m<sup>3</sup>',k:'meas',min:780,max:1020,show:function(v){return oil(v)&&v.uO==='L';},h:'น้ำมันเตาราว 950–980 ดีเซลราว 830–860'},
+     {id:'fsrc',l:'ที่มาของค่า F2',t:'sel',opts:[['steam','มิเตอร์ไอน้ำ'],['fw','น้ำป้อน แล้วหัก blowdown']],show:avg,h:'วัดน้ำป้อนแม่นกว่าวัดไอน้ำ เลือกแบบที่สองแล้วกรอกน้ำป้อนในช่อง F2'},
+     {id:'F2',code:'F2',l:'อัตราการผลิตไอน้ำ',u:'kg/h',k:'meas',m:'A',show:avg,h:'ถ้าเลือกน้ำป้อน ให้กรอกอัตราน้ำป้อน'},
+     {id:'F2B',code:'F2',l:'ไอน้ำรวมทั้งคาบ',u:'kg/คาบ',k:'meas',m:'B',h:'ใช้ค่าหลังแก้มิเตอร์แล้ว 1 ตัน = 1,000 kg ถ้าเลือกน้ำป้อน ให้กรอกน้ำป้อนรวม'},
+     {id:'P2',code:'P2',l:'ความดันไอน้ำ',u:'barg',k:'meas',min:1,max:160,show:avg},
+     {id:'T4',code:'T4',l:'อุณหภูมิไอน้ำ',u:'°C',k:'meas',opt:true,min:100,max:600,h:'กรอกเมื่อเป็นไอน้ำร้อนยวดยิ่ง เว้นว่าง = ไอน้ำอิ่มตัว'},
+     {id:'T5',code:'T5',l:'อุณหภูมิน้ำป้อน T<sub>fw</sub>',u:'°C',k:'meas',min:20,max:250,show:avg,h:'วัดก่อนเข้า economizer เมื่อ economizer อยู่ในขอบเขต'},
+     {id:'O2',code:'O2',l:'O<sub>2</sub> ในไอเสีย',u:'% dry',k:'meas',min:1,max:15,show:avg,h:'วัดหลังอุปกรณ์แลกเปลี่ยนความร้อนตัวสุดท้าย'},
+     {id:'coBasis',l:'ฐานของค่า CO',t:'sel',opts:[['act','ค่าที่วัดจริง'],['und','อ้างอิง O2 0% (undiluted)']],h:'ดูการตั้งค่าในเครื่องวิเคราะห์ เลือกผิดทำให้ L3a คลาดหลายเท่า'},
+     {id:'CO',code:'CO',l:'CO ในไอเสีย',u:'ppm dry',k:'meas',min:0,max:3000,show:avg},
+     {id:'T3',code:'T3',l:'อุณหภูมิไอเสีย T<sub>g</sub>',u:'°C',k:'meas',min:90,max:400,show:avg},
+     {id:'T2',code:'T2',l:'อุณหภูมิอากาศเข้าพัดลม T<sub>a</sub>',u:'°C',k:'meas',min:10,max:60,show:avg},
+     {id:'log',l:'บันทึกการทดสอบ',t:'rows',n:24,m:'A',show:function(v){return v.src==='log';},cols:[{id:'ms',l:'ไอน้ำ F2',u:'t/h'},{id:'P',l:'P2',u:'barg'},{id:'Tfw',l:'T5',u:'°C'},{id:'F',l:'F1',u:'หน่วย/h'},{id:'O2',l:'O<sub>2</sub>',u:'%'},{id:'CO',l:'CO',u:'ppm'},{id:'Tg',l:'T3',u:'°C'},{id:'Ta',l:'T2',u:'°C'}],h:'แถวละ 15 นาที สูงสุด 24 แถว ไอน้ำในตารางนี้เป็น t/h'}]},
+   {t:'อากาศภายนอกและค่าตรวจทาน',fields:[
+     {id:'Tout',code:'T2',l:'อุณหภูมิอากาศภายนอกอาคาร',u:'°C',k:'meas',opt:true,min:10,max:45,h:'วัดที่จุดเดียวกับ RH ใช้หาความชื้นอากาศ w เว้นว่าง = เท่ากับอากาศเข้าพัดลม'},
+     {id:'RH',code:'RH',l:'ความชื้นสัมพัทธ์ภายนอกอาคาร',u:'%',k:'meas',opt:true,min:20,max:100,h:'Level 2 ต้องกรอก · ห้ามใช้ RH ภายนอกคู่กับอุณหภูมิห้องหม้อไอน้ำ'},
+     {id:'F3',code:'F3',l:'อัตราน้ำป้อน',u:'kg/h',k:'meas',opt:true,lv:2,show:function(v,m){return !avg(v,m)||v.fsrc!=='fw';},h:'ค่าเฉลี่ยต่อชั่วโมง ใช้ตรวจสมดุลมวลน้ำ (±3 %)'},
+     {id:'T6',code:'T6',l:'อุณหภูมิน้ำเข้าหม้อ หลัง economizer',u:'°C',k:'meas',opt:true,lv:2,min:40,max:300,show:function(v){return v.eco==='yes';}},
+     {id:'Pfw',l:'ความดันน้ำป้อน',u:'bar abs',k:'meas',opt:true,lv:2,min:2,max:200,h:'ใช้หาเอนทัลปีน้ำป้อน มีผลน้อยมาก เว้นว่าง = เท่าความดันไอน้ำ'},
+     {id:'CO2m',code:'CO2',l:'CO<sub>2</sub> ที่วัดได้',u:'% dry',k:'meas',opt:true,lv:2,min:2,max:21,h:'ต้องเป็นค่าจากเซนเซอร์ CO<sub>2</sub> ไม่ใช่ค่าที่เครื่องคำนวณจาก O<sub>2</sub>'}]},
+   {t:'Blowdown (L5)',fields:[
+     {id:'bdm',l:'วิธีหาอัตรา blowdown',t:'sel',opts:[['tds','จาก TDS'],['pct','กรอก BD % ของไอน้ำ'],['rate','วัดอัตรา kg/h'],['off','ปิด blowdown ตลอดคาบ']]},
+     {id:'TDSf',code:'TDS',l:'TDS น้ำป้อน',u:'mg/L',k:'meas',min:1,max:1000,show:function(v){return v.bdm==='tds';},h:'ใช้ค่า conductivity แทนได้ถ้าปัจจัยแปลงเท่ากันทั้งสองช่อง'},
+     {id:'TDSb',code:'TDS',l:'TDS น้ำในหม้อ',u:'mg/L',k:'meas',min:100,max:6000,show:function(v){return v.bdm==='tds';},h:'เก็บตัวอย่างผ่าน sample cooler ท่อไฟทั่วไปไม่เกิน 3,500'},
+     {id:'BDp',code:'F4',l:'Blowdown',u:'% ของไอน้ำ',k:'meas',min:0,max:15,show:function(v){return v.bdm==='pct';},h:'&lt; 3 % ดีมาก · 3–5 % ทั่วไป · &gt; 10 % ต้องแก้'},
+     {id:'BDr',code:'F4',l:'อัตรา blowdown',u:'kg/h',k:'meas',min:0,show:function(v){return v.bdm==='rate';}}]},
+   {t:'คาร์บอนในเถ้า (L3b)',note:'Level 1 เว้นว่างได้ แต่ผลวิธีทางอ้อมจะสูงเกินจริงเพราะไม่รวม L3b',fields:[
+     {id:'ashm',l:'วิธีหามวลเถ้า',t:'sel',lv:2,show:sol,opts:[['frac','แบ่งจากเถ้าในเชื้อเพลิง'],['mass','ชั่งเถ้าจริง']]},
+     {id:'fBA',l:'เถ้าที่ออกก้นเตา',u:'% ของเถ้า',k:'set',d:D.fBA,min:10,max:95,show:function(v,m,l){return sol(v)&&(l===1||v.ashm!=='mass');},h:'ที่เหลือเป็นเถ้าลอย ตะกรับทั่วไป 60–80'},
+     {id:'mBA',code:'CiA',l:'มวลเถ้าก้นเตา',u:'kg',k:'meas',lv:2,min:0,show:function(v){return sol(v)&&v.ashm==='mass';},h:'โหมด A เป็น kg/h · โหมด B เป็น kg รวมทั้งคาบ'},
+     {id:'mFA',code:'CiA',l:'มวลเถ้าลอย',u:'kg',k:'meas',lv:2,min:0,show:function(v){return sol(v)&&v.ashm==='mass';},h:'หน่วยเดียวกับเถ้าก้นเตา'},
+     {id:'CiAb',code:'CiA',l:'คาร์บอนในเถ้าก้นเตา',u:'%',k:'meas',opt:true,min:0,max:40,show:sol,h:'จากผล LOI ควรต่ำกว่า 5–8 · Level 2 ต้องกรอก'},
+     {id:'CiAf',code:'CiA',l:'คาร์บอนในเถ้าลอย',u:'%',k:'meas',opt:true,min:0,max:50,show:sol,h:'มักสูงกว่าเถ้าก้นเตา · Level 2 ต้องกรอก'}]},
+   {t:'การสูญเสียผิว (L4) และการสูญเสียที่ไม่ระบุ (L6)',fields:[
+     {id:'L4m1',l:'ที่มาของ L4',t:'sel',lv:1,opts:[['table','ค่าแนะนำตามพิกัด'],['kw','ทราบค่า kW จากการตรวจรับ']],h:'ค่าแนะนำใช้ได้เฉพาะโหมด B / Level 1'},
+     {id:'L4m2',l:'ที่มาของ L4',t:'sel',lv:2,opts:[['zone','วัดอุณหภูมิผิวรายโซน'],['kw','ทราบค่า kW']]},
+     {id:'L4kw',code:'T7',l:'ความร้อนสูญเสียจากผิว',u:'kW',k:'meas',min:0.1,show:function(v,m,l){return l4(v,l)==='kw';},h:'แทบไม่เปลี่ยนตามภาระ ใช้ค่า kW จากวันตรวจรับได้'},
+     {id:'L6',l:'L6 ไม่ระบุ/อื่น ๆ',u:'% NCV',k:'set',d:D.L6,min:0.2,max:1,h:'ค่าที่ตกลงก่อนทดสอบ ก๊าซ/น้ำมันทั่วไป 0.3 เชื้อเพลิงแข็งถึง 1.0'},
+     {id:'zones',code:'T7',l:'อุณหภูมิผิวรายโซน',t:'rows',n:6,show:function(v,m,l){return l4(v,l)==='zone';},cols:[{id:'n',l:'โซน',txt:true},{id:'A',l:'พื้นที่',u:'m<sup>2</sup>'},{id:'Ts',l:'T ผิว',u:'°C'},{id:'v',l:'ความเร็วลม',u:'m/s'}],h:'แยกหน้าหม้อ ฝาหลัง วาล์ว และช่องคนลอดออกจากผิวหุ้มฉนวน วัดโซนละ ≥ 3 จุด ไม่ได้วัดลมให้เว้นว่าง ระบบใช้ 0.5 m/s'}]},
+   {t:'การติด-ดับของหัวเผา (L7)',note:'กรอกเมื่อภาระต่ำกว่าไฟต่ำสุดของหัวเผา ถ้าหัวเผาติดตลอดคาบให้เว้นว่าง',fields:[
+     {id:'Nc',code:'BMS',l:'จำนวนรอบติด-ดับในคาบ',u:'รอบ',k:'meas',opt:true,min:0,max:5000,h:'จากบันทึก BMS เกิน 30 รอบ/วันควรแก้ไข'},
+     {id:'tp',code:'BMS',l:'เวลา purge รวมต่อรอบ',u:'วินาที',k:'meas',min:20,max:600,show:cyc,h:'pre-purge + post-purge เช่น 60 + 30'},
+     {id:'Tpg',code:'BMS',l:'อุณหภูมิลมออกขณะ purge',u:'°C',k:'meas',opt:true,min:40,max:250,show:cyc,h:'ค่าเฉลี่ยที่ปล่องช่วง purge เว้นว่าง = T<sub>sat</sub> − 60 °C'},
+     {id:'mpg',code:'BMS',l:'อัตราลมขณะ purge',u:'kg/s',k:'meas',opt:true,min:0.05,max:200,show:cyc,h:'เว้นว่าง = อัตราอากาศที่ไฟเต็ม'},
+     {id:'Qdr',l:'ความร้อนที่ลมธรรมชาติพาออกขณะดับ',u:'MJ/คาบ',k:'meas',opt:true,lv:2,min:0,show:cyc}]},
+   {t:'ค่ารับประกันและกติกาตัดสิน',m:'A',note:'ใช้ค่าที่ตกลงในสัญญาก่อนทดสอบ',fields:[
+     {id:'etaG',l:'ประสิทธิภาพที่รับประกัน η<sub>g</sub>',u:'%',k:'design',min:60,max:100},
+     {id:'gb',l:'ฐานของค่ารับประกัน',t:'sel',opts:[['ncv','NCV (LHV)'],['gcv','GCV (HHV)']],h:'ห้ามเทียบข้ามฐาน'},
+     {id:'dec',l:'วิธีที่ใช้ตัดสิน',t:'sel',opts:[['dir','วิธีทางตรง'],['ind','วิธีทางอ้อม']],h:'ก๊าซ/น้ำมันใช้ทางตรง เชื้อเพลิงแข็งใช้ทางอ้อม'},
+     {id:'rule',l:'กติกาตัดสิน',t:'sel',opts:[['a','ก: η ≥ ค่ารับประกัน (ค่าเริ่มต้น)'],['b','ข: η + U ≥ ค่ารับประกัน'],['c','ค: η − U ≥ ค่ารับประกัน']],h:'ข ผู้ซื้อรับความเสี่ยงจากการวัด · ค ผู้ขายรับ'},
+     {id:'Umax',l:'U สูงสุดที่ยอมรับ',u:'จุด',k:'design',d:D.Umax,min:0.3,max:5,h:'ถ้า U เกินค่านี้ คาบทดสอบใช้ตัดสินไม่ได้'},
+     {id:'gL5',l:'ค่ารับประกันรวม L5 หรือไม่',t:'sel',opts:[['in','รวมการสูญเสีย blowdown'],['ex','ไม่รวม blowdown']]},
+     {id:'O2g',l:'O<sub>2</sub> สูงสุดที่รับประกัน',u:'%',k:'design',opt:true,min:1,max:15},{id:'COg',l:'CO สูงสุดที่รับประกัน',u:'ppm',k:'design',opt:true,min:1,max:3000},{id:'Tgg',l:'T<sub>g</sub> สูงสุดที่รับประกัน',u:'°C',k:'design',opt:true,min:60,max:400},{id:'MCRg',l:'อัตราการผลิตไอน้ำที่รับประกัน',u:'kg/h',k:'design',opt:true,min:300},
+     {id:'TaR',l:'T<sub>a</sub> อ้างอิง',u:'°C',k:'design',opt:true,min:0,max:50,h:'แก้ L1 และ L2 ไปที่อุณหภูมิอากาศอ้างอิง'},{id:'TfwR',l:'T<sub>fw</sub> อ้างอิง',u:'°C',k:'design',opt:true,min:20,max:250,h:'ใช้แก้อัตราการผลิตไอน้ำ ไม่เปลี่ยน η'},
+     {id:'MR',l:'ความชื้นเชื้อเพลิงอ้างอิง',u:'%',k:'design',opt:true,min:0,max:65,show:sol}]},
+   {t:'ค่าคาดหวังที่ภาระนี้',m:'B',note:'แยกว่าประสิทธิภาพที่ต่ำลงมาจากภาระ หรือมาจากสภาพเครื่องและการปรับการเผาไหม้',fields:[
+     {id:'ref',l:'ที่มาของค่าคาดหวัง',t:'sel',opts:[['calc','คำนวณจาก O2 และ T ไอเสียอ้างอิง'],['curve','เส้นโค้ง η-ภาระของเครื่อง'],['table','ตัวปรับโดยประมาณตามชนิดหัวเผา']],h:'เส้นโค้งที่วัดตอนตรวจรับเชื่อถือได้มากที่สุด ตัวปรับโดยประมาณเชื่อถือได้น้อยที่สุด'},
+     {id:'eta100',l:'η ที่ภาระเต็ม (ทางอ้อม)',u:'% NCV',k:'design',min:60,max:100,show:function(v){return v.ref!=='calc';},h:'ต้องเป็นวิธีทางอ้อมเหมือนกันจึงเทียบได้'},
+     {id:'etaE',l:'η ที่ภาระนี้จากเส้นโค้ง',u:'% NCV',k:'design',min:50,max:100,show:function(v){return v.ref==='curve';}},
+     {id:'btype',l:'ชนิดหัวเผา / ระบบป้อน',t:'sel',show:function(v){return v.ref==='table';},opts:[['mod','ก๊าซ/น้ำมัน modulating'],['hl','ก๊าซ/น้ำมัน High-Low'],['onoff','ก๊าซ/น้ำมัน On-Off'],['grate','ตะกรับถ่านหิน/ชีวมวล'],['fb','ฟลูอิไดซ์เบด CFB/BFB']]},
+     {id:'O2r',l:'O<sub>2</sub> อ้างอิงที่ 100%',u:'%',k:'design',min:1,max:12,show:calcRef,h:'จากบันทึกตรวจรับ ถ้าไม่มี: ก๊าซราว 3 ตะกรับราว 7'},{id:'COr',l:'CO อ้างอิงที่ 100%',u:'ppm',k:'design',min:0,max:1000,show:calcRef},{id:'Tgr',l:'T<sub>g</sub> อ้างอิงที่ 100%',u:'°C',k:'design',min:90,max:350,show:calcRef},
+     {id:'O2e',l:'O<sub>2</sub> อ้างอิงที่ภาระนี้',u:'%',k:'design',min:1,max:14,show:calcRef,h:'ค่าที่ไฟต่ำสุดหรือภาระใกล้เคียง ตะกรับที่ 40% ราว 9.5–11'},{id:'COe',l:'CO อ้างอิงที่ภาระนี้',u:'ppm',k:'design',min:0,max:1000,show:calcRef},{id:'Tge',l:'T<sub>g</sub> อ้างอิงที่ภาระนี้',u:'°C',k:'design',min:90,max:350,show:calcRef},
+     {id:'Tar',l:'T<sub>a</sub> วันตรวจรับ',u:'°C',k:'meas',opt:true,min:10,max:60,show:calcRef,h:'เว้นว่าง = ใช้ค่าวันนี้'},{id:'Toutr',l:'อากาศภายนอกวันตรวจรับ',u:'°C',k:'meas',opt:true,min:10,max:45,show:calcRef},{id:'RHr',l:'RH ภายนอกวันตรวจรับ',u:'%',k:'meas',opt:true,min:20,max:100,show:calcRef},
+     {id:'BDr100',l:'Blowdown วันตรวจรับ',u:'% ของไอน้ำ',k:'meas',opt:true,min:0,max:15,show:calcRef,h:'ปิด blowdown ให้กรอก 0 · เว้นว่าง = ใช้ L5 ของวันนี้'},
+     {id:'BAr',l:'C ในเถ้าก้นเตา อ้างอิงที่ 100%',u:'%',k:'design',opt:true,min:0,max:40,show:solRef},{id:'FAr',l:'C ในเถ้าลอย อ้างอิงที่ 100%',u:'%',k:'design',opt:true,min:0,max:50,show:solRef},
+     {id:'BAe',l:'C ในเถ้าก้นเตา อ้างอิงที่ภาระนี้',u:'%',k:'design',opt:true,min:0,max:40,show:solRef,h:'เว้นว่าง = ใช้ค่าวันนี้'},{id:'FAe',l:'C ในเถ้าลอย อ้างอิงที่ภาระนี้',u:'%',k:'design',opt:true,min:0,max:50,show:solRef}]},
+   {t:'ความไม่แน่นอนของเครื่องมือ (k = 2)',lv:2,note:'ใช้ค่าจากใบรับรองสอบเทียบเมื่อมี ค่าตั้งต้นมาจากตัวอย่างในคู่มือ',fields:[
+     {id:'uMs',l:'อัตราไอน้ำ',u:'%',k:'set',d:D.uMs,min:0.2,max:10},{id:'uF',l:'เชื้อเพลิง',u:'%',k:'set',opt:true,min:0.2,max:10,h:'เว้นว่าง = 1.0 ก๊าซ/น้ำมัน, 2.5 เชื้อเพลิงแข็ง'},{id:'uCV',l:'ค่าความร้อน',u:'%',k:'set',d:D.uCV,min:0.1,max:5},{id:'uDh',l:'ผลต่างเอนทัลปี Δh',u:'%',k:'set',d:D.uDh,min:0.1,max:3},
+     {id:'uO2',l:'O<sub>2</sub>',u:'จุด',k:'set',d:D.uO2,min:0.1,max:2},{id:'uTg',l:'T<sub>g</sub>',u:'°C',k:'set',d:D.uTg,min:0.5,max:20},{id:'uM',l:'ความชื้นเชื้อเพลิง',u:'จุด',k:'set',d:D.uM,min:0.2,max:10,show:sol},{id:'uCiA',l:'C ในเถ้า',u:'จุด',k:'set',d:D.uCiA,min:0.2,max:10,show:sol},{id:'uL4',l:'L4',u:'% ของค่า',k:'set',d:D.uL4,min:5,max:60}]},
+   {t:'การปล่อยก๊าซเรือนกระจก',note:'คิดจากพลังงานเชื้อเพลิงเฉลี่ยของคาบนี้คูณชั่วโมงเดินเครื่องต่อปี ช่อง EF ที่เว้นว่างจะใช้ค่าตามเชื้อเพลิงที่เลือก',fields:[
+     {id:'hy',l:'ชั่วโมงเดินเครื่องต่อปี',u:'ชั่วโมง/ปี',k:'set',d:D.hy,min:100,max:8784,h:'ที่ภาระใกล้เคียงคาบนี้'},
+     {id:'W',code:'W',l:'กำลังไฟฟ้าพัดลมและปั๊ม',u:'kW',k:'meas',opt:true,lv:2,min:0,h:'ค่าเฉลี่ย ใช้คิด Scope 2'},
+     {id:'EF1',l:'EF CO<sub>2</sub>',u:'kg/GJ',k:'set',opt:true,min:40,max:130,h:'ก๊าซธรรมชาติ 56.1 · LPG 63.1 · น้ำมันเตา 77.4 · ดีเซล 74.1 · ถ่านหินบิทูมินัส 94.6 · ชีวมวล 112'},
+     {id:'EF2',l:'EF CH<sub>4</sub>',u:'kg/GJ',k:'set',opt:true,min:0,max:1},{id:'EF3',l:'EF N<sub>2</sub>O',u:'kg/GJ',k:'set',opt:true,min:0,max:0.1},
+     {id:'GWPm',l:'GWP CH<sub>4</sub>',k:'set',opt:true,min:20,max:90,h:'AR5: ฟอสซิล 30 ชีวมวล 28'},{id:'GWPn',l:'GWP N<sub>2</sub>O',k:'set',d:D.GWPN2O,min:200,max:320},
+     {id:'EFe',l:'EF ไฟฟ้า',u:'kgCO<sub>2</sub>e/kWh',k:'set',d:D.EFe,lv:2,min:0,max:1}]}
+  ],
+  samples:B.samples,
+  calc:B.card
+});
+})();
+</script>
+<script src="../te-insight.js" defer></script>
+</body>
+</html>
