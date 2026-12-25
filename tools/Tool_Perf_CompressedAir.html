@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>สมรรถนะระบบอากาศอัด: ตรวจรับและใช้งานจริง · Triple E Energy Tools</title>
+<meta name="description" content="คำนวณ FAD, SEC, ประสิทธิภาพ isentropic, การรั่ว ภาระรายช่วง ผลประหยัด และก๊าซเรือนกระจกของระบบอากาศอัด ทั้งตรวจรับตาม ISO 1217 และตรวจวัดขณะใช้งานจริง">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@600&family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<script src="../lib/te-core.js?v=20261208f"></script>
+<script src="../lib/te-perf.js?v=20261225c"></script>
+<script src="../lib/te-perf-air.js?v=20261225c"></script>
+<script>
+(function(){
+var E=TE_PERF_AIR,f=TEP.fmt,Q3='m<sup>3</sup>/min',SU='kW ต่อ m<sup>3</sup>/min',ok=function(x){return typeof x==='number'&&isFinite(x);};
+function sg(x,d){if(!ok(x))return '—';d=d===undefined?1:d;var t=f(Math.abs(x),d);return +t.replace(/,/g,'')===0?t:(x>0?'+':'−')+t;}
+var J={pass:['ผ่าน','ok'],fail:['ไม่ผ่าน','bad'],retest:['ทดสอบซ้ำ','warn'],invalid:['ใช้ตัดสินไม่ได้','warn']};
+function js(j){return j?J[j][0]:'—';}
+function jc(j){return j?J[j][1]:'';}
+function A(o){return Object.assign({k:'meas'},o);}
+function isPump(v){return v.meth!=='meter';}
+function lu(v){return v.ctl==='lu';}
+var sections=[
+ {t:'ค่ารับประกันและข้อตกลง',m:'A',note:'ใช้ค่าที่สภาวะระบุในสัญญา ขอบเขตต้องเป็นชุดคอมเพรสเซอร์ (package) เดียวกับที่วัดกำลังไฟฟ้า',fields:[
+  {id:'FC',code:'FAD<sub>C</sub>',l:'FAD รับประกัน',u:Q3,k:'design',lv:1,h:'ลมที่ผลิตได้ คิดที่สภาวะอากาศเข้า'},
+  {id:'SC',code:'SEC<sub>C</sub>',l:'SEC รับประกัน',u:SU,k:'design',lv:1,min:4.5,max:10,h:'ทั่วไป 5.6–7.0 สำหรับสกรูฉีดน้ำมันที่ 7 barg'},
+  {id:'WC',l:'กำลังเข้าชุดรับประกัน',u:'kW',k:'design',lv:1,opt:true,h:'ใช้ตรวจว่า กำลัง ÷ FAD ตรงกับ SEC รับประกัน'},
+  {id:'NC',l:'กำลัง no-load รับประกัน',u:'kW',k:'design',opt:true},
+  {id:'p2C',l:'ความดันจ่ายตามสัญญา',u:'barg',k:'design',min:3,max:13},
+  {id:'P1C',code:'P<sub>1C</sub>',l:'ความดันเข้าตามสัญญา',u:'bar abs',k:'design',d:1,min:0.85,max:1.05},
+  {id:'cool',l:'การระบายความร้อน',t:'sel',opts:[['air','อากาศ (ขีด ±10 K)'],['water','น้ำ (ขีด ±5 K)']],k:'design'},
+  {id:'TcC',l:'อุณหภูมิหล่อเย็นตามสัญญา',u:'°C',k:'design',min:15,max:45},
+  {id:'stg',l:'จำนวนขั้นอัด',t:'sel',opts:[['1','ไม่มี intercooler'],['2','2 ขั้น มี intercooler']],k:'design',h:'กำหนดสูตร K6 และ W<sub>is</sub>'},
+  {id:'k13',l:'ใช้ตัวแก้ K13 (ไอน้ำที่กลั่นตัว)',t:'sel',opts:[['no','ไม่ใช้'],['yes','ใช้ตามที่ตกลง']],k:'set',h:'ใช้เมื่อแยกน้ำกลั่นตัวก่อนจุดวัดและไม่ได้ชั่งน้ำ ต้องตกลงก่อนทดสอบ'},
+  {id:'Umax',l:'U ของ SEC สูงสุดที่ยอมรับ',u:'%',k:'set',d:3},
+  {id:'tolF',l:'tolerance FAD ตามสัญญา',u:'±%',k:'set',opt:true,h:'เว้นว่าง = ใช้ค่าตาม ISO 1217 ตามช่วงอัตราไหล'},
+  {id:'tolS',l:'tolerance SEC ตามสัญญา',u:'±%',k:'set',opt:true,h:'เว้นว่าง = ใช้ค่าตาม ISO 1217'},
+  {id:'tolN',l:'tolerance no-load ตามสัญญา',u:'±%',k:'set',opt:true,h:'เว้นว่าง = ±10%'}]},
+ {t:'สภาวะขณะทดสอบ',m:'A',note:'FAD คิดที่สภาวะอากาศเข้าจริง จึงไม่แก้ค่าด้วยอุณหภูมิอากาศเข้า',fields:[
+  A({id:'P1',code:'P1',l:'ความดันอากาศเข้า',u:'bar abs',min:0.85,max:1.05,h:'วัดที่หน้ากรองเข้า เป็นความดันสัมบูรณ์'}),
+  A({id:'T1',code:'T1',l:'อุณหภูมิอากาศเข้า',u:'°C',min:10,max:50}),
+  A({id:'RH1',code:'RH1',l:'ความชื้นสัมพัทธ์อากาศเข้า',u:'%',min:10,max:100}),
+  A({id:'p2R',code:'P2',l:'ความดันจ่ายขณะทดสอบ',u:'barg',min:3,max:13,h:'ความดันที่วัดกำลังไฟฟ้า ควรเท่าความดันพิกัด ±0.1 bar'}),
+  A({id:'Patm',l:'ความดันบรรยากาศ',u:'bar abs',opt:true,min:0.85,max:1.05,h:'ใช้แปลง barg เป็นสัมบูรณ์ เว้นว่าง = ใช้ค่า P1'}),
+  A({id:'TcR',l:'อุณหภูมิหล่อเย็นขณะทดสอบ',u:'°C',opt:true,h:'ระบายความร้อนด้วยอากาศ เว้นว่าง = ใช้ค่า T1'}),
+  A({id:'NR',l:'กำลัง no-load ที่วัดได้',u:'kW',opt:true,h:'บังคับ unload แล้ววัดเฉลี่ย 5 นาที'})]},
+ {t:'การวัด FAD และกำลังไฟฟ้า',m:'A',lv:1,fields:[
+  {id:'meth',l:'วิธีวัด FAD',t:'sel',opts:[['pump','pump-up (ถังที่ทราบปริมาตร)'],['meter','หัวฉีด / orifice / มิเตอร์สอบเทียบ']],k:'set',h:'pump-up ใช้ตรวจรับได้เมื่อคู่สัญญาตกลงกันไว้'},
+  A({id:'Vt',l:'ปริมาตรถัง',u:'m<sup>3</sup>',show:isPump,h:'จากใบรับรองถัง'}),
+  A({id:'Vp',l:'ปริมาตรท่อและ aftercooler',u:'m<sup>3</sup>',show:isPump,h:'นับถึงวาล์วที่ปิด'}),
+  A({id:'Psg',code:'P<sub>s</sub>',l:'ความดันต้นช่วง',u:'barg',show:isPump}),
+  A({id:'Peg',code:'P<sub>e</sub>',l:'ความดันปลายช่วง',u:'barg',show:isPump,h:'กว้างอย่างน้อย 5 bar และไม่ต่ำกว่าความดันพิกัด'}),
+  A({id:'Pmg',l:'ความดันเริ่มช่วงปลาย 3 bar',u:'barg',opt:true,show:isPump,h:'ใช้ตรวจซ้ำ ปกติ P<sub>e</sub> ลบ 3 bar'}),
+  A({id:'runs',l:'รอบทดสอบ pump-up (อย่างน้อย 3 รอบ)',t:'rows',n:5,show:isPump,cols:[{id:'dt',l:'Δt',u:'s'},{id:'Ts',l:'T<sub>s</sub>',u:'°C'},{id:'Te',l:'T<sub>e</sub>',u:'°C'},{id:'kW',l:'W1',u:'kW'},{id:'tm',l:'เวลาที่เริ่มช่วงปลาย',u:'s'},{id:'Tm',l:'T ถังที่เริ่มช่วงปลาย',u:'°C'}],h:'W1 เฉลี่ยเฉพาะช่วงความดันพิกัด ±0.2 bar สองคอลัมน์ท้ายไม่บังคับ'}),
+  A({id:'Qm',code:'F1',l:'ค่าที่มิเตอร์อ่าน',u:'ตามฐานที่เลือก',show:function(v){return !isPump(v);}}),
+  A({id:'Wm',code:'W1',l:'กำลังไฟฟ้าเข้าชุด',u:'kW',show:function(v){return !isPump(v);},h:'วัดที่ขั้วเข้า package รวมพัดลมและปั๊มน้ำมันในชุด'})]},
+ {t:'ผลทดสอบรายจุด (VSD)',m:'A',lv:2,note:'อัตราไหลสูงสุด จุดกลางอย่างน้อย 3 จุดเว้นเท่ากัน และต่ำสุด วัดกำลังด้านเข้าอินเวอร์เตอร์',fields:[
+  A({id:'pts',l:'จุดทดสอบ',t:'rows',n:8,cols:[{id:'FC',l:'FAD รับประกัน',u:Q3},{id:'SC',l:'SEC รับประกัน',u:SU},{id:'Q',l:'F1 มิเตอร์อ่าน',u:'ตามฐาน'},{id:'kW',l:'W1',u:'kW'},{id:'w',l:'น้ำหนักเวลา',u:'%'}],h:'น้ำหนักเวลาไม่บังคับ เป็นข้อตกลงเพิ่มระหว่างคู่สัญญา ควรมาจาก logger ของโรงงานจริง'})]},
+ {t:'ระบบและค่าอ้างอิงของเครื่อง',m:'B',fields:[
+  A({id:'pB',code:'P1',l:'ความดันอากาศเข้า',u:'bar abs',d:1.013,min:0.85,max:1.05,h:'ไม่มีบารอมิเตอร์: 0 m = 1.013, 300 m = 0.978, 500 m = 0.955, 1,000 m = 0.899'}),
+  A({id:'T1b',code:'T1',l:'อุณหภูมิอากาศเข้าเฉลี่ย',u:'°C',opt:true,min:10,max:50,h:'บันทึกประกอบ ไม่ใช้แก้ค่า SEC'}),
+  A({id:'RH1b',code:'RH1',l:'ความชื้นสัมพัทธ์อากาศเข้า',u:'%',lv:2,opt:true,min:10,max:100,h:'ต้องใช้คู่กับ T1 เมื่อแปลงฐานปริมาตรของมิเตอร์'}),
+  {id:'ctl',l:'วิธีควบคุมภาระ',t:'sel',lv:1,k:'design',opts:[['lu','Load/Unload'],['mod','Inlet modulation'],['vsd','VSD'],['turbo','เทอร์โบ IGV + blow-off']]},
+  {id:'FA',code:'FAD<sub>A</sub>',l:'FAD ที่ทดสอบไว้',u:Q3,k:'design',lv:1,h:'จากการตรวจรับ หรือ data sheet'},
+  {id:'SF',code:'SEC<sub>full</sub>',l:'SEC ที่ภาระเต็ม',u:SU,k:'design',lv:1,min:4.5,max:10,h:'จากการตรวจรับ หรือ data sheet ที่แก้ด้วย K5 และ K6 แล้ว'},
+  A({id:'Pav',l:'ความดันใช้งานเฉลี่ย',u:'barg',min:3,max:13,h:'กลางแถบความดัน load/unload'}),
+  A({id:'Vs',l:'ปริมาตรถังพักและท่อ',u:'m<sup>3</sup>',lv:1,opt:true,show:lu,h:'ใช้ตรวจจำนวนรอบ ถังใหญ่คือราว 1.3 m<sup>3</sup> ต่อ m<sup>3</sup>/min ขึ้นไป'}),
+  A({id:'band',l:'แถบความดัน load/unload',u:'bar',lv:1,opt:true,show:lu,min:0.2,max:2}),
+  {id:'mc',l:'เครื่องอัดอากาศ (เรียงตาม LF 1–4)',t:'rows',n:4,lv:2,k:'meas',cols:[{id:'F',l:'FAD',u:Q3},{id:'WL',l:'kW load',u:'kW'},{id:'WN',l:'kW เฉลี่ยช่วงไม่ได้ load',u:'kW'},{id:'WU',l:'kW unload บังคับวัด (ไม่บังคับ)',u:'kW'}],h:'ช่วงไม่ได้ load นับรวมช่วงระบายความดัน'}]},
+ {t:'ผล logger ของคาบที่วัด',m:'B',lv:1,note:'ควรบันทึกต่อเนื่องอย่างน้อย 24 ชั่วโมง แนะนำ 7 วัน',fields:[
+  A({id:'tL',code:'W1',l:'เวลา load',u:'ชม.',show:lu}),
+  A({id:'tU',code:'W1',l:'เวลาที่ไม่ได้ load',u:'ชม.',show:lu}),
+  A({id:'EL',code:'W1',l:'พลังงานช่วง load',u:'kWh',show:lu}),
+  A({id:'EU',code:'W1',l:'พลังงานช่วงไม่ได้ load',u:'kWh',show:lu,h:'นับรวมช่วงระบายความดัน'}),
+  A({id:'WU',l:'กำลัง unload ที่บังคับวัด',u:'kW',show:lu,h:'บังคับ unload 5 นาที ปกติ 15–35% ของ load'}),
+  A({id:'nc',l:'จำนวนรอบ load/unload',u:'รอบในคาบ',opt:true,show:lu}),
+  A({id:'Et',code:'W1',l:'พลังงานไฟฟ้ารวม',u:'kWh',show:function(v){return !lu(v);}}),
+  A({id:'Ht',l:'เวลาที่วัด',u:'ชม.',show:function(v){return !lu(v);}}),
+  A({id:'xp',l:'ลมเฉลี่ยเทียบ FAD<sub>A</sub>',u:'%',show:function(v){return !lu(v);},min:20,max:100,h:'จากมิเตอร์ หรือเส้นความเร็วเทียบ FAD ของผู้ผลิต'})]},
+ {t:'ภาระรายช่วง',m:'B',lv:2,note:'หนึ่งแถวต่อหนึ่งชั่วโมงหรือหนึ่งช่วงอัตราไหล เว้น Q ว่าง = ใช้ผลรวม LF × FAD เว้น kW ว่าง = คิดจาก LF และกำลังของแต่ละเครื่อง',fields:[
+  A({id:'hr',l:'โปรไฟล์ของระบบ',t:'rows',n:24,cols:[{id:'h',l:'ชั่วโมง',u:'ว่าง = 1'},{id:'Q',l:'F1 ลมรวม',u:'ตามฐาน'},{id:'L1',l:'LF 1',u:'0–1'},{id:'L2',l:'LF 2',u:'0–1'},{id:'L3',l:'LF 3',u:'0–1'},{id:'L4',l:'LF 4',u:'0–1'},{id:'kW',l:'kW รวมที่วัด',u:'ไม่บังคับ'}],h:'เครื่อง VSD ให้กรอก Q และ kW รวมที่วัด แล้วเว้น LF ว่างทุกเครื่อง'})]},
+ {t:'ฐานปริมาตรของมิเตอร์',note:'การ์ดแปลงค่าที่มิเตอร์อ่านกลับเป็น FAD ที่สภาวะอากาศเข้าจริงก่อนคำนวณ ดูสภาวะอ้างอิงในเมนูของมิเตอร์',fields:[
+  {id:'basis',l:'ฐานที่มิเตอร์ตั้งไว้',t:'sel',k:'set',opts:[['fad','FAD (ที่สภาวะอากาศเข้า)'],['nm3','Nm3/min (0 °C 1.01325 bar แห้ง)'],['nm3h','Nm3/h (0 °C 1.01325 bar แห้ง)'],['sm3','Sm3/min (20 °C 1 bar แห้ง)'],['scfm','SCFM (68 °F 14.5 psia แห้ง)'],['cust','กำหนดเอง (หน่วยต่อนาที)']],show:function(v,m,l){return l===2||(m==='A'&&!isPump(v));}},
+  {id:'bP',l:'ความดันอ้างอิง',u:'bar abs',k:'set',d:1,show:function(v,m,l){return v.basis==='cust'&&(l===2||(m==='A'&&!isPump(v)));}},
+  {id:'bT',l:'อุณหภูมิอ้างอิง',u:'°C',k:'set',d:20,show:function(v,m,l){return v.basis==='cust'&&(l===2||(m==='A'&&!isPump(v)));}},
+  {id:'bRH',l:'ความชื้นอ้างอิง',u:'%',k:'set',d:0,show:function(v,m,l){return v.basis==='cust'&&(l===2||(m==='A'&&!isPump(v)));}}]},
+ {t:'การทดสอบการรั่ว',m:'B',note:'กรอกเฉพาะวิธีที่ทำ ทดสอบช่วงหยุดผลิตโดยปิดทุกจุดใช้งาน ก่อนปล่อยความดันตกต้องตรวจอุปกรณ์ที่อาศัยลมเพื่อความปลอดภัย',fields:[
+  A({id:'lk',code:'Q<sub>leak</sub>',l:'วิธี load/unload (อย่างน้อย 5 รอบ)',t:'rows',n:8,opt:true,cols:[{id:'T',l:'เวลา load T',u:'นาที'},{id:'t',l:'เวลา unload t',u:'นาที'}]}),
+  A({id:'QlT',l:'FAD ของเครื่องที่ใช้ทดสอบรั่ว',u:Q3,lv:2,opt:true,h:'เว้นว่าง = ใช้ FAD ของเครื่องแรก'}),
+  A({id:'dV',l:'วิธีความดันตก: ปริมาตรระบบ',u:'m<sup>3</sup>',opt:true}),
+  A({id:'Pag',code:'P<sub>a</sub>',l:'ความดันเริ่มต้น',u:'barg',opt:true}),
+  A({id:'Pbg',code:'P<sub>b</sub>',l:'ความดันสุดท้าย',u:'barg',opt:true}),
+  A({id:'dt',code:'Δt',l:'เวลาที่ความดันตก',u:'นาที',opt:true}),
+  A({id:'tags',l:'สำรวจ ultrasonic: รายการรูรั่ว',t:'rows',n:8,opt:true,cols:[{id:'d',l:'ขนาดรู',u:'mm'},{id:'n',l:'จำนวน',u:'จุด'},{id:'P',l:'ความดัน (ว่าง = P<sub>a</sub> หรือ 7)',u:'barg'}]}),
+  {id:'hole',l:'ลักษณะรู',t:'sel',k:'set',opts:[['sharp','ขอบคม (0.61)'],['round','ขอบมน (0.97)']]},
+  {id:'lsrc',l:'ใช้ปริมาณรั่วจาก',t:'sel',k:'set',opts:[['auto','อัตโนมัติ: load/unload แล้วความดันตก แล้ว ultrasonic'],['lu','วิธี load/unload'],['dec','วิธีความดันตก (แปลงเป็นความดันใช้งานเฉลี่ย)'],['tag','ผลรวม ultrasonic']]},
+  A({id:'Qpg',l:'ลม purge ของ dryer',u:Q3,opt:true,h:'desiccant ไม่ใช้ความร้อน 10–18% ของพิกัด dryer แม้ภาระต่ำ'})]},
+ {t:'ความดันตามเส้นทาง dryer และการระบายความร้อน',m:'B',fields:[
+  A({id:'P2',code:'P2',l:'ความดันจ่ายหลัง aftercooler',u:'barg',opt:true}),
+  A({id:'T2',code:'T2',l:'อุณหภูมิลมหลัง aftercooler',u:'°C',lv:2,opt:true,h:'ควรสูงกว่าอากาศเข้าไม่เกิน 10–15 °C'}),
+  A({id:'P3',code:'P3',l:'ความดันหลังถังพัก',u:'barg',lv:2,opt:true}),
+  A({id:'P4',code:'P4',l:'ความดันหลัง dryer',u:'barg',lv:2,opt:true}),
+  A({id:'P5',code:'P5',l:'ความดันหลังกรอง',u:'barg',lv:2,opt:true}),
+  A({id:'P6',code:'P6',l:'ความดันจุดใช้งานไกลสุด',u:'barg',opt:true}),
+  A({id:'PDP',code:'PDP',l:'จุดน้ำค้างหลัง dryer',u:'°C',lv:2,opt:true}),
+  A({id:'W2',code:'W2',l:'กำลังไฟฟ้า dryer เฉลี่ย',u:'kW',opt:true,h:'Level 1 ใช้ nameplate ได้ เว้นว่าง = ไม่รวมในขอบเขต'}),
+  {id:'med',l:'ตัวกลางระบายความร้อน',t:'sel',lv:2,k:'design',opts:[['water','น้ำหล่อเย็น'],['air','ลมระบาย']]},
+  A({id:'T3',code:'T3',l:'อุณหภูมิเข้า cooler',u:'°C',lv:2,opt:true}),
+  A({id:'T4',code:'T4',l:'อุณหภูมิออก cooler',u:'°C',lv:2,opt:true}),
+  A({id:'F2',code:'F2',l:'อัตราไหลน้ำหรือลมระบาย',u:'m<sup>3</sup>/h',lv:2,opt:true,h:'ลมระบายวัดที่อุณหภูมิออก T4'})]},
+ {t:'สมมติฐานของมาตรการ',m:'B',note:'คิดตามลำดับ ลดลมก่อน แล้วใช้ภาระใหม่คิดมาตรการถัดไป',fields:[
+  {id:'fix',l:'สัดส่วนการรั่วที่ซ่อมได้',u:'%',k:'set',d:80,min:0,max:100},
+  {id:'fuT',l:'เป้าหมายกำลัง unload ÷ load',u:'-',k:'set',lv:1,d:0.25,min:0.15,max:0.35,show:lu},
+  {id:'trim',l:'เครื่องที่รับภาระส่วนเปลี่ยน',t:'sel',lv:2,k:'design',opts:[['lu','Load/Unload (1 − กำลังช่วงไม่ได้ load ÷ load)'],['vsd','VSD (0.97)'],['vd','Variable displacement (0.83)'],['onoff','ลูกสูบ on/off (1.00)'],['mod','Inlet modulation (0.30)']],h:'ใช้กับผลของการลดลม ส่วน sequencer คิดเครื่อง trim แบบ load/unload'},
+  {id:'Pnew',l:'ความดันเฉลี่ยใหม่',u:'barg',k:'set',lv:2,opt:true,h:'ต้องลดความดันตกในระบบก่อนจึงลดความดันตั้งได้'},
+  {id:'unr',l:'ลมที่ไม่มีตัวปรับความดัน',u:'%',k:'set',lv:2,opt:true,min:0,max:100,h:'มักเป็น 30–50% ของความต้องการ เว้นว่าง = ไม่คิดความต้องการเทียม'}]},
+ {t:'ความไม่แน่นอนของการวัด (k = 2)',fields:[
+  {id:'uVt',l:'ปริมาตรถัง',u:'± m<sup>3</sup>',m:'A',lv:1,k:'set',d:0.1,show:isPump},
+  {id:'uVp',l:'ปริมาตรท่อและ aftercooler',u:'± m<sup>3</sup>',m:'A',lv:1,k:'set',d:0.045,show:isPump},
+  {id:'uP',l:'ความดันต่อจุด',u:'± bar',m:'A',lv:1,k:'set',d:0.016,show:isPump},
+  {id:'ut',l:'เวลา',u:'± s',m:'A',lv:1,k:'set',d:0.5,show:isPump},
+  {id:'uT',l:'อุณหภูมิถังต่อจุด',u:'± K',m:'A',lv:1,k:'set',d:3,show:isPump},
+  {id:'u1',l:'T1 และ P1 รวม',u:'%',m:'A',lv:1,k:'set',d:0.2,show:isPump},
+  {id:'uw',l:'ผลของช่วงความดัน',u:'%',m:'A',lv:1,k:'set',d:1,show:isPump,h:'FAD เฉลี่ยทั้งช่วงไม่เท่ากับที่ความดันพิกัด'},
+  {id:'uF',l:'มิเตอร์วัด FAD',u:'%',m:'A',k:'set',d:2,show:function(v,m,l){return l===2||!isPump(v);},h:'หัวฉีด/orifice 1.5–2% มิเตอร์สอบเทียบ 2–3%'},
+  {id:'uW1',l:'เครื่องวัดกำลังไฟฟ้า',u:'%',m:'A',k:'set',d:0.5},
+  {id:'uW2',l:'CT',u:'%',m:'A',k:'set',d:0.5},
+  {id:'uQ',l:'ลมที่ผลิต',u:'%',m:'B',lv:2,k:'set',opt:true,h:'มิเตอร์สอบเทียบ 2–3% ถ้าใช้ LF × FAD ให้เว้นว่าง'},
+  {id:'uE',l:'พลังงานไฟฟ้า',u:'%',m:'B',lv:2,k:'set',opt:true}]},
+ {t:'การปล่อยก๊าซเรือนกระจก',fields:[
+  {id:'hY',l:'ชั่วโมงเดินเครื่องต่อปี',u:'ชม./ปี',k:'set',d:8000,min:0,max:8760,show:function(v,m,l){return !(m==='B'&&l===1);},h:'ต้องระบุคู่กับผลรายปีทุกครั้ง'},
+  {id:'dY',l:'วันทำงานต่อปี (วันละ 24 ชม.)',u:'วัน/ปี',k:'set',m:'B',lv:1,d:300,min:0,max:366,h:'ต้องระบุคู่กับผลรายปีทุกครั้ง'},
+  {id:'fw',l:'กรอบรายงาน',t:'sel',k:'set',opts:[['cfo','CFO ขอบเขต 2 (ใช้ไฟฟ้า)'],['tver','T-VER ฝั่งใช้ไฟฟ้า']],h:'ห้ามใช้ค่าสองกรอบปนกันในรายงานเดียว'},
+  {id:'efC',l:'EF ไฟฟ้า CFO ขอบเขต 2',u:'kgCO<sub>2</sub>e/kWh',k:'set',d:E.K.EF.cfo,show:function(v){return v.fw!=='tver';},h:'ค่าของ อบก. มีผล 1 ม.ค. 2569 · ตรวจค่าล่าสุดก่อนใช้'},
+  {id:'ef3',l:'EF ไฟฟ้า CFO ขอบเขต 3',u:'kgCO<sub>2</sub>e/kWh',k:'set',d:E.K.EF.cfo3,show:function(v){return v.fw!=='tver';},h:'ต้นน้ำของเชื้อเพลิงผลิตไฟฟ้า · ตรวจค่าล่าสุดของ อบก. ก่อนใช้'},
+  {id:'efT',l:'EF ไฟฟ้า T-VER',u:'kgCO<sub>2</sub>e/kWh',k:'set',d:E.K.EF.tver,show:function(v){return v.fw==='tver';},h:'ประกาศ อบก. 28 พ.ค. 2568 ใช้กับ T-VER มาตรฐาน · Premium T-VER ใช้ค่าอื่น ให้ตรวจก่อนใช้'},
+  A({id:'mref',l:'สารทำความเย็น dryer ที่รั่ว',u:'kg/ปี',m:'B',opt:true,h:'นับเป็นขอบเขต 1'}),
+  {id:'gwp',l:'GWP ของสารทำความเย็น',u:'kgCO<sub>2</sub>e/kg',m:'B',k:'set',opt:true}]}
+];
+
+/* ---------- ภาพ (ตำแหน่งแนวนอนเป็น % ตัวอักษรคงที่ 13 px จึงไม่ย่อบนมือถือ) ---------- */
+var NV='#0f2a4a',TL='#0b7d7d',GY='#8896a6',RD='#c0394b',AM='#b86e00';
+function tx(x,y,s,a,c,w){return '<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="'+x+'" y="'+y+'" font-size="13" fill="'+(c||'#1c2b3a')+'" text-anchor="'+(a||'start')+'"'+(w?' font-weight="600"':'')+'>'+s+'</text>';}
+function wrap(t,h,body,leg){return '<h3>'+t+'</h3><svg width="100%" height="'+h+'" style="width:100%;display:block" role="img" aria-label="'+t.replace(/<[^>]+>/g,'')+'">'+body+'</svg>'+(leg||'');}
+function bars(t,rows,max){var h='',y=0;rows.forEach(function(r){var a=Math.min(r.a,r.b)/max*100,w=Math.max(0.6,Math.abs(r.b-r.a)/max*100);
+  h+=tx(0,y+14,r.l)+tx('100%',y+14,r.t,'end',r.c,1)+'<rect x="0" y="'+(y+20)+'" width="100%" height="14" fill="#eef2f7" rx="3"/><rect x="'+a+'%" y="'+(y+20)+'" width="'+w+'%" height="14" fill="'+r.c+'" rx="3"/>';y+=44;});return wrap(t,y,h);}
+function legend(a){return '<p style="font-size:13.5px;margin:6px 0">'+a.map(function(x){return '<span style="white-space:nowrap;margin-inline-end:14px"><i style="display:inline-block;width:14px;height:10px;border-radius:2px;margin-inline-end:5px;background:'+x[0]+'"></i>'+x[1]+'</span>';}).join(' ')+'</p>';}
+
+/* ---------- ตาราง GHG ---------- */
+function ghgT(R,v,basis){var rows=[['ขอบเขต 2 ไฟฟ้า',f(R.kWhY/1000,1)+' MWh',f(R.ef,4),f(R.tY,1)]];
+  if(ok(R.t3))rows.push(['ขอบเขต 3 ต้นน้ำของไฟฟ้า',f(R.kWhY/1000,1)+' MWh',f(v.ef3,4),f(R.t3,1)]);
+  if(ok(R.t1))rows.push(['ขอบเขต 1 สารทำความเย็นรั่ว',f(v.mref,2)+' kg',f(v.gwp,0),f(R.t1,1)]);
+  return {t:'การปล่อยก๊าซเรือนกระจกต่อปี ('+(v.fw==='tver'?'T-VER':'CFO')+')',head:['แหล่งปล่อย','ปริมาณ','EF หรือ GWP','tCO<sub>2</sub>e/ปี'],rows:rows,note:basis+' · ความเข้มการปล่อย '+f(R.gm3,1)+' kgCO<sub>2</sub>e ต่อ 1,000 m<sup>3</sup> FAD'};}
+function condT(R){return {t:'การตรวจสภาวะทดสอบ',head:['รายการ','ต่างจากสัญญา','ขีด','ผล'],rows:R.c.lim.map(function(x){return [x[0],ok(x[1])?sg(x[1],1)+' '+x[3]:'—','±'+x[2]+' '+x[3],ok(x[1])?(Math.abs(x[1])<=x[2]+1e-9?'อยู่ในขีด':'เกินขีด'):'—'];}),note:'ต้องตรวจความแกว่งระหว่างอ่านด้วย: ความดันไม่เกิน ±1% และอุณหภูมิไม่เกิน ±2 K จากค่าเฉลี่ย'};}
+function vk(R){var n={pass:'ทุกรายการอยู่ใน tolerance',fail:'มีรายการเกิน tolerance',retest:'ผลห่างจากขีดน้อยกว่า U ให้ทดสอบซ้ำด้วยหัวฉีดหรือมิเตอร์',invalid:R.c.limOK?'U หรือความซ้ำของรอบไม่ผ่านเกณฑ์':'สภาวะทดสอบเกินขีด'}[R.verdict];return {l:'ผลตัดสิน',v:J[R.verdict][0],s:J[R.verdict][1],n:n};}
+
+function viewA1(R,v){
+  var c=R.c,L=R.tol,rows=[
+   ['FAD ('+Q3+')',f(R.FR),f(R.FK),f(v.FC),sg(R.dF)+'%','−'+L[0]+'%','±'+f(R.UF,1)+'%',js(R.jF)],
+   ['SEC ('+SU+')',f(R.SR,3),f(R.SK,3),f(v.SC,3),sg(R.dS)+'%','+'+L[1]+'%','±'+f(R.US,1)+'%',js(R.jS)],
+   ['กำลังเข้าชุด (kW)',f(R.WR),f(R.WK),ok(v.WC)?f(v.WC):'—',sg(R.dW)+'%','—','±'+f(R.ukW,2)+'%','แสดงประกอบ'],
+   ['กำลัง no-load (kW)',ok(v.NR)?f(v.NR):'—','ไม่แก้ค่า',ok(v.NC)?f(v.NC):'—',sg(R.dN)+'%','+'+L[2]+'%','—',js(R.jN)]];
+  var T=[{t:'เทียบค่ารับประกัน',head:['รายการ','วัดได้','แก้ค่าแล้ว','รับประกัน','เบี่ยงเบน','tolerance','U (k = 2)','ผล'],rows:rows,note:'เทียบค่าที่แก้แล้วกับ tolerance โดยไม่บวก U ซ้ำ เพราะ tolerance รวมความคลาดเคลื่อนการวัดแล้ว'}];
+  if(R.pump)T.push({t:'ผล pump-up รายรอบ',head:['รอบ','Δt (s)','T<sub>s</sub> (°C)','T<sub>e</sub> (°C)','kW','FAD','FAD ช่วงปลาย'],rows:R.runs.map(function(r,i){return [''+(i+1),f(r.dt,1),f(r.Ts,1),f(r.Te,1),f(r.kW,1),f(r.F),ok(r.tail)?f(r.tail):'—'];}),note:'สูงสุดกับต่ำสุดต่างกัน '+f(R.spread,1)+'% (เกณฑ์ไม่เกิน 2%)'+(ok(R.tailDev)?' · ช่วงปลายต่างจากทั้งช่วง '+sg(R.tailDev)+'%':'')});
+  T.push(condT(R));
+  T.push({t:'ตัวแก้ค่าและประสิทธิภาพ',head:['รายการ','ค่า'],rows:[['K1, K4 (มอเตอร์ของชุด)','1'],['K5 ความดันเข้า',f(c.K5,4)],['K6 อัตราส่วนความดัน',f(c.K6,4)],['K13 ไอน้ำที่กลั่นตัว',f(c.K13calc,4)+(v.k13==='yes'?' (ใช้)':' (ไม่ใช้)')],['W<sub>is</sub>',f(R.Wis,1)+' kW'],['W<sub>iso</sub>',f(R.Wiso,1)+' kW'],['η<sub>is</sub> เทียบกำลังเข้าชุด',f(R.eis,1)+'%'],['η<sub>iso</sub> เทียบกำลังเข้าชุด',f(R.eiso,1)+'%'],['ระดับ SEC ที่ภาระเต็ม (คัดกรอง)',R.grade?R.grade.name:'นอกช่วง 7–10 barg'],['FAD แสดงเป็น Nm<sup>3</sup>/min (แห้ง)',f(R.nm3)],['FAD แสดงเป็น Sm<sup>3</sup>/min (20 °C 1 bar แห้ง)',f(R.sm3)]],note:'Nm<sup>3</sup> และ Sm<sup>3</sup> แสดงเพื่อเทียบมิเตอร์เท่านั้น ไม่ใช้คิด SEC'});
+  T.push(ghgT(R,v,'ถ้าเดินภาระเต็ม '+f(v.hY,0)+' ชม./ปี'));
+  var st=[];
+  if(R.pump){var r=R.runs[0];st.push(['FAD จาก pump-up (รอบ 1)','V<sub>sys</sub> × T<sub>1</sub> / (Δt × P<sub>1</sub>) × [P<sub>e</sub>/T<sub>e</sub> − P<sub>s</sub>/T<sub>s</sub>] = '+f(R.V)+' × '+f(v.T1+273.15)+' / ('+r.dt+'/60 × '+v.P1+') × ['+f(R.Pe)+'/'+f(r.Te+273.15)+' − '+f(R.Ps)+'/'+f(r.Ts+273.15)+'] = '+f(r.F)+' '+Q3]);
+   st.push(['U ของ FAD','√('+['V','P','t','Te','Ts','one','w'].map(function(k){return f(R.u[k])+'<sup>2</sup>';}).join(' + ')+') = ±'+f(R.UF)+'%']);}
+  else st.push(['แปลงค่ามิเตอร์เป็น FAD','Q<sub>FAD</sub> = '+f(R.FR,3)+' '+Q3+' ที่ '+v.P1+' bar abs, '+v.T1+' °C, RH '+v.RH1+'%']);
+  st.push(['SEC ที่วัดได้','W<sub>package,R</sub> / FAD<sub>R</sub> = '+f(R.WR)+' / '+f(R.FR,3)+' = '+f(R.SR,3)+' '+SU]);
+  st.push(['แก้ความดันเข้า','K5 = P<sub>1C</sub>/P<sub>1R</sub> = '+v.P1C+'/'+v.P1+' = '+f(c.K5,4)+' → W<sub>corr</sub> = '+f(R.WK)+' kW']);
+  st.push(['แก้อัตราส่วนความดัน','r<sub>C</sub> = '+f(c.rC,3)+', r<sub>R</sub> = '+f(c.rR,3)+' → K6 = '+(c.n>1?'ln r<sub>C</sub> / ln r<sub>R</sub>':'(r<sub>C</sub><sup>0.286</sup> − 1)/(r<sub>R</sub><sup>0.286</sup> − 1)')+' = '+f(c.K6,4)]);
+  st.push(['SEC ที่แก้แล้ว','(W<sub>corr</sub>/FAD<sub>corr</sub>) × K6 = '+f(R.WK)+' / '+f(R.FK,3)+' × '+f(c.K6,4)+' = '+f(R.SK,3)+' '+SU]);
+  st.push(['ประสิทธิภาพ isentropic ฐาน package','W<sub>is</sub> = '+f(v.P1*100,1)+' × ('+f(R.FR)+'/60) × 3.5 × ['+f(c.rR,3)+'<sup>0.286</sup> − 1]'+(c.n>1?' (รวม 2 ขั้น อัตราส่วนต่อขั้นเท่ากัน)':'')+' = '+f(R.Wis,1)+' kW → η<sub>is</sub> = '+f(R.eis,1)+'%']);
+  st.push(['U ของ SEC','√('+f(R.UF)+'<sup>2</sup> + '+f(R.ukW)+'<sup>2</sup>) = ±'+f(R.US)+'% = ±'+f(R.US*R.SK/100)+' '+SU]);
+  st.push(['ก๊าซเรือนกระจก',f(R.kWhY,0)+' kWh × '+R.ef+' / 1,000 = '+f(R.tY,1)+' tCO<sub>2</sub>e/ปี']);
+  var mx=Math.max(R.SR,R.SK,R.limS)*1.06,col=R.jS==='pass'?TL:R.jS==='fail'?RD:AM;
+  return {warn:R.warn,kpis:[vk(R),{l:'FAD ที่แก้แล้ว',v:R.FK,u:Q3,s:jc(R.jF),n:sg(R.dF)+'% (ขีด −'+L[0]+'%)'},{l:'SEC ที่แก้แล้ว',v:R.SK,u:SU,s:jc(R.jS),n:'วัดได้ '+f(R.SR,3)+' · '+sg(R.dS)+'% (ขีด +'+L[1]+'%)'},{l:'กำลัง no-load',v:ok(R.dN)?sg(R.dN)+'%':'—',s:jc(R.jN),n:ok(R.fu)?f(R.fu*100,0)+'% ของกำลัง load':'ยังไม่กรอก'},{l:'η<sub>is</sub> ของชุด',v:f(R.eis,1)+'%',n:'η<sub>iso</sub> '+f(R.eiso,1)+'%'},{l:'U ของ SEC',v:'±'+f(R.US,1)+'%',s:R.Uok?'ok':'bad',n:'ยอมรับไม่เกิน '+v.Umax+'%'}],
+   svg:bars('SEC เทียบค่ารับประกัน ('+SU+')',[{l:'รับประกัน',a:0,b:v.SC,t:f(v.SC),c:GY},{l:'ขีด tolerance',a:0,b:R.limS,t:f(R.limS,3),c:'#c9a227'},{l:'วัดได้',a:0,b:R.SR,t:f(R.SR,3),c:NV},{l:'แก้ค่าแล้ว',a:0,b:R.SK,t:f(R.SK,3),c:col}],mx),tables:T,steps:st,result:R};}
+
+function viewA2(R,v){
+  var c=R.c,n=R.pts.length,nm=function(i){return i===0?'สูงสุด':i===n-1?'ต่ำสุด':'กลาง '+i;};
+  var T=[{t:'ผลรายจุด',head:['จุด','FAD รับประกัน','FAD'+(c.K13!==1?' แก้ค่า':' วัด'),'เบี่ยงเบน FAD','kW วัด','SEC วัด','SEC แก้ค่า','SEC รับประกัน','เบี่ยงเบน SEC','η<sub>is</sub>','ผล'],rows:R.pts.map(function(p,i){return [nm(i),f(p.FC,1),f(p.FK),sg(p.dF)+'% (−'+p.tol[0]+'%)',f(p.WR,1),f(p.SR),f(p.SK),f(p.SC),sg(p.dS)+'% (+'+p.tol[1]+'%)',f(p.eis,1)+'%',js(p.res)];}).concat(ok(R.dN)?[['no-load','—','—','—',f(v.NR,1),'—','—',f(v.NC,1)+' kW',sg(R.dN)+'% (+'+R.tolN+'%)','—',js(R.jN)]]:[]),note:'วงเล็บคือ tolerance ตามอัตราไหลของแต่ละจุด กำลัง no-load เทียบค่าวัดโดยตรง'+(ok(R.NK5)?' ถ้าตกลงให้แก้ด้วย K5 จะได้ '+f(R.NK5,1)+' kW ('+sg(R.dNK5)+'%)':'')}];
+  if(R.w)T.push({t:'ค่าถ่วงน้ำหนักตามเวลา',head:['รายการ','ค่า'],rows:[['kW เฉลี่ย',f(R.w.W,1)],['FAD เฉลี่ย ('+Q3+')',f(R.w.F)],['SEC ที่แก้แล้ว',f(R.w.SK)],['SEC รับประกัน',f(R.w.SC)],['เบี่ยงเบน',sg(R.w.d)+'%']],note:'เป็นข้อตกลงเพิ่มระหว่างคู่สัญญา ไม่ใช้ตัดสินเว้นแต่ระบุในสัญญา'});
+  T.push(condT(R),ghgT(R,v,(R.w?'กำลังถ่วงน้ำหนัก':'กำลังที่จุดแรก')+' เดิน '+f(v.hY,0)+' ชม./ปี'));
+  var p=R.pts[0],st=[['ตัวแก้ค่า','K5 = '+v.P1C+'/'+v.P1+' = '+f(c.K5,4)+' · r<sub>C</sub> = '+f(c.rC,3)+', r<sub>R</sub> = '+f(c.rR,3)+' → K6 = '+f(c.K6,4)],['SEC จุดแรก',f(p.WR,1)+' / '+f(p.FR)+' = '+f(p.SR,3)+' → '+(c.K13!==1?'÷ K13 '+f(c.K13,4)+' ':'')+'× K5 × K6 = '+f(p.SK,3)+' '+SU]];
+  if(R.w)st.push(['SEC ถ่วงน้ำหนัก','Σ(w × kW)/Σ(w × FAD) × K5 × K6 = '+f(R.w.W)+' / '+f(R.w.FK,3)+' × '+f(c.K5*c.K6,4)+' = '+f(R.w.SK,3)+' '+SU]);
+  st.push(['U ของ SEC','√('+f(R.UF)+'<sup>2</sup> + '+f(R.ukW)+'<sup>2</sup>) = ±'+f(R.US)+'%'],['ก๊าซเรือนกระจก',f(R.kWhY,0)+' kWh × '+R.ef+' / 1,000 = '+f(R.tY,1)+' tCO<sub>2</sub>e/ปี']);
+  // กราฟ SEC–FAD
+  var P=R.pts.slice().sort(function(a,b){return a.FK-b.FK;}),all=[];P.forEach(function(p){all.push(p.SK,p.SC,p.SC*(1+p.tol[1]/100));});
+  var lo=Math.min.apply(null,all)-0.15,hi=Math.max.apply(null,all)+0.2,xm=Math.max.apply(null,P.map(function(p){return Math.max(p.FC,p.FK);}))*1.06,X=function(q){return (12+86*q/xm)+'%';},Y=function(s){return 190-170*(s-lo)/(hi-lo);},b='';
+  for(var s=Math.ceil(lo*2)/2;s<=hi;s+=(hi-lo>3?1:0.5))b+='<line x1="12%" x2="98%" y1="'+Y(s)+'" y2="'+Y(s)+'" stroke="#e2e8f0"/>'+tx(0,Y(s)+4,f(s,1));
+  [[function(p){return p.FC;},function(p){return p.SC*(1+p.tol[1]/100);},RD,'4 4'],[function(p){return p.FC;},function(p){return p.SC;},GY,''],[function(p){return p.FK;},function(p){return p.SK;},TL,'']].forEach(function(z){P.forEach(function(p,i){if(i)b+='<line x1="'+X(z[0](P[i-1]))+'" y1="'+Y(z[1](P[i-1]))+'" x2="'+X(z[0](p))+'" y2="'+Y(z[1](p))+'" stroke="'+z[2]+'" stroke-width="2.5" stroke-dasharray="'+z[3]+'"/>';if(z[2]===TL)b+='<circle cx="'+X(z[0](p))+'" cy="'+Y(z[1](p))+'" r="5" fill="'+TL+'"/>'+tx(X(z[0](p)),Y(z[1](p))-10,f(p.SK),'middle',TL,1);});});
+  P.forEach(function(p){b+=tx(X(p.FC),226,f(p.FC,0),'middle');});
+  return {warn:R.warn,kpis:[vk(R),{l:'จุดที่ผ่าน',v:R.pts.filter(function(p){return p.res==='pass';}).length+' / '+n,s:R.pts.every(function(p){return p.res==='pass';})?'ok':'bad',n:'เทียบ FAD และ SEC รายจุด'},{l:'SEC ถ่วงน้ำหนัก',v:R.w?R.w.SK:'—',u:R.w?SU:'',n:R.w?'รับประกัน '+f(R.w.SC)+' ('+sg(R.w.d)+'%)':'ไม่ได้กรอกน้ำหนักครบ'},{l:'กำลัง no-load',v:sg(R.dN)+(ok(R.dN)?'%':''),s:jc(R.jN),n:'ขีด +'+R.tolN+'%'},{l:'U ของ SEC',v:'±'+f(R.US,1)+'%',s:R.Uok?'ok':'bad',n:'ยอมรับไม่เกิน '+v.Umax+'%'}],
+   svg:wrap('SEC ('+SU+') ตามอัตราไหล FAD ('+Q3+')',234,b,legend([[TL,'แก้ค่าแล้ว'],[GY,'รับประกัน'],[RD,'ขีด tolerance']])),tables:T,steps:st,result:R};}
+
+function leakT(R){var L=R.L,r=[];if(ok(L.lu))r.push(['load/unload '+L.n+' รอบ',f(L.lu),'load '+f(L.share*100,1)+'% ของเวลา']);if(ok(L.dec))r.push(['ความดันตก',f(L.decAvg),f(L.dec)+' ที่ P<sub>a</sub> แล้วแปลงเป็นความดันใช้งานเฉลี่ย'+(ok(L.decDev)?' · ต่างจาก load/unload '+sg(L.decDev)+'%':'')]);if(ok(L.tag))r.push(['ultrasonic '+L.tagN+' จุด',f(L.tag),ok(L.tagDev)?'ต่างจากผลทดสอบระบบ '+sg(L.tagDev,0)+'%':'ประเมินจากขนาดรู']);
+  if(!r.length)return null;return {t:'ผลทดสอบการรั่ว',head:['วิธี','Q<sub>leak</sub> ('+Q3+')','หมายเหตุ'],rows:r,note:ok(R.leakA)?'Leak% ฐาน FAD พิกัด '+f(R.leakA,1)+'% ('+(R.leakA<10?'ดี':R.leakA<=20?'ทั่วไป':'ต้องเร่งแก้')+') · ฐานลมที่ผลิตเฉลี่ย '+f(R.leakB,1)+'%':''};}
+function secRows(R,full,cl){var o=[{l:'SEC ภาระเต็ม',a:0,b:full,t:f(full),c:NV}],p=full;[['ภาระและวิธีควบคุม',R.Dload,'#c9a227'],['รอบ load/unload',R.Dcyc,'#2f7fc1'],[cl,R.Dcond,RD],['dryer',R.Ddry,GY]].forEach(function(x){if(ok(x[1])&&Math.abs(x[1])>0.0005){o.push({l:x[0],a:p,b:p+x[1],t:sg(x[1],2),c:x[2]});p+=x[1];}});o.push({l:'SEC ต่อลมที่ผลิต',a:0,b:R.Sper,t:f(R.Sper),c:'#c55a11'});if(ok(R.Suse)){o.push({l:'การรั่วและ purge',a:R.Sper,b:R.Suse,t:sg(R.Dleak,2),c:'#7030a0'},{l:'SEC ต่อลมที่ใช้จริง',a:0,b:R.Suse,t:f(R.Suse),c:'#7030a0'});}return o;}
+function measT(R,h,per){var M=R.M;if(!M.length)return null;var r=M.map(function(m,i){return [(i+1)+'. '+m[1],f(m[2]),per==='day'?f(m[2]*24,0):f(m[2]/R.Wavg*100,1)+'%',f(m[2]*h/1000,1),f(E.ghg(m[2]*h,R.ef),1)];});
+  r.push(['<b>รวม</b>','<b>'+f(R.save)+'</b>','<b>'+(per==='day'?f(R.save*24,0):f(R.save/R.Wavg*100,1)+'%')+'</b>','<b>'+f(R.save*h/1000,1)+'</b>','<b>'+f(E.ghg(R.save*h,R.ef),1)+'</b>']);
+  return {t:'ผลประหยัดคิดตามลำดับ',head:['มาตรการ','kW',per==='day'?'kWh/วัน':'% ของกำลังรวม','MWh/ปี','tCO<sub>2</sub>e/ปี'],rows:r};}
+function dpT(R){var d=R.dp;if(!d)return null;return {t:'ความดันตกตามเส้นทาง',head:['ช่วง','จุดปลาย','ΔP (bar)','กำลังที่สัมพันธ์ (kW)'],rows:d.seg.map(function(s){return [s[0],s[1],f(s[2]),f(s[3])];}),note:(ok(d.tot)?'ΔP ระบบ '+f(d.tot)+' bar (เกณฑ์ไม่เกิน 0.5–0.7) · ':'')+(ok(d.pct)?'จากถังพักถึงจุดใช้งาน '+f(d.pct,1)+'% ของความดันจ่าย (ควรน้อยกว่า 10%) · ':'')+'กำลังคิดที่ 7% ต่อ bar'};}
+function usec(R){return R.Usec===undefined?'±5–8% (ค่าทั่วไปของ LF × FAD)':Array.isArray(R.Usec)?'±5–8% (ค่าทั่วไปของ LF × FAD)':'±'+f(R.Usec,1)+'%';}
+
+function viewB1(R,v){
+  var L=R.L,T=[{t:'SEC และการแยกสาเหตุ ('+SU+')',head:['รายการ','ค่า','ความหมาย'],num:true,rows:[['SEC<sub>full</sub>',f(R.Sfull,3),'ภาระเต็ม'],['SEC<sub>exp</sub>',f(R.Sexp),'ควรเป็นที่ภาระ '+f(R.x*100,1)+'%'],['D<sub>load</sub>',sg(R.Dload,2),'ภาระและวิธีควบคุม'],['D<sub>cyc</sub>',R.lu?sg(R.Dcyc,2):'—','ระบายความดันทุกรอบ'],['D<sub>cond</sub>',sg(R.Dcond,2),'สภาพเครื่อง กรอง ความดันตั้ง']].concat(R.W2>0?[['ส่วนของ dryer',sg(R.Ddry,2),'W2 ÷ ลมที่ผลิต']]:[],[['SEC<sub>period</sub>',f(R.Sper),'ต่อลมที่ผลิต = '+f(R.Sper/60,4)+' kWh/m<sup>3</sup>'],['D<sub>leak</sub>',sg(R.Dleak,2),'การรั่วและ purge'],['SEC<sub>useful</sub>',f(R.Suse),'ต่อลมที่ใช้จริง']])}];
+  var r=[['ภาระ (LF หรือสัดส่วนลม)',f(R.LF*100,1)+'%'],['ลมที่ผลิตเฉลี่ย',f(R.Q)+' '+Q3+' ('+f(R.m3,0)+' m<sup>3</sup> ในคาบ)'],['พลังงานไฟฟ้าในคาบ',f(R.Wavg*R.H,0)+' kWh เฉลี่ย '+f(R.Wavg,1)+' kW']];
+  if(R.lu){r.push(['kW load / ไม่ได้ load',f(R.WL,1)+' / '+f(R.WN,1)],['kW load เทียบค่าตรวจรับ',f(R.chk,1)+'% (ควร 95–105%)'],['f<sub>u</sub> / f<sub>u,eff</sub>',f(R.fu,3)+' / '+f(R.fue,3)]);if(ok(R.tank))r.push(['ปริมาตรถังต่อ FAD',f(R.tank,1)+' m<sup>3</sup> ต่อ '+Q3+(R.tank>=1.3?' (ถังใหญ่)':' (เล็กกว่า 1.3)')]);if(ok(R.N))r.push(['รอบ load/unload ที่วัด',f(R.N,1)+' รอบ/ชม.']);if(ok(R.Nth))r.push(['รอบจากสูตรที่ลมเฉลี่ย',f(R.Nth,1)+' รอบ/ชม.']);}
+  r.push(['η<sub>is</sub> ของชุดที่ภาระเต็ม',f(R.eis,1)+'%'],['ระดับ SEC<sub>full</sub> (คัดกรอง)',R.grade?R.grade.name:'นอกช่วง 7–10 barg'],['U ของ SEC',usec(R)]);
+  T.push({t:'ข้อมูลเดินเครื่อง',head:['รายการ','ค่า'],rows:r});var x=leakT(R);if(x)T.push(x);
+  if(R.split)T.push({t:'พลังงานไฟฟ้าไปไหน',head:['ส่วน','% ของไฟฟ้า'],rows:R.split.map(function(a){return [a[0],f(a[1],1)+'%'];})});
+  x=dpT(R);if(x)T.push(x);
+  x=measT(R,24*v.dY,'day');if(x){x.note=(R.lu&&R.dQ?'C<sub>ctrl</sub> = '+f(R.C,3)+' · ภาระหลังซ่อมรั่ว '+f(R.x2*100,0)+'% · ':'')+'กำลังเฉลี่ย '+f(R.Wavg,1)+' → '+f(R.Wnew,1)+' kW'+(R.lu?' · แทนการเปลี่ยนเป็น VSD: เพิ่มถังพักหรือขยายแถบความดัน ลดได้ไม่เกิน '+f(R.alt,1)+' kW ('+f(R.alt*24,0)+' kWh/วัน)':'')+(R.lu?' · ค่า VSD ใช้สหสัมพันธ์ทั่วไป ก่อนลงทุนให้แทนด้วย data sheet':'');T.push(x);}
+  T.push(ghgT(R,v,'เดิน '+f(v.dY,0)+' วัน/ปี วันละ 24 ชม.'));
+  var st=[['ลมที่ผลิต',f(R.LF,4)+' × '+v.FA+' = '+f(R.Q,3)+' '+Q3],['SEC<sub>period</sub>',f(R.Wavg,3)+' / '+f(R.Q,3)+' = '+f(R.Sper)+' '+SU],['SEC<sub>exp</sub>',R.lu?v.SF+' × ['+f(R.LF,3)+' + 0.25 × '+f(1-R.LF,3)+'] / '+f(R.LF,3)+' = '+f(R.Sexp):v.SF+' × '+f(R.mult,3)+' = '+f(R.Sexp)]];
+  if(R.lu)st.push(['D<sub>cyc</sub>',v.SF+' × ('+f(R.fue,3)+' − '+f(R.fu,3)+') × '+f(1-R.LF,3)+'/'+f(R.LF,3)+' = '+f(R.Dcyc)]);
+  st.push(['D<sub>cond</sub>',f(R.Sper)+(R.W2>0?' − '+f(R.Ddry):'')+' − '+f(R.Sexp)+' − '+f(R.Dcyc)+' = '+f(R.Dcond)]);
+  if(ok(L.lu))st.push(['การรั่วแบบ load/unload','FAD × T/(T + t) = '+v.FA+' × '+f(L.T)+'/('+f(L.T)+' + '+f(L.t)+') = '+f(L.lu,3)+' '+Q3]);
+  if(ok(L.dec))st.push(['การรั่วแบบความดันตก','V/(P<sub>atm</sub> × Δt) × P<sub>a,abs</sub> × ln(P<sub>a,abs</sub>/P<sub>b,abs</sub>) = '+v.dV+'/('+v.pB+' × '+v.dt+') × '+f(v.Pag+v.pB)+' × ln('+f(v.Pag+v.pB)+'/'+f(v.Pbg+v.pB)+') = '+f(L.dec)+' ที่ '+v.Pag+' barg']);
+  if(ok(R.Suse))st.push(['SEC<sub>useful</sub>',f(R.Wavg,3)+' / ('+f(R.Q,3)+' − '+f(ok(L.Q)?L.Q:0,3)+(R.purge>0?' − '+f(R.purge):'')+') = '+f(R.Suse)+' '+SU]);
+  if(ok(R.dQ))st.push(['ผลประหยัดจากซ่อมรั่ว','ΔQ × SEC ช่วง load × C<sub>ctrl</sub> = '+f(R.dQ)+' × '+f(R.Sinc,3)+' × '+f(R.C,3)+' = '+f(R.M[0][2])+' kW ถ้าคิดด้วย SEC เฉลี่ยจะได้ '+f(R.wrong,0)+' kWh/วัน ซึ่งสูงเกินจริง']);
+  st.push(['ก๊าซเรือนกระจก',f(R.kWhY,0)+' kWh × '+R.ef+' / 1,000 = '+f(R.tY,1)+' tCO<sub>2</sub>e/ปี']);
+  var S=secRows(R,R.Sfull,'สภาพเครื่อง'),mx=Math.max.apply(null,S.map(function(a){return Math.max(a.a,a.b);}))*1.02;
+  return {warn:R.warn,kpis:[{l:'SEC ต่อลมที่ผลิต',v:R.Sper,u:SU,n:'คาดหวัง '+f(R.Sexp)+' ที่ภาระนี้'},{l:'SEC ต่อลมที่ใช้จริง',v:ok(R.Suse)?R.Suse:'—',u:ok(R.Suse)?SU:'',s:ok(R.Suse)?'warn':'',n:ok(R.Suse)?f(R.Suse/R.Sfull,1)+' เท่าของภาระเต็ม':'ต้องมีผลทดสอบรั่ว'},{l:'ภาระ',v:f(R.LF*100,1)+'%',n:f(R.Q)+' '+Q3},{l:'การรั่ว',v:ok(R.leakA)?f(R.leakA,1)+'%':'—',s:ok(R.leakA)?(R.leakA<10?'ok':R.leakA<=20?'warn':'bad'):'',n:ok(R.leakA)?'ของ FAD พิกัด · '+f(R.leakB,0)+'% ของลมที่ผลิต':'ยังไม่มีผลทดสอบ'},{l:'ประหยัดได้รวม',v:f(R.save,1)+' kW',s:R.save>0?'ok':'',n:f(R.save/R.Wavg*100,0)+'% ของกำลังเฉลี่ย'},{l:'GHG '+(v.fw==='tver'?'(T-VER)':'ขอบเขต 2'),v:f(R.tY,1),u:'tCO<sub>2</sub>e/ปี',n:f(v.dY,0)+' วัน/ปี'}],
+   svg:bars('แยกส่วนต่าง SEC ('+SU+')',S,mx),tables:T,steps:st,result:R};}
+
+function viewB2(R,v){
+  var T=[],L=R.L;
+  T.push({t:'ผลรายเครื่อง',head:['เครื่อง','FAD','SEC ภาระเต็ม','f<sub>u,eff</sub>','LF','kW เฉลี่ย','ลมเฉลี่ย ('+Q3+')'],rows:R.mc.map(function(m,i){return [''+(i+1),f(m.F),f(m.S),f(m.fue,3),ok(m.LF)?f(m.LF,3):'—',ok(m.W)?f(m.W,1):'—',ok(m.Q)?f(m.Q):'—'];}).concat([['รวม',f(R.Frat),f(R.Sfull),f(R.fue,3),'—',f(R.Wc,1),f(R.Q)]]),note:ok(R.dQlf)?'ลมรวม LF × FAD ต่างจากค่า F1 '+sg(R.dQlf)+'%':''});
+  if(R.hasLF)T.push({t:'SEC และการแยกสาเหตุ ('+SU+')',head:['รายการ','ค่า','ความหมาย'],rows:[['SEC<sub>full</sub> ถ่วงด้วยลมที่ผลิต',f(R.S0),'ทุกเครื่องเดินภาระเต็ม'],['D<sub>load</sub>',sg(R.Dload,2),'ภาระและวิธีควบคุม']].concat(ok(R.Dcyc)?[['D<sub>cyc</sub>',sg(R.Dcyc,2),'ระบายความดันทุกรอบ']]:[],[[ok(R.Dcyc)?'D<sub>cond</sub>':'D<sub>cyc</sub> + D<sub>cond</sub>',sg(R.Dcond,2),ok(R.Dcyc)?'สภาพเครื่อง':'รอบและสภาพเครื่องรวมกัน (แยกได้เมื่อมี kW unload บังคับวัด)']],R.W2>0?[['ส่วนของ dryer',sg(R.Ddry,2),'W2 ÷ ลมที่ผลิต']]:[],[['SEC ระบบต่อลมที่ผลิต',f(R.Sper),f(R.Sper/60,4)+' kWh/m<sup>3</sup>'],['D<sub>leak</sub>',sg(R.Dleak,2),'การรั่วและ purge'],['SEC<sub>useful</sub>',f(R.Suse),'ต่อลมที่ใช้จริง']]),note:'ขยายวิธีแยกสาเหตุของเครื่องเดียวเป็นผลรวมรายเครื่อง'});
+  var x=leakT(R);if(x)T.push(x);x=dpT(R);if(x)T.push(x);
+  var o=[];if(ok(R.eis))o.push(['η<sub>is</sub> รวมที่ภาระเต็ม',f(R.eis,1)+'%']);o.push(['ระดับ SEC ภาระเต็ม (คัดกรอง)',R.grade?R.grade.name:'นอกช่วง 7–10 barg']);if(ok(R.rho))o.push(['ความหนาแน่นอากาศเข้า ρ',f(R.rho,3)+' kg/m<sup>3</sup> ('+f(R.kgmin,1)+' kg/min)'],['ลมเฉลี่ยแสดงเป็น Nm<sup>3</sup>/min (แห้ง)',f(R.nm3)]);if(ok(R.app))o.push(['ลมออกสูงกว่าอากาศเข้า',f(R.app,1)+' °C']);if(R.cls!==undefined)o.push(['ชั้นความชื้นตาม PDP',R.cls?'class '+R.cls:'สูงกว่า class 6']);if(ok(R.heat))o.push(['ความร้อนที่ตัวกลางรับไป',f(R.heat,1)+' kW ('+f(R.heatP,0)+'% ของกำลังไฟฟ้า ทั่วไป 70–90%)']);o.push(['U ของ SEC',usec(R)]);
+  T.push({t:'ตัวชี้วัดประกอบ',head:['รายการ','ค่า'],rows:o});
+  x=measT(R,v.hY,'pct');if(x){x.note='กำลังเฉลี่ย '+f(R.Wavg,1)+' → '+f(R.Wnew,1)+' kW · SEC '+f(R.Sper)+' → '+f(R.Snew)+' · '+f(v.hY,0)+' ชม./ปี'+(ok(R.dPset)&&!R.dQu?' · ยังไม่นับลมที่ใช้น้อยลงเมื่อความดันลด':'');T.push(x);}
+  T.push({t:'ภาระรายช่วง',head:['ช่วง','ชม.','Q ('+Q3+')','kW ปัจจุบัน','เครื่องที่ต้องเดิน','kW แบบ sequencer','ลดได้ (kW)'],rows:R.rows.map(function(r,i){return [''+(i+1),f(r.h,r.h%1?2:0),f(r.Q),f(r.W,1),''+r.n,f(r.Ws,1),f(r.W-r.Ws,1)];}),note:'sequencer: เลือกชุดเครื่องที่ใช้กำลังไฟฟ้าต่ำสุดในแต่ละช่วง หนึ่งเครื่องเป็น trim แบบ load/unload ที่เหลือเต็มภาระหรือหยุด เป็นค่าต่ำสุดเชิงทฤษฎี'+(R.dQ?' ช่อง sequencer คิดจากลมหลังซ่อมรั่ว':'')});
+  T.push(ghgT(R,v,'เดิน '+f(v.hY,0)+' ชม./ปี'));
+  var pk=R.rows.reduce(function(a,b,i){return b.Q>R.rows[a].Q?i:a;},0),q=R.rows[pk],st=[['SEC ของระบบ',f(R.Wavg,1)+' / '+f(R.Q)+' = '+f(R.Sper)+' '+SU+' เทียบภาระเต็ม '+f(R.Sfull)],['sequencer ช่วงที่ '+(pk+1)+' (Q '+f(q.Q)+')','เดิน '+q.n+' เครื่อง หนึ่งเครื่องเป็น trim: kW = Σ[x × kW load + (1 − x) × kW ช่วงไม่ได้ load] = '+f(q.Ws,1)+' kW'],['เฉลี่ยทั้งคาบ',f(R.Wseq,1)+' kW → SEC '+f(R.Sseq)]];
+  if(ok(R.dPset))st.push(['ลดความดัน',f(R.dPset)+' bar × 7% ต่อ bar = '+f(R.dPset*7,1)+'% ของกำลังหลัง sequencer']);
+  if(ok(R.Suse))st.push(['SEC<sub>useful</sub>',f(R.Wavg,1)+' / '+f(R.Quse)+' = '+f(R.Suse)+' '+SU]);
+  st.push(['ก๊าซเรือนกระจก',f(R.kWhY,0)+' kWh × '+R.ef+' / 1,000 = '+f(R.tY,1)+' tCO<sub>2</sub>e/ปี']);
+  // กราฟรายช่วง
+  var n=R.rows.length,mx=Math.max.apply(null,R.rows.map(function(r){return Math.max(r.W,r.Ws);}))*1.08,Y=function(w){return 180-165*w/mx;},b='',w=88/n,step=mx>400?100*Math.ceil(mx/500):mx>160?50:mx>60?20:mx>20?10:5;
+  for(var g=0;g<=mx;g+=step)b+='<line x1="11%" x2="100%" y1="'+Y(g)+'" y2="'+Y(g)+'" stroke="#e2e8f0"/>'+tx(0,Y(g)+4,f(g,0));
+  R.rows.forEach(function(r,i){var x0=11.5+i*w;b+='<rect x="'+x0+'%" y="'+Y(r.W)+'" width="'+w*0.86+'%" height="'+(180-Y(r.W))+'" fill="#e8b98f"/><rect x="'+(x0+w*0.14)+'%" y="'+Y(r.Ws)+'" width="'+w*0.58+'%" height="'+(180-Y(r.Ws))+'" fill="'+TL+'"/>';if(n<9||i%4===0)b+=tx((x0+w*0.43)+'%',198,''+(i+1),'middle');});
+  return {warn:R.warn,kpis:[{l:'SEC ของระบบ',v:R.Sper,u:SU,n:'ภาระเต็ม '+f(R.Sfull)},{l:'SEC ต่อลมที่ใช้จริง',v:ok(R.Suse)?R.Suse:'—',u:ok(R.Suse)?SU:'',n:ok(R.Suse)?f(R.leakB,0)+'% ของลมที่ผลิตรั่ว':'ต้องมีผลทดสอบรั่ว'},{l:'กำลังเฉลี่ย',v:f(R.Wavg,1)+' kW',n:'ลมเฉลี่ย '+f(R.Q)+' '+Q3},{l:'SEC หลัง sequencer',v:R.Sseq,u:SU,n:f(R.Wseq+R.W2,1)+' kW'},{l:'ประหยัดได้รวม',v:f(R.save*v.hY/1000,0)+' MWh/ปี',s:R.save>0?'ok':'',n:f(R.save/R.Wavg*100,1)+'% ของกำลังเฉลี่ย'},{l:'GHG '+(v.fw==='tver'?'(T-VER)':'ขอบเขต 2'),v:f(R.tY,1),u:'tCO<sub>2</sub>e/ปี',n:f(v.hY,0)+' ชม./ปี'}],
+   svg:wrap('กำลังไฟฟ้ารายช่วง (kW)',204,b,legend([['#e8b98f','ปัจจุบัน'],[TL,'sequencer'+(R.dQ?' หลังซ่อมรั่ว':'')]])),tables:T,steps:st,result:R};}
+
+TEP.mount({id:'PERF-CA',title:'สมรรถนะระบบอากาศอัด',sub:'ตรวจรับเครื่องใหม่ตาม ISO 1217 และตรวจวัดขณะใช้งานจริง: FAD, SEC, การรั่ว ผลประหยัด และก๊าซเรือนกระจก',version:'1.0',mode:'B',level:1,
+ modeText:{A:['A ตรวจรับเครื่องใหม่','เทียบ FAD และ SEC ที่แก้ค่าแล้วกับค่ารับประกัน'],B:['B ตรวจวัดขณะใช้งานจริง','หา SEC จริง การรั่ว สาเหตุ และผลประหยัด']},
+ levelText:{1:['Level 1','ตรวจรับ: ความเร็วคงที่ ภาระเต็ม 1 จุด · ใช้งานจริง: เครื่องเดียว'],2:['Level 2','ตรวจรับ: VSD หลายจุด · ใช้งานจริง: หลายเครื่อง ภาระรายช่วง ครบทุกจุดวัด']},
+ refs:['ISO 1217:2009 + Amd.1:2016 Annex C (ชุดสำเร็จและ tolerance) และ Annex E (VSD) เฉพาะคอมเพรสเซอร์ปริมาตรแทนที่ การตรวจรับเทอร์โบใช้ ISO 5389 ซึ่งการ์ดนี้ไม่ครอบคลุม','ISO 11011:2013 ประเมินทั้งระบบ · ISO 50006:2023 ตัวชี้วัดและ baseline · ISO 8573-1:2010 ชั้นความชื้น','FAD คิดที่สภาวะอากาศเข้าจริง SEC ของชุดคอมเพรสเซอร์ (โหมด A) กับ SEC ของระบบ (โหมด B) เป็นคนละขอบเขต ห้ามเทียบกันโดยตรง','ตัวคูณ SEC ที่ภาระบางส่วน C<sub>ctrl</sub> และเกณฑ์คัดกรองเป็นค่าทั่วไปจากคู่มือ เมื่อมี data sheet ให้ใช้ค่าของรุ่นนั้น','EF ไฟฟ้าตรวจเมื่อ 24 ธ.ค. 2569 ให้ตรวจค่าล่าสุดของ อบก. ก่อนใช้ในรายงาน','ข้อมูลในปุ่มตัวอย่างเป็นข้อมูลสมมุติเพื่อการสอน'],
+ sections:sections,samples:E.SAMPLES,
+ calc:function(v,mode,level,hid){Object.keys(hid||{}).forEach(function(k){v[k]=Array.isArray(v[k])?[]:typeof v[k]==='number'?NaN:'';});
+  var R=E.calc(v,mode,level);if(R.err.length)return {err:R.err,warn:R.warn};
+  var o=(mode==='A'?(level===1?viewA1:viewA2):(level===1?viewB1:viewB2))(R,v);
+  o.tables.forEach(function(t){t.rows=t.rows.map(function(r){return r.map(function(c,i){return i&&typeof c==='string'&&c.replace(/<[^>]+>/g,'').length>16?'<span style="white-space:normal">'+c+'</span>':c;});});}); // ข้อความยาวให้ตัดบรรทัดบนจอแคบ
+  return o;}});
+})();
+</script>
+<script src="../te-insight.js" defer></script>
+</body>
+</html>
