@@ -21,7 +21,7 @@ function block(ev){var t=ev.target;if(t&&t.closest&&t.closest('#teL0bar'))return
 function arm(){banner();kill();setInterval(function(){banner();kill();},1500);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',arm);else arm();
 })();</script>
-<script src="../lib/te-core.js?v=20261208f"></script>
+<script src="../lib/te-core.js?v=20261231f"></script>
 <script>/* [แก้ไข 8 ธ.ค. 2569 · r45] EF เชื้อเพลิงฐาน CO₂e จากไลบรารี EF ของเครื่องมือ (เหมือน Pro TH-HX-01) */try{TE.WHRCALC.efBasis('lib');}catch(e){}</script>
 <script>
 /* [ระยะ 4 10 ก.ย. 2569] TE_JSON — บันทึก/โหลดทุกช่องกรอก (input/select/textarea ที่มี id) + state เพิ่มเติม */
@@ -1322,7 +1322,7 @@ C_min = min(ṁ_fg×Cp_fg, ṁ_air×Cp_air)</div>
             </label>
             <input type="range" id="d_eta" min="40" max="95" value="70" step="1"
               oninput="document.getElementById('d_eta_val').textContent=this.value+'%'; dryCalcAuto()"
-              style="width:100%;accent-color:#2d9a4e"><div class="hint">ประสิทธิภาพตู้อบ = ความร้อนระเหยน้ำ ÷ ความร้อนอากาศร้อนที่จ่าย — rotary dryer 50–70 %, belt dryer 60–80 %</div>
+              style="width:100%;accent-color:#2d9a4e"><div class="hint">ประสิทธิภาพตู้อบ = ความร้อนระเหยน้ำ ÷ ความร้อนอากาศร้อนที่จ่าย — rotary dryer 50–70 %, belt dryer 60–80 %</div><div class="hint f33n" id="f9_dry_note">ความร้อนทฤษฎีคิดเฉพาะการระเหยน้ำ — ความร้อนที่ใช้อุ่นของแข็งและน้ำที่เหลือถือว่ารวมอยู่ในประสิทธิภาพตู้อบแล้ว (วิธีของการ์ด)</div>
             <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text3)">
               <span>40% (Low)</span><span>65–75% (Typical)</span><span>95% (High)</span>
             </div>
@@ -1764,7 +1764,7 @@ let recupStage = 1;
 
 /* ระยะ 2-9: แกนคำนวณย้ายเข้า te-core — TE.WHRCALC (ห้ามแก้ตัวเลขในหน้านี้) */
 var fgCpMix=TE.WHRCALC.fgCpMix,fmtN=TE.WHRCALC.fmtN,HX_TYPES=TE.WHRCALC.HX_TYPES,cpWater=TE.WHRCALC.cpWater,calcHXArea=TE.WHRCALC.calcHXArea,FUELS=TE.WHRCALC.FUELS,satProps=TE.WHRCALC.satProps,DRY_MAT_DEFAULTS=TE.WHRCALC.DRY_MAT_DEFAULTS;
-function __whrEnv(){return {R:R,whrGuard:whrGuard,etaDisp:etaDisp,fgAutoCp:fgAutoCp,renderHXPanel:renderHXPanel,renderDryingVisual:renderDryingVisual,updateHRSGSatHint:updateHRSGSatHint,buildSankey:buildSankey,recalcAll:recalcAll,recupStage:recupStage,currentDryMat:currentDryMat,_teSilent:_teSilent};}
+function __whrEnv(){return {f33:true,/* [ชุด 33 F9] อุ่นอากาศ: ความร้อนที่นำกลับ = ค่าน้อยของสองฝั่ง */R:R,whrGuard:whrGuard,etaDisp:etaDisp,fgAutoCp:fgAutoCp,renderHXPanel:renderHXPanel,renderDryingVisual:renderDryingVisual,updateHRSGSatHint:updateHRSGSatHint,buildSankey:buildSankey,recalcAll:recalcAll,recupStage:recupStage,currentDryMat:currentDryMat,_teSilent:_teSilent};}
 function calcDrying(silent){return TE.WHRCALC.make(__whrEnv()).calcDrying(silent);}
 function calcAir(){return TE.WHRCALC.make(__whrEnv()).calcAir();}
 function calcHRSG(){return TE.WHRCALC.make(__whrEnv()).calcHRSG();}
@@ -1959,16 +1959,23 @@ function renderHXPanel(containerId, mode, q_kW, lmtd, tfg_in, tfg_out, t_cold_in
   if (bestHX) recalcFanPenalty(containerId, q_kW);
 }
 
+/* [ชุด 33 F9] ข้อความสองภาษาของส่วนที่เพิ่ม */
+function f9L(th,en){return (window.TE_I18N&&TE_I18N.lang==='en')?en:th;}
 function renderHXResult(containerId, hxKey, q_kW, lmtd, hx, tfg_in) {
   if (!hx || !lmtd || lmtd <= 0) return '';
   // [แก้ไข 19 พ.ย. 2569] #490 เตือนเมื่อชนิดที่เลือกอยู่นอกช่วงอุณหภูมิไอเสียเข้าตามเอกสาร
   const outBand = isFinite(tfg_in) && !(tfg_in >= hx.tlo && tfg_in <= hx.thi);
-  const A_low  = calcHXArea(q_kW, lmtd, hx.U_high); // Conservative U → large area
-  const A_mid  = calcHXArea(q_kW, lmtd, hx.U_mid);
-  const A_high = calcHXArea(q_kW, lmtd, hx.U_low);  // Low U → largest area
   const F = 0.90; // LMTD correction factor (conservative)
-  const A_design = A_high / F; // With F correction + 15% fouling margin
-  const A_margin = A_design * 1.15;
+  /* [ชุด 33 F9] พื้นที่ทุกค่าคิดด้วย LMTD_eff = F × LMTD ตามสูตรที่แสดง (เดิมพื้นที่กลางและช่วงพื้นที่ไม่คูณ F จึงต่ำกว่าสูตร 10 % · พื้นที่ Design เท่าเดิม)
+     อุณหภูมิไขว้ (ผลต่างปลายใดปลายหนึ่ง ≤ 0): ไม่มี LMTD จึงไม่คำนวณพื้นที่ (เดิมใช้ครึ่งหนึ่งของผลต่างสูงสุดแทน ซึ่งไม่มีความหมายทางกายภาพ) */
+  const tX = (window._hxT || {})[containerId] || {};
+  const cross = (isFinite(tX.tfg_in) && isFinite(tX.t_cold_out) && tX.tfg_in - tX.t_cold_out <= 0) || (isFinite(tX.tfg_out) && isFinite(tX.t_cold_in) && tX.tfg_out - tX.t_cold_in <= 0);
+  const A_low  = cross ? null : calcHXArea(q_kW, lmtd * F, hx.U_high); // U สูง → พื้นที่น้อยสุดของช่วง
+  const A_mid  = cross ? null : calcHXArea(q_kW, lmtd * F, hx.U_mid);
+  const A_high = cross ? null : calcHXArea(q_kW, lmtd * F, hx.U_low);  // U ต่ำ → พื้นที่มากสุดของช่วง
+  const A_design = A_high;
+  const A_margin = cross ? null : A_design * 1.15; // เผื่อ fouling 15 %
+  try{(window._hxArea=window._hxArea||{})[containerId]={cross:cross,F:F,A_mid:A_mid,A_low:A_low,A_high:A_high,A_margin:A_margin,lmtd:lmtd,q:q_kW,key:hxKey};}catch(e){}
 
   // [แก้ไข 19 พ.ย. 2569] #491 เดิม "ความร้อนที่กู้คืนจริง (ปรับด้วย η)" = Q × η_low…η_high ของชนิด HX — Q ที่ส่งเข้ามาคิดจากอุณหภูมิเข้า–ออกจริง/ที่กำหนด
   //   (รวมผลของประสิทธิภาพ HX แล้ว) จึงเป็นการคูณ η ซ้ำ (ค่าตั้งต้นแท็บอากาศ 10.27 kW แสดงเป็น 5.6–7.7 kW) · แสดงเฉพาะบนจอ ไม่เข้าเงิน/CO₂/ไฟล์งาน
@@ -1987,11 +1994,11 @@ function renderHXResult(containerId, hxKey, q_kW, lmtd, hx, tfg_in) {
       ${outBand ? `<div class="warn" style="margin-bottom:8px">⚠️ ไอเสียเข้า ${fmtN(tfg_in,0)} °C อยู่นอกช่วงใช้งานของ ${hx.name} ตามเอกสาร (${hxBandTxt(hx)}) — ใช้เพื่อเปรียบเทียบเท่านั้น</div>` : ''}
       <div class="hx-result-row">
         <div class="hx-kpi">
-          <div class="kpi-val">${fmtN(A_mid,1)} m²</div>
+          <div class="kpi-val">${cross ? '—' : fmtN(A_mid,1) + ' m²'}</div>
           <div class="kpi-lbl">พื้นที่ (U_mid=${hx.U_mid} W/m²K)</div>
         </div>
         <div class="hx-kpi green">
-          <div class="kpi-val">${fmtN(A_margin,1)} m²</div>
+          <div class="kpi-val">${cross ? '—' : fmtN(A_margin,1) + ' m²'}</div>
           <div class="kpi-lbl">พื้นที่ Design (+15% fouling)</div>
         </div>
         <div class="hx-kpi gold">
@@ -2000,10 +2007,10 @@ function renderHXResult(containerId, hxKey, q_kW, lmtd, hx, tfg_in) {
         </div>
       </div>
       <div style="margin-top:10px;font-size:12px;color:var(--text2)">
-        <strong>สูตร:</strong> A = Q / (U × LMTD_eff) &nbsp;|&nbsp;
+        ${cross ? `<div class="warn f33n" style="margin-bottom:6px">⚠️ ${f9L('อุณหภูมิไขว้: ผลต่างอุณหภูมิที่ปลายด้านหนึ่งไม่เป็นบวก (ด้านรับออกร้อนกว่าไอเสียเข้า หรือไอเสียออกเย็นกว่าด้านรับเข้า) จึงหา LMTD และพื้นที่ไม่ได้ — ตรวจอุณหภูมิเข้า–ออก','Temperature cross: the temperature difference at one end is not positive (cold stream leaves hotter than the flue gas enters, or flue gas leaves colder than the cold stream enters), so no LMTD or area can be calculated — check the inlet and outlet temperatures')}</div>` : `<strong>สูตร:</strong> A = Q / (U × LMTD_eff) &nbsp;|&nbsp;
         LMTD_eff = F × LMTD = 0.90 × ${fmtN(lmtd,1)} = ${fmtN(lmtd*F,1)} °C<br>
         <strong>ช่วงพื้นที่:</strong> A = ${fmtN(A_low,1)} – ${fmtN(A_high,1)} m²
-        (U = ${hx.U_high}–${hx.U_low} W/m²K)<br>
+        (U = ${hx.U_high}–${hx.U_low} W/m²K)<br>`}
         <strong>ความร้อนที่กู้คืน (คิดจากอุณหภูมิเข้า–ออก — รวมผลประสิทธิภาพ HX แล้ว ไม่คูณ η ซ้ำ):</strong> ${fmtN(q_kW,1)} kW${epsTxt}
       </div>
       <div style="margin-top:8px;font-size:12px;background:var(--surface2);border-radius:4px;padding:8px">
@@ -2040,6 +2047,7 @@ function renderHXResult(containerId, hxKey, q_kW, lmtd, hx, tfg_in) {
             <input type="number" id="fan_eta_${containerId}" value="0.55" step="0.05" min="0.1" max="0.9"
               style="width:100%;padding:4px 6px;font-size:12px;border:1px solid var(--border);border-radius:4px"
               oninput="recalcFanPenalty('${containerId}',${q_kW})">
+            <div class="f33n" style="font-size:10px;color:var(--text3)">${f9L('ค่าตั้งต้น 0.55 = ค่าแนวทางของการ์ด (ไม่มีเอกสารอ้างอิง)','default 0.55 = card guide value (no reference document)')}</div>
           </div>
           <div>
             <label style="font-size:10px;color:var(--text3);display:block">ชม.ทำงาน (hr/yr)</label>
@@ -3257,5 +3265,6 @@ var rows=[].slice.call(document.querySelectorAll('tbody tr')).filter(function(r)
 if(rows.length!==keys.length)return;
 rows.forEach(function(r,i){var e=F[keys[i]].ef;if(typeof e!=='number')return;r.cells[5].textContent=e===0?'0.0':(e<0.1?e.toFixed(4):e.toFixed(3));});
 var pe=document.getElementById('p_ef'),f=F[sel.value];if(pe&&f&&pe.dataset.user!=='1'&&typeof f.ef==='number')pe.value=f.ef;}catch(e){}});</script>
+<script>/* [ชุด 33 F9] EN — หมายเหตุขอบเขตความร้อนทฤษฎีของการอบแห้ง */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"ความร้อนทฤษฎีคิดเฉพาะการระเหยน้ำ — ความร้อนที่ใช้อุ่นของแข็งและน้ำที่เหลือถือว่ารวมอยู่ในประสิทธิภาพตู้อบแล้ว (วิธีของการ์ด)":"The theoretical heat covers water evaporation only — heat for warming the solids and the remaining water is taken as included in the dryer efficiency (card method)"});</script>
 </body>
 </html>

@@ -442,7 +442,7 @@ function block(ev){var t=ev.target;if(t&&t.closest&&t.closest('#teL0bar'))return
 function arm(){banner();kill();setInterval(function(){banner();kill();},1500);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',arm);else arm();
 })();</script>
-<script src="../lib/te-core.js?v=20261208f"></script>
+<script src="../lib/te-core.js?v=20261231f"></script>
 <script>
 const $=id=>document.getElementById(id);
 const V=id=>{const e=$(id);return e?(parseFloat(e.value)||0):0;};
@@ -559,8 +559,11 @@ function renderPrice(r,eff,useGJ,usekWh){
          <td class="legend">อ้างอิง ${fmt(S.srefT,2)} °C · ตัวคูณ ${fmt(r.sFac,4)}</td></tr>
      <tr class="hl"><td><b>ราคาต่อพลังงาน</b></td><td class="n"><b>${r.perGJ===null?'–':num(r.perGJ)}</b></td><td>บาท/GJ</td>
          <td class="legend">= ${r.perMJ===null?'–':fmt(r.perMJ,4)} บาท/MJ</td></tr>
-     <tr><td>ราคาต่อ MMBTU</td><td class="n">${r.perMMBTU===null?'–':num(r.perMMBTU)}</td><td>บาท/MMBTU</td>
-         <td class="legend">1 MMBTU = 1,055.056 MJ</td></tr>
+     <tr><td>ราคาต่อ MMBTU<span class="f33n"> <span>(ฐาน LHV)</span></span></td><td class="n">${r.perMMBTU===null?'–':num(r.perMMBTU)}</td><td>บาท/MMBTU<span class="f33n"> <span>(ฐาน LHV)</span></span></td>
+         <td class="legend" data-mmb="1">1 MMBTU = 1,055.056 MJ<span class="f33n"> · ${/* [ชุด 33 F17] บอกฐานของราคาต่อ MMBTU ทุกที่ที่แสดง — ราคาที่กรอกเป็นฐาน GCV จึงไม่เท่าค่านี้ · ข้อความใหม่อยู่ใน .f33n */
+           pu!=='THB/MMBTU'||r.perMMBTU===null?'<span>ต่อ MMBTU ของค่าความร้อนต่ำ (LHV/NCV) ตามค่าความร้อนที่กรอก</span>'
+           :(mmbtuFac()>1?`<span>ราคาที่กรอก</span> ${num(V('price'))} <span>บาท/MMBTU เป็นฐาน GCV (ตามใบแจ้งหนี้) × HHV/LHV</span> ${fmt(mmbtuFac(),3)} <span>= ราคาฐาน LHV ในแถวนี้</span>`
+             :'<span>ราคาที่กรอกเป็นฐาน LHV/NCV อยู่แล้ว จึงเท่ากับค่าในแถวนี้</span>')}</span></td></tr>
      <tr><td>ราคาต่อ kWh ความร้อน</td><td class="n">${r.perkWh===null?'–':fmt(r.perkWh,3)}</td><td>บาท/kWh</td>
          <td class="legend">1 kWh = 3.6 MJ</td></tr>
      <tr class="hl"><td><b>ต้นทุนความร้อนใช้งานจริง</b></td><td class="n"><b>${useGJ===null?'–':num(useGJ)}</b></td><td>บาท/GJ</td>
@@ -593,8 +596,8 @@ function renderAll(r){
   ];
   $('allTbl').innerHTML=`<tr><th>หน่วย</th><th class="n">ราคา</th><th>คำอธิบาย</th></tr>`+
     rows.map(x=>`<tr${x[0]==='บาท/GJ'||x[0]==='บาท/MJ'?' class="hl"':''}>
-      <td>${x[0]}</td><td class="n">${x[1]===null?'–':num(Number(x[1].toFixed(x[2])))}</td>
-      <td class="legend">${x[0]==='บาท/toe'?'1 toe = 41,868 MJ (ใช้ในรายงานการจัดการพลังงาน)':''}</td></tr>`).join('');
+      <td>${x[0]}${x[0]==='บาท/MMBTU'?'<span class="f33n"> <span>(ฐาน LHV)</span></span>':''}</td><td class="n">${x[1]===null?'–':num(Number(x[1].toFixed(x[2])))}</td>
+      <td class="legend">${x[0]==='บาท/toe'?'1 toe = 41,868 MJ (ใช้ในรายงานการจัดการพลังงาน)':(x[0]==='บาท/MMBTU'?'<span class="f33n">ราคาต่อ MMBTU ฐาน GCV (ใบแจ้งหนี้ก๊าซ) ต่ำกว่าค่านี้ตามอัตราส่วน HHV/LHV</span>':'')}</td></tr>`).join('');   /* [ชุด 33 F17] ระบุฐานของ บาท/MMBTU (ข้อความใหม่อยู่ใน .f33n) */
 }
 
 /* ── ตารางเปรียบเทียบ ── */
@@ -706,10 +709,14 @@ function renderHV(){
   const elecNo=fk0==='elec'&&BL('hIn');
   const mH=['hIn','hH','hM'].concat($('hON')?['hON']:[]).filter(BL); if(basis==='daf'&&BL('hA')) mH.push('hA');
   const aMiss=BL('hA');
-  if(mH.length){ const D='—';
+  /* [ชุด 33 F17] เชื้อเพลิงจากคลังที่ไม่มีองค์ประกอบ (noLib): ช่องว่าง → บอกเหตุ · ช่องที่ยังเป็นค่าเติมอัตโนมัติของเชื้อเพลิงก่อนหน้า (stale — จากรายการทะเบียน/ไฟล์รุ่นก่อน) → ไม่แสดงผล (เดิมเตือนแต่ยังแสดงผล) */
+  const noLib=fueNoUlt(fk0)&&!elecNo, stale=elecNo?[]:fueStaleIds();
+  const noLibNote=!(noLib&&mH.length)?'':`<div class="note warn" data-miss="1" data-nolib="1" style="margin-top:12px">⚠ <span>เชื้อเพลิงที่เลือกในแท็บ 1 ไม่มีค่าไฮโดรเจน ความชื้น เถ้า ในคลังของเครื่องมือ — กรอกจากผลแล็บของเชื้อเพลิงนี้ แท็บนี้จึงจะแสดงผล (ก๊าซ: ดู GCV และ NCV ที่ตารางใต้ช่องเชื้อเพลิงในแท็บ 1)</span>${fueOldCleared?' · <span>ไฟล์งานที่เปิดมีค่าของเชื้อเพลิงอื่นค้างอยู่ จึงล้างช่องให้ว่าง</span>':''}</div>`;
+  const staleNote=!stale.length?'':`<div class="note warn" data-stale="1" style="margin-top:12px">⚠ <span>ช่อง H ความชื้น เถ้า O+N ด้านบนยังเป็นค่าของเชื้อเพลิงก่อนหน้า ไม่ใช่ของเชื้อเพลิงที่เลือกในแท็บ 1 — ไม่แสดงผลจนกว่าจะกรอกค่าจากผลแล็บของเชื้อเพลิงนี้</span></div>`;
+  if(mH.length||stale.length){ const D='—';
     const lk=$('hvLink'); if(lk){ lk.style.display='block'; lk.innerHTML=`ℹ จากแท็บ 3 (LHV ↔ HHV): HHV<sub>ar</sub> = <b>${D}</b> · LHV<sub>ar</sub> = <b>${D}</b> MJ/kg — ${elecNo?'<span>ไฟฟ้าไม่มีค่า HHV/LHV</span>':'<span>แท็บ 3 ยังขาดข้อมูล</span>'}`; }
-    $('hvOut').innerHTML=(elecNo?`<div class="note warn" data-elec="1" style="margin-top:12px"><b>ไฟฟ้า</b> — <span>ไม่มีค่า HHV/LHV (ไม่ใช่เชื้อเพลิงที่เผาไหม้ ไม่มีน้ำจากการเผาไหม้) แท็บนี้ใช้กับเชื้อเพลิงที่เผาไหม้เท่านั้น · ช่องค่าตั้งต้นจึงว่าง (ไม่ใช้ค่าของเชื้อเพลิงก่อนหน้า)</span></div>`:MISS(mH))+`
-   <div class="grid4" style="margin-top:12px" data-miss3="1">
+    $('hvOut').innerHTML=(elecNo?`<div class="note warn" data-elec="1" style="margin-top:12px"><b>ไฟฟ้า</b> — <span>ไม่มีค่า HHV/LHV (ไม่ใช่เชื้อเพลิงที่เผาไหม้ ไม่มีน้ำจากการเผาไหม้) แท็บนี้ใช้กับเชื้อเพลิงที่เผาไหม้เท่านั้น · ช่องค่าตั้งต้นจึงว่าง (ไม่ใช้ค่าของเชื้อเพลิงก่อนหน้า)</span></div>`:noLibNote+staleNote+MISS(mH))+`
+   <div class="grid4" style="margin-top:12px" ${mH.length?'data-miss3="1"':'data-stale3="1"'}>
      <div class="stat"><div class="big">${D}</div><div class="bigu">HHV as-received · MJ/kg</div></div>
      <div class="stat"><div class="big s0">${D}</div><div class="bigu">LHV as-received · MJ/kg</div></div>
      <div class="stat"><div class="big">${D}</div><div class="bigu">ผลต่าง · MJ/kg</div></div>
@@ -745,8 +752,9 @@ function renderHV(){
       lk.innerHTML=`ℹ จากแท็บ 3 (LHV ↔ HHV): HHV<sub>ar</sub> = <b>${fmt(hhv,3)}</b> · LHV<sub>ar</sub> = <b>${fmt(lhv,3)}</b> MJ/kg (H ${fmt(H,1)} % dry · M ${fmt(M,1)} % · A ${aMiss?'—':fmt(A,1)} % dry) — ค่าอ้างอิง ไม่เขียนทับช่องด้านบน`; } }
   /* [แก้ไข 16 พ.ย. 2569] เชื้อเพลิงที่เลือกในแท็บ 1 ไม่มีองค์ประกอบในคลัง (ก๊าซ · ไฟฟ้า) — ช่อง H/M/เถ้า/O+N ยังเป็นค่าของเชื้อเพลิงก่อนหน้า เดิมไม่บอก
      หลัก: ผู้ใช้ต้องเข้าใจชัดเจน ผลลัพธ์ปลอดภัย */
-  const fk=$('fuel')?$('fuel').value:'', fNo=fk&&fk!=='custom'&&FUELS[fk]&&!FUELS[fk].ult&&['hH','hM','hA','hON'].some(id=>$(id)&&$(id).dataset.auto==='1');
-  const ultWarn=fNo?'<div class="note warn">⚠ เชื้อเพลิงที่เลือกในแท็บ 1 ไม่มีค่าไฮโดรเจน · ความชื้น · เถ้า ในคลัง — ช่องด้านบนยังเป็นค่าของเชื้อเพลิงก่อนหน้า ผลด้านล่างใช้ไม่ได้จนกว่าจะกรอกจากผลแล็บ</div>':'';
+  /* [ชุด 33 F17] เชื้อเพลิงที่คลังไม่มีองค์ประกอบและช่องยังเป็นค่าเติมอัตโนมัติ ถูกกันไว้ด้านบนแล้ว (ไม่แสดงผล) — เหลือกรณี "กำหนดเอง": ช่องเป็นค่าที่เติมไว้ก่อนเลือกกำหนดเอง → บอกให้ตรวจ (ผลยังแสดง เพราะผู้ใช้เลือกกำหนดค่าเอง) */
+  const fk=$('fuel')?$('fuel').value:'', fCus=fk==='custom'&&['hH','hM','hA','hON'].some(id=>$(id)&&$(id).dataset.auto==='1'&&!BL(id));
+  const ultWarn=fCus?'<div class="note f33n" data-cus="1">ℹ <span>เชื้อเพลิงกำหนดเอง — ช่อง H ความชื้น เถ้า O+N ที่ยังไม่ได้แก้ เป็นค่าที่เติมไว้ก่อนเลือก “กำหนดเอง” ให้ตรวจและแก้เป็นค่าของเชื้อเพลิงนี้</span></div>':'';
   $('hvOut').innerHTML=linkWarn+ultWarn+(aMiss?`<div class="note warn" data-miss="1" style="margin-top:12px">⚠ <span>แถว Dry ash-free ต้องใช้</span> <b>${MISSLAB.hA}</b> — <span>ช่องว่างไม่คิดเป็นศูนย์ แถวนั้นแสดง —</span></div>`:'')+`
    <div class="grid4" style="margin-top:12px">
      <div class="stat"><div class="big">${fmt(hhv,3)}</div><div class="bigu">HHV as-received · MJ/kg</div></div>
@@ -805,7 +813,7 @@ function renderQty(r){
      <tr><td>MJ</td><td class="n">${num(MJ)}</td><td class="legend"></td></tr>
      <tr class="hl"><td>GJ</td><td class="n">${num(MJ/1000)}</td><td class="legend">หน่วยหลักของรายงานพลังงาน</td></tr>
      <tr><td>kWh</td><td class="n">${num(MJ/3.6)}</td><td class="legend">1 kWh = 3.6 MJ</td></tr>
-     <tr><td>MMBTU</td><td class="n">${num(MJ/1055.056)}</td><td class="legend">1 MMBTU = 1,055.056 MJ</td></tr>
+     <tr><td>MMBTU</td><td class="n">${num(MJ/1055.056)}</td><td class="legend">1 MMBTU = 1,055.056 MJ<span class="f33n"> · <span>ฐาน LHV (ปริมาณตามใบแจ้งหนี้ก๊าซเป็นฐาน GCV)</span></span></td></tr>
      <tr><td>toe</td><td class="n">${fmt(MJ/41868,4)}</td><td class="legend">1 toe = 41,868 MJ (ใช้ในรายงานตาม พ.ร.บ.อนุรักษ์พลังงาน)</td></tr>
      <tr><td>ktoe</td><td class="n">${fmt(MJ/41868/1000,6)}</td><td class="legend">ใช้ในระดับประเทศ</td></tr>
      <tr><td>kcal</td><td class="n">${num(MJ/4.1868*1000)}</td><td class="legend">1 kcal = 4.1868 kJ</td></tr>
@@ -986,13 +994,26 @@ function loadFuel(k){
   else { $('hv').value=f.hv; $('hvU').value='MJ/kg'; }
   $('rho').value=f.rho||0; $('rhoU').value=f.rhoU||'kg/L';
   if(f.eff) $('eff').value=f.eff;
-  /* [แก้ไข 10 ก.ย. 2569] เติม H/M/A ในแท็บ 3 จากคลังเชื้อเพลิง เฉพาะช่องที่ว่างหรือยังไม่ถูกแก้เอง (data-auto) */
-  if(f.ult){ [['hH',f.ult.H],['hM',f.ult.M],['hA',f.ult.A],['hON',f.ult.ON!=null?f.ult.ON:0]].forEach(([id,v])=>{
-    const el=$(id); if(el&&(el.value===''||el.dataset.auto==='1')){ el.value=v; el.dataset.auto='1'; } }); }
+  /* [ชุด 33 F17 · 31 ธ.ค. 2569] เลือกเชื้อเพลิงจากคลังแล้ว แท็บ 3 ต้องใช้ H · M · เถ้า · O+N ของเชื้อเพลิงนั้น
+     เดิม (10 ก.ย. 2569): เติมเฉพาะเมื่อคลังมีองค์ประกอบ และเฉพาะช่องที่ว่างหรือยังเป็นค่าเติมอัตโนมัติ → เลือกก๊าซธรรมชาติ/ก๊าซชีวภาพ (คลังของเครื่องมือนี้ไม่มีองค์ประกอบ)
+     หรือเปลี่ยนเชื้อเพลิงหลังพิมพ์ค่าเอง ช่องยังเป็นของเชื้อเพลิงก่อนหน้า (PKS → ก๊าซธรรมชาติ: HHV/LHV 1.031 แทน 1.109 · HHV ต่ำไปราว 7 %)
+     ใหม่: มีองค์ประกอบ → เติมค่าของเชื้อเพลิงนี้ทุกช่อง · ไม่มี → ล้างช่องให้ว่าง แท็บ 3 แสดง "—" จนกว่าจะกรอกจากผลแล็บ
+     ค่าตั้งต้น ทิศ และฐานกลับไปตามแท็บ 1 (LHV as-received ของเชื้อเพลิงใหม่) เหมือนที่ค่าความร้อน ความหนาแน่น และ η ของแท็บ 1 ถูกแทนเมื่อเลือกเชื้อเพลิง
+     "— กำหนดเอง —" ไม่แตะช่อง (ออกจากฟังก์ชันด้านบน) */
+  { const U=f.ult||null;
+    [['hH',U?U.H:''],['hM',U?U.M:''],['hA',U?U.A:''],['hON',U?(U.ON!=null?U.ON:0):'']].forEach(([id,v])=>{ const el=$(id); if(el){ el.value=v; el.dataset.auto='1'; } });
+    ['hIn','hDir','hBasis'].forEach(id=>{ const el=$(id); if(el) el.dataset.auto='1'; }); }
+  fueOldCleared=false;
   showFuelSrc(k);
 }
 /* [แก้ไข 25 พ.ย. 2569] #562 แยกส่วนแสดงที่มาของค่า + ตาราง GCV/NCV ออกจาก loadFuel — เรียกซ้ำหลังเปิดไฟล์งานได้โดยไม่เติมค่าคลังทับค่าที่โหลด
    (เดิมเปิดไฟล์งานแล้ว #fuelSrc และ #fuelInfo ยังเป็นของเชื้อเพลิงก่อนเปิด เพราะ TE_JSON ตั้งค่า select โดยไม่ยิง change) */
+/* [ชุด 33 F17] ไฟล์งานรุ่นก่อนที่บันทึกขณะเลือกเชื้อเพลิงซึ่งคลังไม่มีองค์ประกอบ (ก๊าซ · ไฟฟ้า) อาจมีค่า H · M · เถ้า · O+N ของเชื้อเพลิงก่อนหน้าค้างเป็นค่าเติมอัตโนมัติ
+   → ล้างช่องที่ยังเป็นค่าเติมอัตโนมัติ (ค่าที่ผู้ใช้พิมพ์เองคงไว้) แล้วแจ้งในแท็บ 3 */
+let fueOldCleared=false;
+function fueNoUlt(k){ const f=FUELS[k]; return !!k&&k!=='custom'&&!!f&&!f.ult; }
+function fueStaleIds(){ const k=$('fuel')?$('fuel').value:''; return fueNoUlt(k)?['hH','hM','hA','hON'].filter(id=>{ const el=$(id); return !!el&&el.dataset.auto==='1'&&String(el.value).trim()!==''; }):[]; }
+function fueStaleClear(){ const ids=fueStaleIds(); ids.forEach(id=>{ $(id).value=''; }); if(ids.length) fueOldCleared=true; return ids.length; }
 function showFuelSrc(k){
   const f=FUELS[k];
   if(!f||k==='custom'){ const fs=$('fuelSrc'); if(fs) fs.textContent=''; const fi=$('fuelInfo'); if(fi) fi.innerHTML=''; return; }
@@ -1019,7 +1040,7 @@ function teRestoreExtra(x){ if(!x) return;
   if(x.auto){ Object.keys(x.auto).forEach(function(id){var el=$(id); if(el) el.dataset.auto=x.auto[id];}); }
   if(x.tab){ var t=document.querySelector('.tab[data-t="'+x.tab+'"]'); if(t) t.click(); } }
 function teSaveJSON(){ TE_JSON.save('Tool_Fuel_FlueGas_Converter',teExtra()); }
-function teLoadJSON(file){ TE_JSON.load(file,function(){ try{ showFuelSrc($('fuel').value); }catch(e){} recalcAll(); },teRestoreExtra); } /* [แก้ไข 25 พ.ย. 2569] #562 อัปเดตที่มาของค่า/ตาราง GCV/NCV ตามเชื้อเพลิงในไฟล์งาน */
+function teLoadJSON(file){ fueOldCleared=false; TE_JSON.load(file,function(){ try{ showFuelSrc($('fuel').value); }catch(e){} try{ fueStaleClear(); }catch(e){} /* [ชุด 33 F17] */ recalcAll(); },teRestoreExtra); } /* [แก้ไข 25 พ.ย. 2569] #562 อัปเดตที่มาของค่า/ตาราง GCV/NCV ตามเชื้อเพลิงในไฟล์งาน */
 document.addEventListener('DOMContentLoaded',init);
 </script>
 <!-- [แก้ไข 4 ต.ค. 2569] ก้อน 0A: สถิติการใช้งาน -->
@@ -1551,5 +1572,17 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
 "ปริมาณต่อปี":"Annual quantity","ว่าง = ตัวอย่าง 100,000 GJ":"blank = example 100,000 GJ",
 "ปริมาณที่โรงงานใช้จริงต่อปี จากบัญชีเชื้อเพลิงหรือรายงานการจัดการพลังงาน · ว่าง = ใช้ตัวอย่าง 100,000 GJ ความร้อนใช้งาน (ค่าแนวทางของเครื่องมือ ไม่ใช่ข้อมูลโรงงาน)":"Actual annual quantity used by the plant, from fuel records or the energy management report · blank = example of 100,000 GJ useful heat (tool guidance value, not plant data)"});
 </script>
+<script>/* [ชุด 33 F17 · 31 ธ.ค. 2569] คู่คำแปล EN ของข้อความใหม่ */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
+"เชื้อเพลิงที่เลือกในแท็บ 1 ไม่มีค่าไฮโดรเจน ความชื้น เถ้า ในคลังของเครื่องมือ — กรอกจากผลแล็บของเชื้อเพลิงนี้ แท็บนี้จึงจะแสดงผล (ก๊าซ: ดู GCV และ NCV ที่ตารางใต้ช่องเชื้อเพลิงในแท็บ 1)":"The fuel selected in tab 1 has no hydrogen, moisture or ash values in the tool library — enter them from this fuel’s lab report and this tab will show results (gas: see GCV and NCV in the table under the fuel box in tab 1)",
+"ไฟล์งานที่เปิดมีค่าของเชื้อเพลิงอื่นค้างอยู่ จึงล้างช่องให้ว่าง":"the job file opened still held another fuel’s values, so those boxes were cleared",
+"ช่อง H ความชื้น เถ้า O+N ด้านบนยังเป็นค่าของเชื้อเพลิงก่อนหน้า ไม่ใช่ของเชื้อเพลิงที่เลือกในแท็บ 1 — ไม่แสดงผลจนกว่าจะกรอกค่าจากผลแล็บของเชื้อเพลิงนี้":"The H, moisture, ash and O+N boxes above still hold the previous fuel’s values, not those of the fuel selected in tab 1 — no result is shown until this fuel’s lab values are entered",
+"เชื้อเพลิงกำหนดเอง — ช่อง H ความชื้น เถ้า O+N ที่ยังไม่ได้แก้ เป็นค่าที่เติมไว้ก่อนเลือก “กำหนดเอง” ให้ตรวจและแก้เป็นค่าของเชื้อเพลิงนี้":"Custom fuel — the H, moisture, ash and O+N boxes not yet edited hold values filled in before “Custom” was selected; check them and enter this fuel’s values",
+"(ฐาน LHV)":"(LHV basis)",
+"ต่อ MMBTU ของค่าความร้อนต่ำ (LHV/NCV) ตามค่าความร้อนที่กรอก":"per MMBTU of lower heating value (LHV/NCV), from the heating value entered",
+"ราคาที่กรอก":"price entered","บาท/MMBTU เป็นฐาน GCV (ตามใบแจ้งหนี้) × HHV/LHV":"THB/MMBTU is on a GCV basis (as invoiced) × HHV/LHV","= ราคาฐาน LHV ในแถวนี้":"= the LHV-basis price in this row",
+"ราคาที่กรอกเป็นฐาน LHV/NCV อยู่แล้ว จึงเท่ากับค่าในแถวนี้":"the price entered is already on an LHV/NCV basis, so it equals the value in this row",
+"ราคาต่อ MMBTU ฐาน GCV (ใบแจ้งหนี้ก๊าซ) ต่ำกว่าค่านี้ตามอัตราส่วน HHV/LHV":"the GCV-basis price per MMBTU (gas invoice) is lower than this by the HHV/LHV ratio",
+"ฐาน LHV (ปริมาณตามใบแจ้งหนี้ก๊าซเป็นฐาน GCV)":"LHV basis (gas invoice quantities are on a GCV basis)"});</script>
+<script>/* [ชุด 33 · 30 ธ.ค. 2569] EN ปุ่มพิมพ์ในแถบบน */if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"🖨 พิมพ์":"🖨 Print"});</script>
 </body>
 </html>

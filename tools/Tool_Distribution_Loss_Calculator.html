@@ -21,7 +21,7 @@ function block(ev){var t=ev.target;if(t&&t.closest&&t.closest('#teL0bar'))return
 function arm(){banner();kill();setInterval(function(){banner();kill();},1500);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',arm);else arm();
 })();</script>
-<script src="../lib/te-core.js?v=20261208f"></script>
+<script src="../lib/te-core.js?v=20261231f"></script>
 <script>
 /* [ระยะ 4 10 ก.ย. 2569] TE_JSON — บันทึก/โหลดทุกช่องกรอก (input/select/textarea ที่มี id) + state เพิ่มเติม */
 var TE_JSON=(function(){
@@ -30,7 +30,7 @@ var TE_JSON=(function(){
   function apply(o,after){applyOnce(o);try{if(after)after();}catch(e){}applyOnce(o);try{if(after)after();}catch(e){}} // late-fix pass: ช่องที่ถูกสร้างระหว่างคำนวณ
   function save(name,extra){var d={meta:{tool:name||document.title,exportedAt:new Date().toISOString(),schema:1},inputs:collect(),extra:extra||null};
     var b=new Blob([JSON.stringify(d,null,1)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=(name||'tool')+'_'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},2000);}
-  function load(file,after,onExtra){if(!file)return;var r=new FileReader();r.onload=function(){try{var d=JSON.parse(r.result);if(onExtra&&d.extra)onExtra(d.extra);apply(d.inputs||d,after);}catch(e){alert('ไฟล์ JSON ไม่ถูกต้อง: '+e.message);}};r.readAsText(file);}
+function load(file,after,onExtra){if(!file)return;var r=new FileReader();r.onload=function(){try{var d=JSON.parse(r.result);window._f9In=d.inputs||d;/* [ชุด 33 F9] */if(onExtra&&d.extra)onExtra(d.extra);apply(d.inputs||d,after);}catch(e){alert('ไฟล์ JSON ไม่ถูกต้อง: '+e.message);}};r.readAsText(file);}
   return{collect:collect,apply:apply,save:save,load:load};
 })();
 </script>
@@ -1141,6 +1141,8 @@ function energyRow(kWh){
 }
 
 // [ระยะ 4 10 ก.ย. 2569] ตาราง STEAM_TABLE (0–30 barg, ลบออก) → adapter เรียก TE_STEAM.satP (IAPWS-IF97; ไม่มี clamp ที่ 30 barg) — layout เดิม [P_barg, T_C, h_f, h_fg, h_g]
+/* [ชุด 33 F9] ข้อความสองภาษาของส่วนที่เพิ่ม */
+function f9L(th, en){ return (window.TE_I18N && TE_I18N.lang === 'en') ? en : th; }
 function steamProp(P_barg) {
   const Pabs = Math.max(0.0062, (isFinite(P_barg) ? P_barg : 0) + 1.01325);
   const sp = TE_STEAM.satP(Pabs);
@@ -1572,8 +1574,8 @@ function renderPipeResult(prefix, inputs, result) {
       <div class="step">
         <div class="label">④ ความต้านทานการพา+แผ่รังสีที่ผิว (Convection + Radiation) — Iterative</div>
         <div class="formula">
-          h<sub>rad</sub> = ε × σ × (T<sub>s</sub>² + T<sub>amb</sub>²) × (T<sub>s</sub> + T<sub>amb</sub>) [σ = 5.67×10⁻⁸ W/m²K⁴]<br>
-          h<sub>rad</sub> = <span class="num">${inputs.eps}</span> × 5.67×10⁻⁸ × (...) = <span class="num">${fmt(r.h_rad,3)} W/m²·K</span><br>
+          h<sub>rad</sub> = ε × σ × (T<sub>s</sub>² + T<sub>amb</sub>²) × (T<sub>s</sub> + T<sub>amb</sub>) [σ = ${isC680 ? '5.670374' : '5.67'}×10⁻⁸ W/m²K⁴]<br>
+          h<sub>rad</sub> = <span class="num">${inputs.eps}</span> × ${isC680 ? '5.670374' : '5.67'}×10⁻⁸ × (...) = <span class="num">${fmt(r.h_rad,3)} W/m²·K</span><br>
           h<sub>total</sub> = h<sub>conv</sub> + h<sub>rad</sub> = <span class="num">${isC680 ? fmt(r.h_conv,3) : inputs.hout}</span>${isC680 ? ' <span class="unit">(Churchill–Chu ทรงกระบอกนอน อากาศนิ่ง)</span>' : ''} + <span class="num">${fmt(r.h_rad,2)}</span> = <span class="num">${fmt(r.h_combined,2)} W/m²·K</span><br>
           R<sub>out</sub> = 1 / (h<sub>total</sub> × 2π × r<sub>outer</sub>) = <span class="num">${fmt(r.R_out,4)} m·K/W</span>
         </div>
@@ -1849,35 +1851,58 @@ window.addEventListener('DOMContentLoaded', function() {
     return (TE_STEAM.hSup(P_abs, T + dT) - TE_STEAM.hSup(P_abs, T - dT)) / (2 * dT);
   }
 
+  /* [ชุด 33 F9] อุณหภูมิไอน้ำซูเปอร์ฮีตตามความยาวท่อ (สมดุลพลังงาน · R_total ที่ขาเข้าคงที่ตลอดท่อ = วิธีของการ์ด)
+     ṁ·c_p·dT/dx = −(T − T_amb)/R_total → T(x) = T_amb + (T_sh − T_amb)·exp(−x/(ṁ·c_p,m·R_total)) · c_p,m = Δh/ΔT ของช่วง (IAPWS-IF97)
+     ถึงจุดอิ่มตัวก่อนปลายท่อ: ช่วงซูเปอร์ฮีตจบที่ L_sat (Q_sh = ṁ·(h_sh − h_g)) ช่วงที่เหลือเป็นไอน้ำอิ่มตัวที่ T_sat (Q_c = q_sat·(L − L_sat) → คอนเดนเสท Q_c/h_fg)
+     เดิม: ลดอุณหภูมิเป็นเส้นตรงด้วย q/L ที่ขาเข้าตลอดท่อ → อุณหภูมิปลายท่อต่ำกว่าจุดอิ่มตัวหรือต่ำกว่าอากาศได้ และ Q = q/L × L สูงเกินเมื่ออุณหภูมิลดมาก */
+  function shLine(I, r) {
+    const Pabs = I.P + 1.01325, m = I.mass_flow_kgh / 3600, Ta = I.Tamb, T1 = I.Tfluid, Ts = I.Tsat, R = r.R_total, L = I.L;
+    const o = { ok:false, dTdL: r.q_per_L / (m * I.Cp * 1000), D1: T1 - Ts, Q:NaN, Tout:NaN, drop:NaN, D2:NaN, cp:NaN, Ls:null, cond:false };
+    if (!(m > 0) || !(R > 0) || !(L > 0) || !isFinite(T1) || !isFinite(Ta) || !(T1 > Ta) || !(T1 > Ts)) return o;
+    const h1 = TE_STEAM.hSup(Pabs, T1), sp = TE_STEAM.satP(Pabs), hg = sp.hg, hfg = sp.hfg;
+    const cpS = (h1 - hg) / (T1 - Ts);
+    const Ls = (Ts > Ta) ? m * cpS * 1000 * R * Math.log((T1 - Ta) / (Ts - Ta)) : Infinity;
+    o.ok = true; o.h1 = h1; o.hg = hg; o.hfg = hfg;
+    if (Ls < L) {
+      const rs = pipeHeatLoss({ Do_pipe: I.Do, t_pipe: I.tp, k_pipe: I.kp, insulations: I.tins > 0 ? [{thickness: I.tins, k: I.kins}] : [],
+        T_fluid: Ts, T_amb: Ta, h_out: I.hout, eps_out: I.eps });
+      const Qsh = m * (h1 - hg), Lc = L - Ls, Qc = rs.q_per_L * Lc / 1000, mc = Qc / hfg * 3600;
+      Object.assign(o, { cond:true, cp:cpS, Ls:Ls, Lc:Lc, q_sat:rs.q_per_L, Qsh:Qsh, Qc:Qc, Q:Qsh + Qc, mc:mc, Tout:Ts, drop:T1 - Ts, D2:0, all: mc >= I.mass_flow_kgh });
+    } else {
+      let cp = I.Cp, To = T1;
+      for (let i = 0; i < 60; i++) {
+        const Tn = Math.max(Ts, Ta + (T1 - Ta) * Math.exp(-L / (m * cp * 1000 * R)));
+        const dd = Math.abs(Tn - To); To = Tn;
+        if (T1 - To > 1e-6) cp = (h1 - TE_STEAM.hSup(Pabs, To)) / (T1 - To);
+        if (dd < 1e-10) break;
+      }
+      Object.assign(o, { cp:cp, Tout:To, drop:T1 - To, D2:To - Ts, Q: m * cp * (T1 - To) });
+    }
+    return o;
+  }
+  window.__disShLine = shLine;
+
   function renderSuperheatResult(prefix, inputs, result) {
     try{(window._teRes=window._teRes||{})[prefix]={inputs:inputs,result:result};}catch(e){} // [แก้ไข 3 ต.ค. 2569] เก็บผลให้ teBuildECM
     const r = result;
     const L = inputs.L, hr = inputs.hr, cost = inputs.cost;
-    const Q_total_W = r.q_per_L * L;
+    const sl = shLine(inputs, r);   /* [ชุด 33 F9] ความร้อนสูญเสียรวมตามอุณหภูมิที่ลดตามความยาว */
+    const Q_total_W = sl.Q * 1000;
     const Q_total_kW = Q_total_W / 1000;
     const E_year_kWh = Q_total_kW * hr;
     const cost_year = E_year_kWh * cost;
 
-    // Desuperheat calculation
-    // Energy balance along pipe: dT/dL × (ṁ × Cp) = q/L
-    // dT/dL = (q/L) / (ṁ × Cp) [in °C/m, with ṁ in kg/s, Cp in J/kg·K]
-    const Cp_kJ = inputs.Cp; // kJ/kg·K
-    const Cp_J  = Cp_kJ * 1000; // J/kg·K
-    const m_dot_kgs = inputs.mass_flow_kgh / 3600; // kg/s
-    const dT_dL = r.q_per_L / (m_dot_kgs * Cp_J); // °C/m
-    const T_drop_total = dT_dL * L;
-    const T_outlet = inputs.Tfluid - T_drop_total;
-    const DoS_inlet = inputs.Tfluid - inputs.Tsat;
-    const DoS_outlet = T_outlet - inputs.Tsat;
-    const isCondensing = T_outlet <= inputs.Tsat;
-    const L_to_sat = isCondensing ? (DoS_inlet / dT_dL) : null;
+    const Cp_kJ = inputs.Cp, m_dot_kgs = inputs.mass_flow_kgh / 3600;
+    const dT_dL = sl.dTdL, T_drop_total = sl.drop, T_outlet = sl.Tout, DoS_inlet = sl.D1, DoS_outlet = sl.D2;
+    const isCondensing = !!sl.cond, L_to_sat = isCondensing ? sl.Ls : null;
 
     let warningBox = '';
     if (isCondensing) {
       warningBox = `
         <div class="note" style="background:#ffe6e6; border-color:#c62828; color:#7a1818;">
-          ⚠️ <b>เตือน:</b> อุณหภูมิไอน้ำลดลงถึง T<sub>sat</sub> ที่ความยาว ~<b>${fmt(L_to_sat,1)} m</b> ก่อนถึงปลายท่อ (${L} m)
-          หลังจากนั้นจะเริ่มกลั่นตัวเป็น Condensate (Latent Loss) ควรหุ้มฉนวนเพิ่ม หรือออกแบบจุดระบาย Condensate
+          ⚠️ <b>${f9L('ไอน้ำกลั่นตัวก่อนถึงปลายท่อ:','Steam condenses before the pipe outlet:')}</b> ${f9L('อุณหภูมิลดถึง','the temperature reaches')} T<sub>sat</sub> ${f9L('ที่ระยะประมาณ','at about')} <b>${fmt(L_to_sat,1)} m</b> ${f9L('จากความยาวท่อ','of the')} ${L} m${f9L('',' pipe length')} —
+          ${f9L('ช่วงที่เหลือ','over the remaining')} ${fmt(sl.Lc,1)} m ${f9L('คิดเป็นไอน้ำอิ่มตัวที่','the steam is treated as saturated at')} T<sub>sat</sub> ${f9L('เกิดคอนเดนเสทประมาณ','forming about')} <b>${fmt(sl.mc,1)} kg/hr</b>${f9L('',' of condensate')}${sl.all ? f9L(' (เกินอัตราการไหลไอน้ำที่กรอก โปรดตรวจข้อมูล)',' (more than the steam flow entered; please check the inputs)') : ''}
+          ${f9L('ควรหุ้มฉนวนเพิ่ม หรือออกแบบจุดระบายคอนเดนเสท','Add insulation or provide condensate drain points')}
         </div>`;
     } else if (DoS_outlet < 10) {
       warningBox = `
@@ -1908,7 +1933,7 @@ window.addEventListener('DOMContentLoaded', function() {
             R<sub>pipe</sub> = ln(r<sub>p,o</sub>/r<sub>p,i</sub>)/(2π·k<sub>p</sub>) = <span class="num">${fmt(r.R_pipe,5)} m·K/W</span><br>
             R<sub>ins</sub> = ln(r<sub>outer</sub>/r<sub>p,o</sub>)/(2π·k<sub>ins</sub>) = <span class="num">${fmt(r.R_ins,4)} m·K/W</span><br>
             R<sub>out</sub> = 1/(h<sub>total</sub>·2π·r<sub>outer</sub>) = <span class="num">${fmt(r.R_out,4)} m·K/W</span>
-            [h<sub>conv</sub>=${fmt(r.h_conv,2)}${r.model==='c680'?' (C680: Churchill–Chu, k ฉนวน '+fmt(r.k_ins_eff,4)+' ที่ T<sub>m</sub> '+fmt(r.Tm_ins,1)+' °C)':(r.k_ins_eff&&r.kT?' (ค่าคงที่ที่เลือก, k ฉนวน '+fmt(r.k_ins_eff,4)+' ที่ T<sub>m</sub> '+fmt(r.Tm_ins,1)+' °C)':' (ค่าคงที่ที่เลือก)')}, h<sub>rad</sub>=${fmt(r.h_rad,2)}, h<sub>total</sub>=${fmt(r.h_combined,2)} W/m²·K]${r.k_ins_eff && (r.model==='c680' || r.kT) ? dlKsrcHTML(DL_INSK[String(+inputs.kins)], r.Tm_ins) : ''}<br><!-- [แก้ไข 3 ต.ค. 2569 audit] · [แก้ไข 18 พ.ย. 2569] #363 ที่มาของ k(T) -->
+            [h<sub>conv</sub>=${fmt(r.h_conv,2)}${r.model==='c680'?(!(inputs.tins>0)?' (C680: Churchill–Chu)':' (C680: Churchill–Chu, k ฉนวน '+fmt(r.k_ins_eff,4)+' ที่ T<sub>m</sub> '+fmt(r.Tm_ins,1)+' °C)'):(r.k_ins_eff&&r.kT?' (ค่าคงที่ที่เลือก, k ฉนวน '+fmt(r.k_ins_eff,4)+' ที่ T<sub>m</sub> '+fmt(r.Tm_ins,1)+' °C)':' (ค่าคงที่ที่เลือก)')}, h<sub>rad</sub>=${fmt(r.h_rad,2)}, h<sub>total</sub>=${fmt(r.h_combined,2)} W/m²·K]${r.k_ins_eff && (r.model==='c680' || r.kT) ? dlKsrcHTML(DL_INSK[String(+inputs.kins)], r.Tm_ins) : ''}<br><!-- [แก้ไข 3 ต.ค. 2569 audit] · [แก้ไข 18 พ.ย. 2569] #363 ที่มาของ k(T) -->
             <b>R<sub>total</sub> = <span class="num">${fmt(r.R_total,4)} m·K/W</span></b>
           </div>
         </div>
@@ -1924,28 +1949,35 @@ window.addEventListener('DOMContentLoaded', function() {
         </div>
 
         <div class="step">
-          <div class="label">④ สมดุลพลังงาน (Energy Balance) → คำนวณ Desuperheat Rate</div>
+          <div class="label">④ ${f9L('สมดุลพลังงานตามความยาวท่อ → อุณหภูมิปลายท่อ','Energy balance along the pipe → outlet temperature')}</div>
           <div class="formula">
-            ṁ · Cp<sub>steam</sub> · dT/dL = q/L  (ไอน้ำสูญเสียพลังงานเป็น Sensible Heat ก่อนกลั่นตัว)<br>
-            ṁ = <span class="num">${inputs.mass_flow_kgh}</span> kg/hr = <span class="num">${fmt(m_dot_kgs,4)}</span> kg/s<br>
-            Cp<sub>steam</sub> = <span class="num">${Cp_kJ}</span> kJ/kg·K (interpolate จากตาราง NIST ที่ P=${inputs.P} barg, T=${inputs.Tfluid}°C)<br><br>
-            <b>dT/dL = (q/L) / (ṁ · Cp) = ${fmt(r.q_per_L,2)} / (${fmt(m_dot_kgs,4)} × ${Cp_J}) =
-            <span class="num">${fmt(dT_dL,3)} °C/m</span></b><br><br>
-            อุณหภูมิลดลงตลอดท่อ ${L} m: ΔT = ${fmt(dT_dL,3)} × ${L} = <span class="num">${fmt(T_drop_total,1)} °C</span><br>
-            <b>T<sub>outlet</sub> = T<sub>sh</sub> − ΔT = ${inputs.Tfluid} − ${fmt(T_drop_total,1)} = <span class="num">${fmt(T_outlet,1)} °C</span></b><br>
-            DoS ที่ปลายท่อ = T<sub>outlet</sub> − T<sub>sat</sub> = <span class="num">${fmt(DoS_outlet,1)} °C</span>
+            ṁ · c<sub>p</sub> · dT/dx = −(T − T<sub>amb</sub>) / R<sub>total</sub> → T(x) = T<sub>amb</sub> + (T<sub>sh</sub> − T<sub>amb</sub>) · exp(−x / (ṁ · c<sub>p,m</sub> · R<sub>total</sub>))<br>
+            <span class="unit">${f9L('R<sub>total</sub> ที่ขาเข้าใช้คงที่ตลอดท่อ (วิธีของการ์ด) · c<sub>p,m</sub> = Δh/ΔT ของช่วงอุณหภูมิ จาก IAPWS-IF97','R<sub>total</sub> at the inlet is held constant along the pipe (card method) · c<sub>p,m</sub> = Δh/ΔT over the temperature range, from IAPWS-IF97')}</span><br>
+            ṁ = <span class="num">${inputs.mass_flow_kgh}</span> kg/hr = <span class="num">${fmt(m_dot_kgs,4)}</span> kg/s ;
+            c<sub>p</sub> ${f9L('ที่ขาเข้า','at the inlet')} = <span class="num">${Cp_kJ}</span> kJ/kg·K → dT/dL ${f9L('ที่ขาเข้า','at the inlet')} = (q/L) / (ṁ · c<sub>p</sub>) = <span class="num">${fmt(dT_dL,3)} °C/m</span><br>
+            c<sub>p,m</sub> = <span class="num">${fmt(sl.cp,3)}</span> kJ/kg·K (P = ${inputs.P} barg, ${inputs.Tfluid} → ${fmt(T_outlet,1)} °C)<br><br>
+            ${isCondensing ? `
+            L<sub>sat</sub> = ṁ · c<sub>p,m</sub> · R<sub>total</sub> · ln((T<sub>sh</sub> − T<sub>amb</sub>) / (T<sub>sat</sub> − T<sub>amb</sub>)) = <span class="num">${fmt(L_to_sat,1)} m</span> &lt; L = ${L} m<br>
+            ${f9L('ช่วงซูเปอร์ฮีต','Superheated section')}: Q<sub>sh</sub> = ṁ · (h<sub>sh</sub> − h<sub>g</sub>) = ${fmt(m_dot_kgs,4)} × (${fmt(sl.h1,1)} − ${fmt(sl.hg,1)}) = <span class="num">${fmt(sl.Qsh,3)} kW</span><br>
+            ${f9L('ช่วงไอน้ำอิ่มตัว','Saturated section')} (L − L<sub>sat</sub> = ${fmt(sl.Lc,1)} m, T<sub>sat</sub>): q/L = <span class="num">${fmt(sl.q_sat,2)} W/m</span> → Q<sub>c</sub> = <span class="num">${fmt(sl.Qc,3)} kW</span> → ṁ<sub>c</sub> = Q<sub>c</sub> / h<sub>fg</sub> = <span class="num">${fmt(sl.mc,1)} kg/hr</span><br>
+            <b>Q = Q<sub>sh</sub> + Q<sub>c</sub> = <span class="num">${fmt(Q_total_kW,3)} kW</span> ; T<sub>outlet</sub> = T<sub>sat</sub> = <span class="num">${fmt(T_outlet,1)} °C</span> (${f9L('ไอน้ำเปียก','wet steam')})</b>` : `
+            <b>T<sub>outlet</sub> = ${inputs.Tamb} + (${inputs.Tfluid} − ${inputs.Tamb}) · exp(−${L} / (${fmt(m_dot_kgs,4)} × ${fmt(sl.cp*1000,0)} × ${fmt(r.R_total,4)})) = <span class="num">${fmt(T_outlet,1)} °C</span></b> (ΔT = ${fmt(T_drop_total,1)} °C)<br>
+            <b>Q = ṁ · c<sub>p,m</sub> · (T<sub>sh</sub> − T<sub>outlet</sub>) = <span class="num">${fmt(Q_total_kW,3)} kW</span></b><br>
+            DoS ${f9L('ที่ปลายท่อ','at the outlet')} = T<sub>outlet</sub> − T<sub>sat</sub> = <span class="num">${fmt(DoS_outlet,1)} °C</span>`}
           </div>
         </div>
 
         ${warningBox}
 
         <div class="summary-box">
-          <div class="row"><span class="k">Heat Loss ต่อความยาว (q/L)</span><span class="v big">${fmt(r.q_per_L,1)} W/m</span></div>
+          <div class="row"><span class="k">${f9L('Heat Loss ต่อความยาวที่ขาเข้า (q/L)','Heat loss per length at the inlet (q/L)')}</span><span class="v big">${fmt(r.q_per_L,1)} W/m</span></div>
           <div class="row"><span class="k">อุณหภูมิผิวภายนอก (T_s)</span><span class="v">${fmt(r.T_s,1)} °C</span></div>
           <div class="row"><span class="k">Heat Loss รวมตลอด ${L} m</span><span class="v">${fmt(Q_total_W,0)} W = ${fmt(Q_total_kW,3)} kW</span></div>
-          <div class="row"><span class="k">อัตรา Desuperheat (dT/dL)</span><span class="v">${fmt(dT_dL,3)} °C/m</span></div>
-          <div class="row"><span class="k">T_inlet → T_outlet</span><span class="v">${inputs.Tfluid} → ${fmt(T_outlet,1)} °C  (ΔT=${fmt(T_drop_total,1)})</span></div>
-          <div class="row"><span class="k">DoS: ป้อนเข้า → ปลายท่อ</span><span class="v">${fmt(DoS_inlet,1)} → ${fmt(DoS_outlet,1)} °C</span></div>
+          <div class="row"><span class="k">${f9L('อัตรา Desuperheat ที่ขาเข้า (dT/dL)','Desuperheat rate at the inlet (dT/dL)')}</span><span class="v">${fmt(dT_dL,3)} °C/m</span></div>
+          <div class="row"><span class="k">T_inlet → T_outlet</span><span class="v">${inputs.Tfluid} → ${fmt(T_outlet,1)} °C  (ΔT=${fmt(T_drop_total,1)})${isCondensing ? ' <span class="f33n">· ' + f9L('ไอน้ำเปียก','wet steam') + '</span>' : ''}</span></div>
+          <div class="row"><span class="k">DoS: ป้อนเข้า → ปลายท่อ</span><span class="v">${fmt(DoS_inlet,1)} → ${isCondensing ? '0' : fmt(DoS_outlet,1)} °C</span></div>${isCondensing ? `
+          <div class="row f33n"><span class="k">${f9L('เริ่มกลั่นตัวที่ระยะ (L_sat)','Condensation starts at (L_sat)')}</span><span class="v">${fmt(L_to_sat,1)} m</span></div>
+          <div class="row f33n"><span class="k">${f9L('คอนเดนเสทที่เกิดในช่วงไอน้ำอิ่มตัว','Condensate formed in the saturated section')}</span><span class="v">${fmt(sl.mc,1)} kg/hr</span></div>` : ''}
           <div class="row"><span class="k">พลังงานสูญเสียต่อปี (${fmt(hr,0)} hr/yr)</span><span class="v">${energyRow(E_year_kWh)}</span></div>
           <div class="row"><span class="k">ค่าใช้จ่ายต่อปี @ ${costDisp('sh_cost')}</span><span class="v big">${fmt(cost_year,0)} ฿/ปี</span></div>
         </div>
@@ -1986,7 +2018,7 @@ window.addEventListener('DOMContentLoaded', function() {
         <div class="field"><label>อัตราการไหลไอน้ำ <span class="sym">ṁ</span> <span class="unit">kg/hr</span></label>
           <input type="number" id="sh_mflow" value="5000" step="any">
         </div>
-        <div class="field"><label>Cp ของไอน้ำ <span class="unit">kJ/kg·K (auto: f(P,T) NIST)</span></label>
+        <div class="field"><label>Cp ของไอน้ำ <span class="unit">kJ/kg·K (auto: f(P,T) IAPWS-IF97)</span></label>
           <input type="number" id="sh_Cp" value="2.116" step="any" readonly style="background:#f0f4f8">
         </div>
         <div class="field"><label>อุณหภูมิแวดล้อม <span class="sym">T_amb</span> <span class="unit">°C</span></label>
@@ -2073,6 +2105,13 @@ window.addEventListener('DOMContentLoaded', function() {
       hout: +document.getElementById('sh_hout').value,
       cost: readCost('sh_cost')
     };
+    /* [ชุด 33 F9] ข้อมูลไม่พอสำหรับสมดุลพลังงานตามความยาว = ไม่แสดงผล */
+    if (!(inputs.mass_flow_kgh > 0) || !(inputs.L > 0) || !(inputs.Tfluid > inputs.Tamb)) {
+      document.getElementById('sh_result').innerHTML = '<div class="note" style="background:#ffe6e6; border-color:#c62828; color:#7a1818;">❌ ' +
+        f9L('ข้อมูลไม่พอ: ต้องกรอกอัตราการไหลไอน้ำและความยาวท่อมากกว่า 0 และอุณหภูมิไอน้ำสูงกว่าอุณหภูมิแวดล้อม','Not enough data: steam flow and pipe length must be above 0, and the steam temperature above ambient') + '</div>';
+      try{ if(window._teRes) delete window._teRes.sh; }catch(e){}
+      return;
+    }
     const ins = inputs.tins > 0 ? [{thickness: inputs.tins, k: inputs.kins}] : [];
     const result = pipeHeatLoss({
       Do_pipe: inputs.Do, t_pipe: inputs.tp, k_pipe: inputs.kp,
@@ -2452,6 +2491,11 @@ window.addEventListener('DOMContentLoaded', function() {
         <div class="field"><label>สัดส่วนความร้อนผ่านผนังที่ลดได้ด้วยการซ่อม/เพิ่มฉนวน <span class="unit">% (40-75%)</span></label>
           <input type="number" id="fg_eta_whr" value="55" step="any">
         </div>
+        <!-- [ชุด 34] เชื้อเพลิงที่ประหยัด = ความร้อนที่ลดได้ ÷ η ของเตา/หม้อไอน้ำ (เดิมไม่หาร) -->
+        <div class="field f33n"><label><span data-f9="fg_eta_f_l">ประสิทธิภาพเตา/หม้อไอน้ำ</span> <span class="sym">η</span> <span class="unit">%</span></label>
+          <input type="number" id="fg_eta_f" value="80" step="any" min="1" max="100">
+          <div class="hint" data-f9="fg_eta_f_h">เชื้อเพลิงที่ประหยัด = ความร้อนที่ลดได้ ÷ η — ใช้ค่าจากผลตรวจวัดของเตาหรือหม้อไอน้ำที่ผลิตความร้อนนี้ บนฐานค่าความร้อนเดียวกับราคาและ EF เชื้อเพลิง</div>
+        </div>
         <div class="field"><label>ค่าเชื้อเพลิงที่ทดแทนได้ <span class="unit">เลือกหน่วยราคาได้</span></label>
           <input type="number" id="fg_fuel_cost" value="417" step="any" oninput="costHint('fg_fuel_cost')"><select id="fg_fuel_cost_u" onchange="costHint('fg_fuel_cost')" style="margin-top:4px"><option value="GJ" selected>฿/GJ</option><option value="MJ">฿/MJ</option><option value="kWh">฿/kWh</option></select><div class="unit" id="fg_fuel_cost_hint"></div>
         </div>
@@ -2502,9 +2546,12 @@ window.addEventListener('DOMContentLoaded', function() {
     // WHR calc
     const eta = inputs.eta_whr / 100;
     const E_whr_kWh = E_year_kWh * eta;
-    const cost_saving = E_whr_kWh * inputs.fuel_cost;
-    const co2_saving = E_whr_kWh * inputs.ef / 1000; // tonCO2/yr
-    try{(window._teRes=window._teRes||{}).fg={inputs:inputs,result:result,isCyl:isCyl,Q_total_kW:Q_total_kW,E_year_kWh:E_year_kWh,cost_year:cost_year,E_whr_kWh:E_whr_kWh,cost_saving:cost_saving,co2_saving:co2_saving};}catch(e){} // [แก้ไข 3 ต.ค. 2569] เก็บผลให้ teBuildECM
+    /* [ชุด 34] เชื้อเพลิงที่ประหยัด = ความร้อนที่ลดได้ ÷ η เตา/หม้อไอน้ำ · η ไม่อยู่ในช่วง 0–100 % = ไม่แสดงมูลค่าและ CO₂ */
+    const etaF = inputs.eta_f / 100, etaOk = etaF > 0 && etaF <= 1;
+    const fuel_kWh = etaOk ? E_whr_kWh / etaF : NaN;
+    const cost_saving = fuel_kWh * inputs.fuel_cost;
+    const co2_saving = fuel_kWh * inputs.ef / 1000; // tonCO2/yr
+    try{(window._teRes=window._teRes||{}).fg={inputs:inputs,result:result,isCyl:isCyl,Q_total_kW:Q_total_kW,E_year_kWh:E_year_kWh,cost_year:cost_year,E_whr_kWh:E_whr_kWh,fuel_kWh:fuel_kWh,cost_saving:cost_saving,co2_saving:co2_saving};}catch(e){} // [แก้ไข 3 ต.ค. 2569] เก็บผลให้ teBuildECM
 
     // Layer breakdown table
     let layerRows = '';
@@ -2604,6 +2651,8 @@ window.addEventListener('DOMContentLoaded', function() {
         <div class="summary-box" style="background:linear-gradient(135deg,#fef3c7 0%,#fde68a 100%); border-color:#d97706; border-left-color:#d97706; margin-top:14px">
           <div style="font-weight:600;color:#6b4f00;margin-bottom:6px">🧱 ศักยภาพลดความร้อนสูญเสียผ่านผนัง — มาตรการฉนวน (ไม่ใช่ WHR) <!-- [แก้ไข 3 ต.ค. 2569 audit] --></div>
           <div class="row"><span class="k">พลังงานที่ลดได้ (ลดการสูญเสียผนัง ${inputs.eta_whr}%)</span><span class="v">${energyRow(E_whr_kWh)}</span></div>
+          <div class="row f33n"><span class="k">${f9L('เชื้อเพลิงที่ประหยัด (÷ η เตา/หม้อไอน้ำ ','Fuel saved (÷ furnace/boiler η ')}${etaOk ? fmt(inputs.eta_f,1) : '—'} %)</span><span class="v">${etaOk ? energyRow(fuel_kWh) : '—'}</span></div>
+          ${etaOk ? '' : `<div class="f33n" style="font-size:12px;color:#b91c1c;margin:4px 0">⚠️ ${f9L('ประสิทธิภาพเตา/หม้อไอน้ำต้องมากกว่า 0 และไม่เกิน 100 % — ยังไม่คิดมูลค่าเชื้อเพลิงและ CO₂','Furnace/boiler efficiency must be above 0 and not over 100 % — fuel value and CO₂ are not calculated')}</div>`}
           <div class="row"><span class="k">มูลค่าเชื้อเพลิงที่ทดแทน</span><span class="v big" style="color:#92400e">${fmt(cost_saving,0)} ฿/ปี</span></div>
           <div class="row"><span class="k">การลด CO₂</span><span class="v">${fmt(co2_saving,2)} tonCO₂/ปี</span></div>
           <div style="font-size:12px;color:#92400e;margin-top:8px;padding-top:6px;border-top:1px dashed rgba(0,0,0,0.15)">
@@ -2646,6 +2695,7 @@ window.addEventListener('DOMContentLoaded', function() {
       h_out: +document.getElementById('fg_hout').value,
       eps: epsPick('fg'),
       eta_whr: +document.getElementById('fg_eta_whr').value,
+      eta_f: (function(e){return e && String(e.value).trim() !== '' ? +e.value : NaN;})(document.getElementById('fg_eta_f')),   /* [ชุด 33 F9] */
       fuel_cost: readCost('fg_fuel_cost'),
       ef: +document.getElementById('fg_ef').value,
       layers: layers
@@ -2742,7 +2792,7 @@ window.addEventListener('DOMContentLoaded', function() {
     const roughOptions = `
       <optgroup label="ของเหลว/ทั่วไป">
         <option value="0.0015">PVC/พลาสติก/ทองแดงเรียบ (0.0015)</option>
-        <option value="0.045">เหล็กกล้าใหม่ Commercial Steel (0.045)</option>
+        <option value="0.045" selected>เหล็กกล้าใหม่ Commercial Steel (0.045)</option><!-- [ชุด 33 F9] ค่าตั้งต้น (เดิมรายการแรก = พลาสติก 0.0015) -->
         <option value="0.15">เหล็กชุบสังกะสี Galvanized (0.15)</option>
         <option value="0.26">เหล็กหล่อ Cast Iron (0.26)</option>
         <option value="0.5">เหล็กเก่า/มีสนิม (0.5)</option>
@@ -2860,9 +2910,9 @@ window.addEventListener('DOMContentLoaded', function() {
     if(comp){
       const Pg=+document.getElementById('pf_P').value, Tc=+document.getElementById('pf_T').value;
       let r, info, warn=false;
-      if(isAir){r=mdPropAir(Pg,Tc);info='อากาศอัด @ '+Pg+' bar,g, '+Tc+'°C — P_abs='+(Pg+1.013).toFixed(2)+' bar (ideal-gas + Sutherland; μ คิดเฉพาะ T)';}
+      if(isAir){r=mdPropAir(Pg,Tc);info='อากาศอัด @ '+Pg+' bar,g, '+Tc+'°C — P_abs='+(Pg+1.01325).toFixed(2)+' bar (ideal-gas + Sutherland; μ คิดเฉพาะ T)';}
       else if(isSat){r=mdPropSat(Pg);info='ไอน้ำอิ่มตัว @ '+Pg+' bar,g — Tsat='+r.Tsat.toFixed(1)+'°C (IAPWS-IF97 R2/R4)';}
-      else{const ts=mdIF97Tsat(Pg*1e5+1.013e5)-273.15; r=mdPropSup(Pg,Tc);
+      else{const ts=mdIF97Tsat(Pg*1e5+1.01325e5)-273.15; r=mdPropSup(Pg,Tc);
         if(Tc<=ts+0.3){warn=true;info='⚠ T='+Tc+'°C ≤ Tsat='+ts.toFixed(1)+'°C — ยังไม่ superheat! เพิ่ม T ให้สูงกว่า Tsat';}
         else info='ไอน้ำ superheated @ '+Pg+' bar,g, '+Tc+'°C — Tsat='+ts.toFixed(1)+'°C, superheat +'+(Tc-ts).toFixed(0)+'°C (IAPWS-IF97 R2)';}
       rhoEl.value=r.rho.toFixed(4); muEl.value=r.mu.toExponential(4);
@@ -3423,12 +3473,17 @@ window.addEventListener('DOMContentLoaded', function() {
 
     const d = { key, F, cat:F.cat, name:F.name, P1g, P1abs, Patm, Cd, D_mm, D_m, A, n, hr };
     if (F.cat === 'satsteam' || F.cat === 'superheat') { try { lk_updateSteamType(); } catch(e){} }   /* [แก้ไข 21 ธ.ค. 2569] S1 ไอน้ำรั่ว — sync คำแนะนำตามชนิดจุดรั่ว (หลังโหลดไฟล์งาน) */ /* [แก้ไข 21 ธ.ค. 2569] r52 S1 ไอน้ำยวดยิ่ง — รวมไอน้ำยวดยิ่ง */
-    const T1 = +document.getElementById('lk_t1').value;
+    /* [ชุด 33 F9] T₁ ของก๊าซ: ช่องว่าง = 30 °C (ค่าสมมุติ แจ้งบนจอ) · กรอก 0 คือ 0 °C (เดิม 0 ถูกแทนด้วย 30) */
+    const T1s = String(document.getElementById('lk_t1').value).trim();
+    const T1asm = (T1s === '' || !isFinite(+T1s)) && CATS_COMPRESSIBLE.includes(F.cat);
+    const T1 = T1asm ? 30 : +T1s;
+    d.T1asm = T1asm;
 
     // ---- MASS FLOW ----
     if (CATS_COMPRESSIBLE.includes(F.cat)) {
       const R = Ru / F.M;
-      let T1K = (T1||30) + 273.15;
+      let T1K = T1 + 273.15;
+      if (!(T1K > 0)) { out.innerHTML='<div class="note">⚠️ ' + f9L('T₁ ต้องสูงกว่า −273.15 °C','T₁ must be above −273.15 °C') + '</div>'; return; }
       let k = F.k;
       if (F.cat === 'superheat') { k = 1.30; }
       const cf = compressibleLeak(Cd, A, P1abs, T1K, k, R);
@@ -3457,7 +3512,15 @@ window.addEventListener('DOMContentLoaded', function() {
     } else { // liquid
       let rho;
       if (F.cat === 'oil') rho = +document.getElementById('lk_rho_oil').value;
-      else rho = 999.83311 + 0.0752*T1 - 0.0089*T1*T1 + 7.36e-5*T1*T1*T1;
+      else {
+        /* [ชุด 33 F9] ความหนาแน่นน้ำจาก IAPWS-IF97 (TE_STEAM) ที่ (P₁, T₁) — พหุนามเดิมใช้ได้เฉพาะน้ำเย็น (85 °C สูงเกิน 1.9 % · 120 °C สูงเกิน 6.9 %) */
+        if (!(P1abs > Patm)) { out.innerHTML='<div class="note">⚠️ P₁ ต้องมากกว่าความดันบรรยากาศ</div>'; return; }
+        const TsW = TE_STEAM.TsatC(P1abs);
+        if (T1s === '' || !isFinite(T1)) { out.innerHTML='<div class="note">⚠️ ' + f9L('กรอกอุณหภูมิน้ำ T₁','Enter the water temperature T₁') + '</div>'; return; }
+        if (!(T1 >= 0 && T1 < TsW)) { out.innerHTML='<div class="note">⚠️ ' + f9L('ที่ P₁ = ' + fmt(P1g,2) + ' bar g น้ำเป็นของเหลวในช่วง 0 ถึง ' + fmt(TsW,1) + ' °C — T₁ = ' + T1 + ' °C อยู่นอกช่วง จึงไม่คำนวณ',
+          'At P₁ = ' + fmt(P1g,2) + ' bar g water is liquid between 0 and ' + fmt(TsW,1) + ' °C — T₁ = ' + T1 + ' °C is outside this range, so no result is calculated') + '</div>'; try{ if(window._teRes) delete window._teRes.lk; }catch(e){} return; }
+        rho = 1 / TE_STEAM.vLiq(P1abs, T1);
+      }
       const dP = (P1abs - Patm) * 1e5;
       if (dP <= 0) { out.innerHTML='<div class="note">⚠️ P₁ ต้องมากกว่าความดันบรรยากาศ</div>'; return; }
       const Q = Cd * A * Math.sqrt(2*dP/rho);
@@ -3558,7 +3621,7 @@ window.addEventListener('DOMContentLoaded', function() {
         </div></div>
         <div class="step"><div class="label">② อัตราการรั่วเชิงมวล (Compressible Nozzle Flow)</div><div class="formula">
           ${d.choked?`ṁ = C_d·A·P₁·√(k/RT₁)·(2/(k+1))^((k+1)/2(k−1))`:`ṁ = C_d·A·P₁·√(2k/((k−1)RT₁)·[(P₂/P₁)^(2/k) − (P₂/P₁)^((k+1)/k)])`}<br>
-          = <span class="num">${fmt(mh,6)} kg/s</span> = <span class="num">${fmt(mh*3600,2)} kg/hr</span> (ต่อจุด, T₁=${fmt(d.T1,0)}°C)${shx}
+          = <span class="num">${fmt(mh,6)} kg/s</span> = <span class="num">${fmt(mh*3600,2)} kg/hr</span> (ต่อจุด, T₁=${d.T1 === 0 ? '0' : fmt(d.T1,0)}°C)${d.T1asm ? ' <span class="f33n" style="color:#9a3412">— ' + f9L('ไม่ได้กรอก T₁ ใช้ 30 °C (ค่าสมมุติ)','T₁ not entered; 30 °C is used (assumed)') + '</span>' : ''}${shx}
         </div></div>`;
     } else if (d.cat === 'satsteam') {
       mass = `
@@ -3579,7 +3642,7 @@ window.addEventListener('DOMContentLoaded', function() {
     } else {
       mass = `
         <div class="step"><div class="label">① ความหนาแน่น และ ΔP</div><div class="formula">
-          ρ = <span class="num">${fmt(d.rho,1)} kg/m³</span> ; ΔP = P₁ − P_atm = <span class="num">${fmt(d.dP/1e5,3)}</span> bar
+          ρ = <span class="num">${fmt(d.rho,1)} kg/m³</span>${d.cat !== 'oil' ? ' <span class="f33n unit">(IAPWS-IF97 ' + f9L('ที่','at') + ' P₁, T₁)</span>' : ''} ; ΔP = P₁ − P_atm = <span class="num">${fmt(d.dP/1e5,3)}</span> bar
         </div></div>
         <div class="step"><div class="label">② อัตราการรั่ว (Orifice — อัดตัวไม่ได้)</div><div class="formula">
           Q = C_d·A·√(2ΔP/ρ) = <span class="num">${fmt(d.Q_m3s*60000,2)} L/min</span> ; ṁ = ρ·Q = <span class="num">${fmt(d.mdot,5)} kg/s</span> (ต่อจุด)
@@ -3625,7 +3688,7 @@ window.addEventListener('DOMContentLoaded', function() {
     } else if (d.cat === 'satsteam') {
       /* [แก้ไข 21 ธ.ค. 2569] S1 ไอน้ำรั่ว — สรุปผลเพิ่ม: สัดส่วนรั่ว f · kg/min · ตัน/ปี 2 ตำแหน่ง (ค่าเดิม แสดงละเอียดขึ้น) · บาท/ปี ตามฐานราคาที่เลือก */
       energy = `<div class="step"><div class="label">③ พลังงานหม้อไอน้ำที่ต้องผลิตเพิ่ม</div><div class="formula">
-        h_fw = c_p·T_fw = <span class="num">${fmt(d.h_fw,1)}</span> ; Δh = h_g − h_fw = <span class="num">${fmt(d.dh,1)} kJ/kg</span><br>
+        h_fw = h(T_fw) <span class="f33n unit">(IAPWS-IF97)</span> = <span class="num">${fmt(d.h_fw,1)}</span> ; Δh = h_g − h_fw = <span class="num">${fmt(d.dh,1)} kJ/kg</span><br>
         q = ṁ·Δh = <span class="num">${fmt(d.q_kW,2)} kW</span> ; เชื้อเพลิง = q/η = <span class="num">${fmt(d.q_kW/d.eta,2)} kW</span></div></div>`;
       summary = `
         <div class="row"><span class="k">T_sat</span><span class="v">${fmt(d.Tsat,1)}°C</span></div>
@@ -3642,7 +3705,7 @@ window.addEventListener('DOMContentLoaded', function() {
     } else if (d.cat === 'superheat') {
       energy = `<div class="step"><div class="label">③ พลังงาน (ใช้ enthalpy ที่ซูเปอร์ฮีต)</div><div class="formula">
         Degree of Superheat = T₁ − T_sat = <span class="num">${fmt(d.superheatDeg,1)} K</span> ; c_p,sh ≈ <span class="num">${fmt(d.cp_sh,3)} kJ/kg·K</span><br>
-        h_sh = h_g + c_p,sh·ΔT_sh = <span class="num">${fmt(d.h_sh,1)} kJ/kg</span> ; q = ṁ·(h_sh − h_fw) = <span class="num">${fmt(d.q_kW,2)} kW</span></div></div>`;
+        h_sh = h(P₁, T₁) <span class="f33n unit">(IAPWS-IF97)</span> = <span class="num">${fmt(d.h_sh,1)} kJ/kg</span> ; q = ṁ·(h_sh − h_fw) = <span class="num">${fmt(d.q_kW,2)} kW</span></div></div>`;
       summary = `
         <div class="row"><span class="k">T_sat / T₁</span><span class="v">${fmt(d.Tsat,1)} / ${fmt(d.T1,0)}°C</span></div>
         <div class="row lk-s1sh"><span class="k">สัดส่วนรั่ว f</span><span class="v">${fmt(d.fpct,0)} %</span></div>
@@ -3758,7 +3821,7 @@ function mdTab(name){
   setTimeout(function(){Object.keys(mdCharts).forEach(function(k){try{mdCharts[k].resize();}catch(e){}});},60);
 }
 /* ══════════ Fluid property engine (IF97 R2/R4 + IAPWS 2008 μ + air ideal-gas/Sutherland) ══════════ */
-var MD_RW=461.526, MD_PSTAR=1e6, MD_ATM=1.013e5;
+var MD_RW=461.526, MD_PSTAR=1e6, MD_ATM=1.01325e5;
 var MD_I2=[1,1,1,1,1,2,2,2,2,2,3,3,3,3,3,4,4,4,5,6,6,6,7,7,7,8,8,9,10,10,10,16,16,18,20,20,20,21,22,23,24,24,24];
 var MD_J2=[0,1,2,3,6,1,2,4,7,36,0,1,3,6,35,1,2,3,7,3,16,35,0,11,25,8,36,13,4,10,14,29,50,57,20,35,48,21,53,39,26,40,58];
 var MD_N2=[-0.0017731742473213,-0.017834862292358,-0.045996013696365,-0.057581259083432,-0.05032527872793,-0.000033032641670203,-0.00018948987516315,-0.0039392777243355,-0.043797295650573,-0.000026674547914087,2.0481737692309e-8,4.3870667284435e-7,-0.00003227767723857,-0.0015033924542148,-0.040668253562649,-7.8847309559367e-10,1.2790717852285e-8,4.8225372718507e-7,2.2922076337661e-6,-1.6714766451061e-11,-0.0021171472321355,-23.895741934104,-5.905956432427e-18,-1.2621808899101e-6,-0.038946842435739,1.1256211360459e-11,-8.2311340897998,1.9809712802088e-8,1.0406965210174e-19,-1.0234747095929e-13,-1.0018179379511e-9,-8.0882908646985e-11,0.10693031879409,-0.33662250574171,8.9185845355421e-25,3.0629316876232e-13,-4.2002467698208e-6,-5.9056029685639e-26,3.7826947613457e-6,-1.2768608934681e-15,7.3087610595061e-29,5.5414715350778e-17,-9.436970724121e-7];
@@ -3783,7 +3846,7 @@ function mdFluid(){
 }
 function mdFluidCompute(){
   var v=mdById('mdf_fluid').value, Pg=mdNum('mdf_P'), Tc=mdNum('mdf_T'), r, info, warn=false;
-  if(v==='AIR'){r=mdPropAir(Pg,Tc);info='อากาศอัด @ '+Pg+' bar,g, '+Tc+'°C — P_abs='+(Pg+1.013).toFixed(2)+' bar (ideal-gas + Sutherland; μ คิดเฉพาะ T)';}
+  if(v==='AIR'){r=mdPropAir(Pg,Tc);info='อากาศอัด @ '+Pg+' bar,g, '+Tc+'°C — P_abs='+(Pg+1.01325).toFixed(2)+' bar (ideal-gas + Sutherland; μ คิดเฉพาะ T)';}
   else if(v==='SAT'){r=mdPropSat(Pg);info='ไอน้ำอิ่มตัว @ '+Pg+' bar,g — Tsat='+r.Tsat.toFixed(1)+'°C (IAPWS-IF97 R2/R4)';}
   else if(v==='SUP'){var ts=mdIF97Tsat(Pg*1e5+MD_ATM)-273.15;r=mdPropSup(Pg,Tc);
     if(Tc<=ts+0.3){warn=true;info='⚠ T='+Tc+'°C ≤ Tsat='+ts.toFixed(1)+'°C — ยังไม่ superheat! เพิ่ม T ให้สูงกว่า Tsat';}
@@ -3898,12 +3961,17 @@ function epsPick(p){var m=document.getElementById(p+'_epsMan'),v=m?parseFloat(m.
 function teSaveJSON(){TE_JSON.save('Tool_Distribution_Loss_Calculator',{activePanel:teActivePanel(),userCalc:Object.keys(window._teUser||{}).filter(function(k){return window._teUser[k];})});} /* [แก้ไข 3 ต.ค. 2569 audit] เก็บรายการแท็บที่ผู้ใช้คำนวณ */
 var _teExtraDL=null;
 function teLoadJSON(file){
-  TE_JSON.load(file,function(){recalcAll();window._teUser={};if(_teExtraDL&&Array.isArray(_teExtraDL.userCalc))_teExtraDL.userCalc.forEach(function(k){window._teUser[k]=true;}); /* [แก้ไข 3 ต.ค. 2569 audit] */if(_teExtraDL&&_teExtraDL.activePanel){try{if(_teExtraDL.activePanel==='thermal-home')window._teLastThermal=null; /* [แก้ไข 2 ธ.ค. 2569] ไฟล์งานบันทึกหน้าเลือก → เปิดหน้าเลือก */if(['pressure','leakage','moody','thermal-home'].includes(_teExtraDL.activePanel))showCategory(_teExtraDL.activePanel==='thermal-home'?'thermal':_teExtraDL.activePanel);else showTab(_teExtraDL.activePanel);}catch(e){}}},function(x){_teExtraDL=x;});
+  TE_JSON.load(file,function(){f9OldFile();recalcAll();window._teUser={};if(_teExtraDL&&Array.isArray(_teExtraDL.userCalc))_teExtraDL.userCalc.forEach(function(k){window._teUser[k]=true;}); /* [แก้ไข 3 ต.ค. 2569 audit] */if(_teExtraDL&&_teExtraDL.activePanel){try{if(_teExtraDL.activePanel==='thermal-home')window._teLastThermal=null; /* [แก้ไข 2 ธ.ค. 2569] ไฟล์งานบันทึกหน้าเลือก → เปิดหน้าเลือก */if(['pressure','leakage','moody','thermal-home'].includes(_teExtraDL.activePanel))showCategory(_teExtraDL.activePanel==='thermal-home'?'thermal':_teExtraDL.activePanel);else showTab(_teExtraDL.activePanel);}catch(e){}}},function(x){_teExtraDL=x;});
 }
+/* [ชุด 33 F9] ไฟล์งานรุ่นก่อนไม่มีช่องประสิทธิภาพเตา/หม้อไอน้ำของแท็บไอเสีย → ใช้ค่าเริ่มต้น 80 % และแจ้งผู้ใช้ */
+function __teSay(h,th,en){alert((window.TE_I18N&&TE_I18N.lang==='en')?en:th);}   /* [ชุด 34] แจ้งแบบเดียวกับส่วนอื่นของหน้านี้ */
+function f9OldFile(){var o=window._f9In,e=document.getElementById('fg_eta_f');window._f9In=null;if(!o||!e||typeof o!=='object'||('fg_eta_f' in o))return;
+  e.value='80';
+  setTimeout(function(){__teSay(null,'ไฟล์งานนี้บันทึกจากรุ่นก่อน ยังไม่มีช่อง "ประสิทธิภาพเตา/หม้อไอน้ำ" ของแท็บไอเสีย — ใช้ค่าเริ่มต้น 80 % (แก้ได้ในแท็บไอเสีย) มูลค่าเชื้อเพลิงและ CO₂ ที่ลดได้ของแท็บนั้นจึงต่างจากรุ่นก่อน','This job file was saved by an earlier version without the flue-gas tab field "Furnace/boiler efficiency" — the default 80 % is used (editable on the flue-gas tab), so the fuel value and CO₂ saved on that tab differ from the earlier version');},60);}
 /* ป้ายชนิดค่า: ออกแบบ/วัดจริง/ตั้งค่า/คำนวณ — กันสับสนระหว่าง nameplate กับค่าที่วัดได้ (id ส่วนใหญ่มี prefix จากฟอร์มที่สร้างด้วย makePipeForm/makeDuctForm → ใช้ suffix) */
 var FK_DESIGN=['fg_Di','fg_W','fg_H','fg_L','fg_t1','fg_t2','fg_t3','fg_t4','fg_k1','fg_k2','fg_k3','fg_k4','fg_eps','pf_D','pf_L','pf_head','pf_eps','lk_dia','lk_charge','lk_bp_Dv','mdf_D','mdf_L','mdf_eps','mdf_K'],
     FK_MEAS=['fg_Tg','fg_Tamb','pf_P','pf_T','pf_Q','pf_v','lk_p1','lk_t1','lk_n','lk_tsuc','lk_tfw','lk_tfw2','lk_tmu','lk_tmu2','lk_tmu_oil','lk_bp_pct','mdf_P','mdf_T','mdf_Q','mdf_V'],
-    FK_SET=['thermalSelect','fg_shape','fg_Tpreset','fg_hr','fg_cost','fg_cost_u','fg_hin','fg_hout','fg_eta_whr','fg_fuel_cost','fg_fuel_cost_u','fg_ef','pf_fluid','pf_flowmode','pf_eta_pump','pf_eta_motor','pf_hr','pf_cost','lk_fluid','lk_profile','lk_hr','lk_eta_w2a','lk_rhoref','lk_cost_elec','lk_ef_grid','lk_se','lk_costNm3','lk_ef_grid2','lk_lhv','lk_fuelprice','lk_fch4','lk_gwpch4','lk_eta_boiler','lk_cost_fuel_s','lk_ef_fuel_s','lk_eta_boiler2','lk_cost_fuel_sh','lk_ef_fuel_sh','lk_eta_heater','lk_cost_fuel_w','lk_ef_fuel_w','lk_cost_water','lk_cop','lk_cost_elec3','lk_ef_grid3','lk_cost_water2','lk_rho_oil','lk_cp_oil','lk_eta_heater2','lk_oilprice','lk_cost_fuel_o','lk_ef_fuel_o','lk_leakrate','lk_refprice','lk_stype','lk_frac','lk_pbase','lk_cost_steam','lk_pbase_sh','lk_cost_steam_sh','mdf_fluid','mdf_mode','mdf_mat','mdf_g','mdf_cmpRR','mdf_cmpRange'],
+FK_SET=['thermalSelect','fg_shape','fg_Tpreset','fg_hr','fg_cost','fg_cost_u','fg_hin','fg_hout','fg_eta_whr','fg_eta_f','fg_fuel_cost','fg_fuel_cost_u','fg_ef','pf_fluid','pf_flowmode','pf_eta_pump','pf_eta_motor','pf_hr','pf_cost','lk_fluid','lk_profile','lk_hr','lk_eta_w2a','lk_rhoref','lk_cost_elec','lk_ef_grid','lk_se','lk_costNm3','lk_ef_grid2','lk_lhv','lk_fuelprice','lk_fch4','lk_gwpch4','lk_eta_boiler','lk_cost_fuel_s','lk_ef_fuel_s','lk_eta_boiler2','lk_cost_fuel_sh','lk_ef_fuel_sh','lk_eta_heater','lk_cost_fuel_w','lk_ef_fuel_w','lk_cost_water','lk_cop','lk_cost_elec3','lk_ef_grid3','lk_cost_water2','lk_rho_oil','lk_cp_oil','lk_eta_heater2','lk_oilprice','lk_cost_fuel_o','lk_ef_fuel_o','lk_leakrate','lk_refprice','lk_stype','lk_frac','lk_pbase','lk_cost_steam','lk_pbase_sh','lk_cost_steam_sh','mdf_fluid','mdf_mode','mdf_mat','mdf_g','mdf_cmpRR','mdf_cmpRange'],
     FK_CALC=['ss_Tfluid','sh_Tsat','sh_Cp','lk_cd','lk_gwp','pf_rho','pf_mu','mdf_rho','mdf_mu'];
 /* [แก้ไข 21 ธ.ค. 2569] S1 ไอน้ำรั่ว — เพิ่มป้ายชนิดค่าช่องใหม่ lk_stype lk_frac lk_pbase lk_cost_steam lk_bp_Dv lk_bp_pct */
 /* [แก้ไข 21 ธ.ค. 2569] r52 S1 ไอน้ำยวดยิ่ง — เพิ่มป้ายชนิดค่าช่องใหม่ lk_pbase_sh lk_cost_steam_sh */
@@ -4051,7 +4119,20 @@ function applyFieldHints(){
     var txt=FH_ID[e.id];if(!txt){var m=FK_PIPE_PREFIX.exec(e.id);if(m&&FH_SUFFIX[m[2]])txt=FH_SUFFIX[m[2]];}
     if(!txt)continue;var d=document.createElement('div');d.className='hint';d.textContent=txt;fld.appendChild(d);e.title=txt;}
 }
-document.addEventListener('DOMContentLoaded',function(){setTimeout(function(){tagFieldKinds();applyFieldHints();},200);});
+document.addEventListener('DOMContentLoaded',function(){setTimeout(function(){tagFieldKinds();applyFieldHints();f9Labels();},200);});
+/* [ชุด 33 F9] ป้าย "ค่าแนวทางของการ์ด" ตรงช่องที่ใช้ค่าซึ่งการ์ดไม่มีเอกสารอ้างอิง (ไม่เปลี่ยนค่า) */
+function f9Labels(){
+  var add=function(host,th,en){if(!host||host.querySelector('.f9lab'))return;var d=document.createElement('div');d.className='unit f33n f9lab';d.style.cssText='margin-top:3px;color:#7c5a00';d.textContent=f9L(th,en);host.appendChild(d);};
+  var els=document.querySelectorAll('select[id]');
+  for(var i=0;i<els.length;i++){var e=els[i],f=e.closest('.field');if(!f)continue;
+    if(/^(chl|vnt|cv|ss|sh|cw|hw|ho|fg)_hout$/.test(e.id))add(f,'ค่า h คงที่ในรายการ = ค่าแนวทางของการ์ด (ไม่มีเอกสารอ้างอิง)'+(e.querySelector('option[value="c680"]')?' · แบบ ASTM C680 ใช้สมการสมบัติอากาศแบบประมาณของการ์ด':''),'Fixed h values in the list = card guide values (no reference document)'+(e.querySelector('option[value="c680"]')?' · the ASTM C680 option uses the card’s approximate air-property equations':''));
+    else if(e.id==='fg_hin')add(f,'ค่าแนวทางของการ์ด (ไม่มีเอกสารอ้างอิง)','Card guide value (no reference document)');
+    else if(/^(chl|vnt|cv|ss|sh|cw|hw|ho)_(kp|kw)$/.test(e.id))add(f,'k ของผนังตามรายการ = ค่าแนวทางของการ์ด (ไม่มีเอกสารอ้างอิง)','Wall k values in the list = card guide values (no reference document)');}
+  var st=document.querySelectorAll('.section-title');
+  for(var j=0;j<st.length;j++)if(/Minor Loss/.test(st[j].textContent)&&!st[j].querySelector('.f9lab')){var sp=document.createElement('span');sp.className='unit f33n f9lab';sp.style.cssText='font-weight:400;margin-left:8px;color:#7c5a00';sp.textContent=f9L('ค่า K ของข้อต่อ = ค่าแนวทางของการ์ด (ไม่มีเอกสารอ้างอิง)','Fitting K values = card guide values (no reference document)');st[j].appendChild(sp);}
+  if(window.TE_I18N&&TE_I18N.lang==='en'){var a=document.querySelector('[data-f9="fg_eta_f_l"]'),b=document.querySelector('[data-f9="fg_eta_f_h"]');
+    if(a)a.textContent='Furnace/boiler efficiency';if(b)b.textContent='Fuel saved = heat saved ÷ η — use the measured efficiency of the furnace or boiler that supplies this heat, on the same heating-value basis as the fuel price and EF';}
+}
 </script>
 <!-- [แก้ไข 3 ต.ค. 2569] TE_ECM_IO export -->
 <script>
@@ -4089,10 +4170,12 @@ function teBuildECM(){
     var eb=Math.max(0.85,i.eps||0);
     var BA=(window._teResBA||{})[p]; /* [แก้ไข 19 ธ.ค. 2569 FREEFIX1] โหมดก่อน–หลัง: ฐาน = ฉนวนเดิมที่กรอก (ผลคำนวณรอบแรกของสูตรเดิม) แทนท่อเปลือย */
     var b=BA?BA.result:pipeHeatLoss({Do_pipe:i.Do,t_pipe:i.tp,k_pipe:i.kp,insulations:[],T_fluid:i.Tfluid,T_amb:i.Tamb,h_out:i.hout,eps_out:eb});
-    var Qb=Math.abs(b.q_per_L)*i.L/1000, Qi=Math.abs(r.q_per_L)*i.L/1000, dQ=Qb-Qi; if(!(dQ>0))return;
+    var Qb=Math.abs(b.q_per_L)*i.L/1000, Qi=Math.abs(r.q_per_L)*i.L/1000;
+    if(p==='sh'&&window.__disShLine){var f9b=__disShLine(i,b),f9i=__disShLine(i,r);if(f9b.ok&&f9i.ok){Qb=f9b.Q;Qi=f9i.Q;}}   /* [ชุด 33 F9] ซูเปอร์ฮีต: Q รวมตามอุณหภูมิที่ลดตามความยาว (วิธีเดียวกับจอ) */
+    var dQ=Qb-Qi; if(!(dQ>0))return;
     var dE=dQ*i.hr, Eb=Qb*i.hr, cost=costKWh(p), m={id:'ins-'+p, system:PIPE[p].sys, group:'estimate', mvOption:'A', keyParams:KP_INS,
       name:(BA&&BA.tins0>0?'เปลี่ยน/เพิ่มฉนวน'+PIPE[p].n+' '+BA.tins0+' → '+i.tins+' mm':'หุ้มฉนวน'+PIPE[p].n+' หนา '+i.tins+' mm')+' (ยาว '+i.L+' m)', savingTHB:isFinite(cost)?rn(dE*cost,0):undefined, heatSaving_GJ:rn(dE*0.0036,3)};
-    var base=(BA?'q/L ฉนวนเดิม '+BA.tins0+' mm (ε='+BA.eps0+') ':'q/L ท่อเปลือย(ε='+eb+') ')+rn(Math.abs(b.q_per_L),1)+' W/m → หุ้มฉนวน '+rn(Math.abs(r.q_per_L),1)+' W/m (ASTM C680/ISO 12241) · ΔQ = '+rn(dQ,2)+' kW × '+i.hr+' h/ปี = '+rn(dE,0)+' kWh/ปี';
+var base=(BA?'q/L ฉนวนเดิม '+BA.tins0+' mm (ε='+BA.eps0+') ':'q/L ท่อเปลือย(ε='+eb+') ')+rn(Math.abs(b.q_per_L),1)+' W/m → หุ้มฉนวน '+rn(Math.abs(r.q_per_L),1)+' W/m (ASTM C680/ISO 12241)'+(p==='sh'?' · Q รวมคิดตามอุณหภูมิไอน้ำที่ลดตามความยาว':'')+' · ΔQ = '+rn(dQ,2)+' kW × '+i.hr+' h/ปี = '+rn(dE,0)+' kWh/ปี';
     if(p==='ss'||p==='sh'){
       var Pb=(p==='ss')?+document.getElementById('ss_P').value:i.P, hfg=steamProp(Pb)[3];
       m.effect='demand';m.carrier='steam';m.unit='t';m.savingQty=rn(dE*3600/hfg/1000,2);m.baselineQty=rn(Eb*3600/hfg/1000,2);
@@ -4138,11 +4221,11 @@ function teBuildECM(){
   });
   // ---- ปล่อง/ท่อไอเสีย: [แก้ไข 3 ต.ค. 2569 audit] จัดเป็น "มาตรการฉนวน" (เดิม fg-whr) — ความร้อนผ่านผนังดักกลับด้วย APH/recuperator ไม่ได้ ----
   if(hasUse('fg')){var f=R.fg;
-    if(f.E_whr_kWh>0) M.push({id:'ins-fg', name:'ซ่อม/เพิ่มฉนวนผนังปล่อง/ท่อไอเสีย (ลดการสูญเสียผ่านผนัง '+f.inputs.eta_whr+' %)', system:'process',
-      effect:'direct', carrier:'fuel', unit:'GJ', savingQty:rn(f.E_whr_kWh*0.0036,3), baselineQty:rn(f.E_year_kWh*0.0036,3),
-      primary:{fuel_GJ:rn(f.E_whr_kWh*0.0036,3)}, savingTHB:rn(f.cost_saving,0), tCO2:rn(f.co2_saving,2), group:'estimate', mvOption:'A',
+    if(f.E_whr_kWh>0&&isFinite(f.fuel_kWh)) M.push({id:'ins-fg', name:'ซ่อม/เพิ่มฉนวนผนังปล่อง/ท่อไอเสีย (ลดการสูญเสียผ่านผนัง '+f.inputs.eta_whr+' %)', system:'process',
+      effect:'direct', carrier:'fuel', unit:'GJ', savingQty:rn(f.fuel_kWh*0.0036,3), baselineQty:rn(f.E_year_kWh/(f.inputs.eta_f/100)*0.0036,3),   /* [ชุด 33 F9] ปริมาณเชื้อเพลิง = ความร้อน ÷ η เตา/หม้อไอน้ำ */
+      primary:{fuel_GJ:rn(f.fuel_kWh*0.0036,3)}, savingTHB:rn(f.cost_saving,0), tCO2:rn(f.co2_saving,2), group:'estimate', mvOption:'A',
       keyParams:KP_INS.concat(['สัดส่วนการสูญเสียผนังที่ลดได้ (q/L ก่อน-หลังฉนวน)']),
-      basis:'Q ผนัง = q/L×L = '+rn(f.Q_total_kW,2)+' kW × '+f.inputs.hr+' h/ปี = '+rn(f.E_year_kWh,0)+' kWh/ปี · ลดได้ด้วยฉนวน '+f.inputs.eta_whr+' % = '+rn(f.E_whr_kWh,0)+' kWh/ปี · มาตรการฉนวน (ไม่ใช่ WHR) — ผลประหยัดเชื้อเพลิงเกิดจริงเมื่อความร้อนในไอเสียถูกใช้ต่อปลายทาง'});
+      basis:'Q ผนัง = q/L×L = '+rn(f.Q_total_kW,2)+' kW × '+f.inputs.hr+' h/ปี = '+rn(f.E_year_kWh,0)+' kWh/ปี · ลดได้ด้วยฉนวน '+f.inputs.eta_whr+' % = '+rn(f.E_whr_kWh,0)+' kWh/ปี · เชื้อเพลิงที่ประหยัด = ÷ η เตา/หม้อไอน้ำ '+f.inputs.eta_f+' % = '+rn(f.fuel_kWh,0)+' kWh/ปี · มาตรการฉนวน (ไม่ใช่ WHR) — ผลประหยัดเชื้อเพลิงเกิดจริงเมื่อความร้อนในไอเสียถูกใช้ต่อปลายทาง'});
   }
   // ---- จุดรั่ว (Leakage): ซ่อมรอยรั่ว → ผลประหยัด = การสูญเสียทั้งหมดที่คำนวณได้ ----
   if(hasUse('lk')){var d=R.lk, nm=String(d.name||'').replace(/^[^A-Za-z0-9฀-๿]+/,'').trim(), hrn=d.hr*d.n;
@@ -5089,15 +5172,17 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         if(before&&after&&before.result&&after.result&&isFinite(before.result.q_per_L)&&isFinite(after.result.q_per_L)){
           window._teResBA[p]={result:before.result,inputs:before.inputs,tins0:t0,eps0:eps0};
           var i=after.inputs, chill=!!i.isChilled, cop=(i.cop>0?i.cop:3.5), qb=Math.abs(before.result.q_per_L), qa=Math.abs(after.result.q_per_L);
-          function yr(q){ var E=q*i.L/1000*i.hr; return {E:E, GJ:E*0.0036, Ee:chill?E/cop:E, B:(chill?E/cop:E)*i.cost}; }
-          var A=yr(qb), B=yr(qa), cold=i.Tfluid<i.Tamb;
+          /* [ชุด 34] ซูเปอร์ฮีต: Q รวมตามอุณหภูมิที่ลดตามความยาว (วิธีเดียวกับกล่องสรุป) · ท่อชนิดอื่น = q/L × L เหมือนเดิม */
+          var Qk=function(res,q){ if(p==='sh'&&window.__disShLine){ var s=__disShLine(i,res); if(s&&s.ok) return s.Q; } return q*i.L/1000; }, kb=Qk(before.result,qb), ka=Qk(after.result,qa);
+          function yr(k){ var E=k*i.hr; return {E:E, GJ:E*0.0036, Ee:chill?E/cop:E, B:(chill?E/cop:E)*i.cost}; }
+          var A=yr(kb), B=yr(ka), cold=i.Tfluid<i.Tamb;
           var box=document.createElement('div'); box.className='results te-ba-out'; box.style.cssText='border:2px solid #2e7d32;margin-top:10px';
           var row=function(a,b,c,d){ return '<tr><td style="text-align:left;padding:4px 6px">'+a+'</td><td style="text-align:right;padding:4px 6px">'+b+'</td><td style="text-align:right;padding:4px 6px">'+c+'</td><td style="text-align:right;padding:4px 6px;font-weight:700">'+d+'</td></tr>'; };
           box.innerHTML='<h3>'+L('🔁 เทียบก่อน–หลัง: ฉนวนเดิม ','🔁 Before–after: existing insulation ')+(t0>0?t0+' mm':L('ไม่มีฉนวน','none'))+' → '+L('ฉนวนใหม่ ','new insulation ')+i.tins+' mm</h3>'
             +'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th style="text-align:left;padding:4px 6px"></th><th style="text-align:right;padding:4px 6px">'+L('ก่อน','Before')+'</th><th style="text-align:right;padding:4px 6px">'+L('หลัง','After')+'</th><th style="text-align:right;padding:4px 6px">'+L('ผลต่าง','Difference')+'</th></tr>'
             +row((cold?L('Heat gain','Heat gain'):L('Heat loss','Heat loss'))+' q/L (W/m)',f(qb,1),f(qa,1),f(qb-qa,1))
             +row(L('อุณหภูมิผิว T_s (°C)','Surface temp. T_s (°C)'),f(before.result.T_s,1),f(after.result.T_s,1),'')
-            +row(L('รวมความยาว ','Over length ')+i.L+' m (kW)',f(qb*i.L/1000,3),f(qa*i.L/1000,3),f((qb-qa)*i.L/1000,3))
+            +row(L('รวมความยาว ','Over length ')+i.L+' m (kW)',f(kb,3),f(ka,3),f(kb-ka,3))
             +row(L('พลังงานต่อปี (GJ/ปี)','Energy per year (GJ/yr)'),f(A.GJ,2),f(B.GJ,2),f(A.GJ-B.GJ,2))
             +(chill?row(L('ไฟฟ้าชิลเลอร์ (kWh<sub>e</sub>/ปี) ÷ COP ','Chiller electricity (kWh<sub>e</sub>/yr) ÷ COP ')+cop,f(A.Ee,0),f(B.Ee,0),f(A.Ee-B.Ee,0)):'')
             +row(L('ค่าใช้จ่ายต่อปี (฿/ปี)','Cost per year (THB/yr)'),f(A.B,0),f(B.B,0),f(A.B-B.B,0))
@@ -5171,5 +5256,6 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
 })();
 </script>
 
+<script>/* [ชุด 33] ปุ่มพิมพ์ในแท็บ EN */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"🖨️ พิมพ์ / PDF":"🖨️ Print / PDF"});</script>
 </body>
 </html>

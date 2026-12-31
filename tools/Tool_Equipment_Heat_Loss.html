@@ -10,7 +10,10 @@
 var TE_JSON=(function(){
   function collect(){var o={};var els=document.querySelectorAll('input[id],select[id],textarea[id]');for(var i=0;i<els.length;i++){var e=els[i];if(e.type==='file'||e.type==='button')continue;o[e.id]=(e.type==='checkbox'||e.type==='radio')?e.checked:e.value;}return o;}
   function applyOnce(o){Object.keys(o).forEach(function(id){var e=document.getElementById(id);if(!e)return;if(e.type==='checkbox'||e.type==='radio')e.checked=!!o[id];else e.value=o[id];});}
-  function apply(o,after){applyOnce(o);try{if(after)after();}catch(e){}applyOnce(o);try{if(after)after();}catch(e){}} // late-fix pass: ช่องที่ถูกสร้างระหว่างคำนวณ
+  var NEWF={baseEmMan:'',baseCladK:''};   /* [ชุด 33 F5] ช่องใหม่: ไฟล์งานที่ไม่มีช่องนี้ → ค่าเริ่มต้น (เว้นว่าง = ผลเท่าเดิม) และบอกผู้ใช้ */
+  function apply(o,after){var miss=[];Object.keys(NEWF).forEach(function(id){var e=document.getElementById(id);if(e&&!(id in o)){e.value=NEWF[id];miss.push(id);}});
+    try{var n=document.getElementById('baseOldNote');if(n){var on=miss.length&&o.baseMode==='ins';n.style.display=on?'':'none';n.innerHTML=on?'<span>ไฟล์งานนี้บันทึกก่อนมีช่อง “กำหนด ε ของผิวหุ้มเดิมเอง” และ “k วัสดุหุ้มเดิม” — ใช้ค่าเริ่มต้น (ε ตามรายการ · k เท่าวัสดุหุ้มใหม่) กรอกเพิ่มได้ถ้าทราบค่า</span>':'';}}catch(e){}
+    applyOnce(o);try{if(after)after();}catch(e){}applyOnce(o);try{if(after)after();}catch(e){}} // late-fix pass: ช่องที่ถูกสร้างระหว่างคำนวณ
   function save(name,extra){var d={meta:{tool:name||document.title,exportedAt:new Date().toISOString(),schema:1},inputs:collect(),extra:extra||null};
     var b=new Blob([JSON.stringify(d,null,1)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=(name||'tool')+'_'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},2000);}
   function load(file,after,onExtra){if(!file)return;var r=new FileReader();r.onload=function(){try{var d=JSON.parse(r.result);if(onExtra&&d.extra)onExtra(d.extra);apply(d.inputs||d,after);}catch(e){alert('ไฟล์ JSON ไม่ถูกต้อง: '+e.message);}};r.readAsText(file);}
@@ -433,7 +436,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
             <option value="0.15">แผ่นอะลูมิเนียมสภาพดี (0.15)</option>
             <option value="0.25" selected>แผ่นเหล็กชุบสังกะสี (0.25)</option>
             <option value="0.90">ผิวฉนวนเปลือย/ฉาบปูน/ผ้าใย (0.90)</option>
-          </select><div class="hint">สภาพผิวหุ้มนอกเดิม · ที่มา: สังเกตหน้างาน — อะลูมิเนียมใหม่ 0.15, สังกะสี/อะลูมิเนียมหมอง 0.25, ผ้าใย/ปูนฉาบ 0.9</div></div>
+          </select><input id="baseEmMan" type="number" step="0.01" min="0.02" max="1" placeholder="หรือกำหนด ε เอง (0.02–1)" style="margin-top:4px" oninput="calcAll()" title="ค่าการแผ่รังสีของผิวหุ้มเดิม — กรอกเมื่อทราบค่าจากตาราง/ตำรา/การวัด แทนค่าในรายการ"><!-- [ชุด 33 F5] ข้อ 4 · เว้นว่าง = ใช้ค่าจากรายการ --><div class="hint">สภาพผิวหุ้มนอกเดิม · ที่มา: สังเกตหน้างาน — อะลูมิเนียมใหม่ 0.15, สังกะสี/อะลูมิเนียมหมอง 0.25, ผ้าใย/ปูนฉาบ 0.9</div></div>
         <div><label>ตัวคูณเสื่อมสภาพของฉนวนเดิม (Degradation)</label>
           <select id="baseDeg" onchange="calcAll()">
             <option value="1.0" selected>สภาพดี ไม่เปียก (× 1.00)</option>
@@ -441,8 +444,11 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
             <option value="1.8">เปียกชื้น/ฉีกขาดเป็นช่วง (× 1.80)</option>
             <option value="3.0">เสียหายหนัก มีจุดเปลือย (× 3.00)</option>
           </select><div class="hint">ระดับความเสื่อมของฉนวนเดิม · ที่มา: สำรวจหน้างาน/ภาพ IR — ฉนวนเปียกค่า k เพิ่ม 2–5 เท่า, ยุบตัว/ฉีกขาดเพิ่ม 30–80 %</div></div>
-        <div><label>ความหนาวัสดุหุ้มเดิม (mm)</label><input id="baseClad" type="number" step="0.1" value="0.5" oninput="calcAll()"><div class="hint">ความหนาแผ่นหุ้มเดิม (mm) · ที่มา: วัดหน้างาน · ทั่วไป 0.4–0.6 mm</div></div>
+        <div><label>ความหนาวัสดุหุ้มเดิม (mm)</label><input id="baseClad" type="number" step="0.1" value="0.5" oninput="calcAll()"><div class="hint">ความหนาแผ่นหุ้มเดิม (mm) · ที่มา: วัดหน้างาน · ทั่วไป 0.4–0.6 mm</div>
+          <input id="baseCladK" type="number" step="any" min="0" placeholder="k วัสดุหุ้มเดิม (W/m·K)" style="margin-top:4px" oninput="calcAll()" title="สภาพนำความร้อนของวัสดุหุ้มเดิม — เว้นว่าง = ใช้ค่าเดียวกับวัสดุหุ้มใหม่"><!-- [ชุด 33 F5] ข้อ 4 -->
+          <div class="hint f33n">k วัสดุหุ้มเดิม (W/m·K) — เว้นว่าง = ใช้ค่าเดียวกับวัสดุหุ้มใหม่ · อะลูมิเนียม 205 · เหล็กชุบสังกะสี 52 · สเตนเลส 16 · ผ้าใยแก้ว/ปูนฉาบ 0.9 (ค่าในรายการวัสดุหุ้มของการ์ด)</div></div>
       </div>
+      <div class="note f33n" id="baseOldNote" style="margin-top:8px;display:none"></div>
       <div class="note" style="margin-top:8px">
         <b>ทำไมต้องมีช่องนี้:</b> ถ้าตั้งฐานเป็น “ผิวเปลือยสนิท” ทั้งที่หน้างานมีฉนวนอยู่แล้ว
         ผลประหยัดจะสูงเกินจริง <b>10–20 เท่า</b> เพราะผิวโลหะเปลือยที่ 180 °C สูญเสียถึง ~2,200 W/m²
@@ -713,7 +719,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         Nu = 0.3 + [0.62Re<sup>½</sup>Pr<sup>⅓</sup> / (1+(0.4/Pr)<sup>⅔</sup>)<sup>¼</sup>]·[1+(Re/282000)<sup>5/8</sup>]<sup>4/5</sup><br>
         การพาบังคับ — แผ่นราบ: Nu = 0.664Re<sup>½</sup>Pr<sup>⅓</sup> (laminar) ; (0.037Re<sup>0.8</sup>−871)Pr<sup>⅓</sup> (turbulent)<br>
         <b>ผสมสองกลไก (mixed convection):</b> Nu = (Nu<sub>free</sub><sup>3.5</sup> + Nu<sub>forced</sub><sup>3.5</sup>)<sup>1/3.5</sup>
-        → ต่อเนื่อง ไม่มีรอยกระโดดที่ความเร็วลมใด ๆ &nbsp;;&nbsp; h<sub>c</sub> = Nu·k<sub>air</sub>/L<sub>c</sub><br>
+        → ต่อเนื่อง ไม่มีรอยกระโดดที่ความเร็วลมใด ๆ &nbsp;;&nbsp; h<sub>c</sub> = Nu·k<sub>air</sub>/L<sub>c</sub><span class="f33n"><br><span>ถ้าความยาวอ้างอิงของสองกลไกต่างกัน (เช่น ทรงกระบอกตั้งมีลม: การพาอิสระใช้ความสูง การพาบังคับใช้เส้นผ่านศูนย์กลาง) ผสมที่ค่า h:</span> h<sub>c</sub> = (h<sub>free</sub><sup>3.5</sup> + h<sub>forced</sub><sup>3.5</sup>)<sup>1/3.5</sup> · h<sub>free</sub> = Nu<sub>free</sub>·k<sub>air</sub>/L<sub>c</sub> · h<sub>forced</sub> = Nu<sub>forced</sub>·k<sub>air</sub>/L<sub>d</sub></span><br>
         การแผ่รังสี: h<sub>r</sub> = ε·σ·(T<sub>s</sub>⁴ − T<sub>sky</sub>⁴)/(T<sub>s</sub> − T<sub>a</sub>) , σ = 5.670374×10⁻⁸ W/m²K⁴ , T เป็นเคลวิน<br>
         <b>สมดุลพลังงานที่ผิว</b> (แก้ด้วย bisection จนลู่เข้า):<br>
         &nbsp;&nbsp;(T<sub>f</sub> − T<sub>s</sub>)/R<sub>นำ</sub> + α<sub>s</sub>·G·f<sub>แดด</sub>·A =
@@ -956,7 +962,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <footer>© Triple E Technology Co., Ltd. — Energy Engineering Tools · v2.1<br>ASTM C680 · ASTM C585 · ASTM C1055 · ISO 13732-1 · ISO 12241</footer>
 </div>
 
-<script src="../lib/te-core.js?v=20261208f"></script><!-- [แก้ไข 18 พ.ย. 2569] #363 TE_INSK (ตาราง k(T) ฉนวนตาม ASTM) ใช้ร่วมกับ Distribution Loss -->
+<script src="../lib/te-core.js?v=20261231f"></script><!-- [แก้ไข 18 พ.ย. 2569] #363 TE_INSK (ตาราง k(T) ฉนวนตาม ASTM) ใช้ร่วมกับ Distribution Loss -->
 <script>
 /* ════════════════ helpers ════════════════ */
 const $=id=>document.getElementById(id), num=id=>parseFloat($(id).value)||0;
@@ -1061,7 +1067,9 @@ box:{g:'ลำตัวอุปกรณ์',n:'กล่องสี่เห�
   s:sv('<path d="M16 22 L48 22 L48 50 L16 50 Z"/><path d="M16 22 L30 12 L62 12 L48 22"/><path d="M48 50 L62 40 L62 12"/>')},
 panel:{g:'ลำตัวอุปกรณ์',n:'แผ่นเรียบ / ผนัง (Flat Panel · Wall)',geo:'flat',ori:'vert',
   d:[['L','ความกว้าง W (m)',2],['H','ความสูง H (m)',2]],
-  A:(d,o)=>d.L*d.H, V:d=>0, c:(d,o)=>d.H,
+  A:(d,o)=>d.L*d.H, V:d=>0,
+  /* [ชุด 33 F5] ข้อ 5: ผิวราบหันขึ้น/ลง L* = A/P = W·H/[2(W+H)] — คืน 4·A/P เพราะ hConvCore หารด้วย 4 (จัตุรัสได้ค่าเท่าเดิม) · ผนังตั้งใช้ความสูงเท่าเดิม */
+  c:(d,o,ori)=>((ori==='up'||ori==='down')&&d.L+d.H>0)?2*d.L*d.H/(d.L+d.H):d.H,
   f:'A = W × H (คิดด้านเดียว)',
   s:sv('<path d="M16 12 L58 12 L64 20 L64 50 L22 50 L16 42 Z"/><path d="M16 12 L22 20 L64 20"/><path d="M22 20 L22 50"/>')},
 ductR:{g:'ลำตัวอุปกรณ์',n:'ท่อลมสี่เหลี่ยม (Rectangular Duct)',geo:'flat',ori:'vert',
@@ -1113,7 +1121,9 @@ headToriCone:{g:'หัวถัง (Heads)',n:'หัวถังกรวย�
     return Ak+P*(x1+r2)*sl;},
   V:d=>{const Rc=d.D/2-d.r,ph=d.phi*P/180,x1=Rc+d.r*Math.cos(ph),r2=d.D2/2;
     const hk=d.r*Math.sin(ph), hc=(x1-r2)/Math.max(0.05,Math.tan(ph));
-    return P*hk/3*(Math.pow(d.D/2,2)+d.D/2*x1+x1*x1)*0.5+P*hc/3*(x1*x1+x1*r2+r2*r2);},
+    /* [ชุด 33 F5] ข้อ 3: ส่วนหัวโค้ง = ปริพันธ์ π(R꜀ + √(r²−z²))² dz จาก 0 ถึง h_k = r·sinφ (รูปปิด) — เดิมประมาณเป็นกรวยตัดแล้วคูณ 0.5 (ไม่มีที่มา ต่ำไปราวครึ่งหนึ่งของส่วนนี้) */
+    const Vk=P*(Rc*Rc*hk+Rc*(hk*d.r*Math.cos(ph)+d.r*d.r*ph)+d.r*d.r*hk-hk*hk*hk/3);
+    return Vk+P*hc/3*(x1*x1+x1*r2+r2*r2);},
   c:(d,o)=>Math.max(0.2,d.D/2/Math.max(0.05,Math.tan(d.phi*P/180))),
   pr:D=>({r:0.1*D}),
   f:'A = 2πr[R꜀φ + r·sinφ] + π(x₁+r₂)·slant',
@@ -1553,10 +1563,16 @@ function hConvCore(Ts,Ta,L,ori,v,Dref){
   const Nf=adT<1e-6?0:nuFree(Ra,p.Pr,o);
   const Re=v>0?v*Ld/p.nu:0;
   const Nc=v>0.02?nuForced(Re,p.Pr,isFlat?'flat':'cyl'):0;
-  const Nu=Math.pow(Math.pow(Nf,MIXN)+Math.pow(Nc,MIXN),1/MIXN);
   const Lh=isFlat?Lc:L;
-  const h=Math.max(0,Nu*p.k/Lh);
-  return {h,Ra,Re,Nu,Nf,Nc,Pr:p.Pr,kAir:p.k,nu:p.nu,Lc,Lh,Ld,isFlat,mode:o,p,v,Ts,Ta};
+  /* [ชุด 33 F5 · 30 ธ.ค. 2569] ข้อ 1: ความยาวอ้างอิงของการพาบังคับ (L_d = ขนาดขวางลม) ต่างจากของการพาอิสระ (L_c เช่น ความสูงของทรงกระบอกตั้ง)
+     เดิม h = Nu_ผสม·k/L_c ทั้งที่ Nu_forced คิดจาก L_d → ส่วนการพาบังคับผิดไปตามอัตราส่วน L_d/L_c
+     ใหม่ h_free = Nu_free·k/L_c · h_forced = Nu_forced·k/L_d แล้วผสมที่ค่า h ด้วยเลขชี้กำลังเดิม (MIXN)
+     เมื่อ L_d = L_c (ท่อนอน ผิวราบ ผนัง) สองวิธีให้ค่าเท่ากัน จึงคงทางคำนวณเดิมไว้ให้ผลตรงเดิมทุกหลัก */
+  const split=Nc>0&&Math.abs(Ld-Lh)>1e-12;
+  let Nu,h,hf=0,hx=0;
+  if(split){ hf=Nf*p.k/Lh; hx=Nc*p.k/Ld; h=Math.pow(Math.pow(hf,MIXN)+Math.pow(hx,MIXN),1/MIXN); Nu=h*Lh/p.k; }
+  else{ Nu=Math.pow(Math.pow(Nf,MIXN)+Math.pow(Nc,MIXN),1/MIXN); h=Math.max(0,Nu*p.k/Lh); }
+  return {h,Ra,Re,Nu,Nf,Nc,Pr:p.Pr,kAir:p.k,nu:p.nu,Lc,Lh,Ld,isFlat,mode:o,p,v,Ts,Ta,split,hf,hx};
 }
 /* สร้างข้อความแสดงขั้นตอน (เรียกเฉพาะตอนต้องแสดง — ไม่เรียกในลูปคำนวณ) */
 function hConvX(Ts,Ta,L,ori,v,Dref){
@@ -1572,8 +1588,12 @@ function hConvX(Ts,Ta,L,ori,v,Dref){
       o==='up'?'0.54Ra^¼ (Ra≤1e7) / 0.15Ra^⅓':'0.27Ra^¼'}</span>`+
     (Nc>0?`<br>&nbsp;&nbsp;Re = v·L<sub>d</sub>/ν = ${fmt(v,2)} × ${fmt(Ld,3)} ÷ ${p.nu.toExponential(3)} = ${Re.toExponential(3)} → `+
       `Nu<sub>forced</sub> = <b>${fmt(Nc,2)}</b> <span class="cmt">${isFlat?'แผ่นราบ':'Churchill–Bernstein'}</span><br>`+
-      `&nbsp;&nbsp;ผสม: Nu = (Nu<sub>free</sub><sup>${MIXN}</sup> + Nu<sub>forced</sub><sup>${MIXN}</sup>)<sup>1/${MIXN}</sup> = <b>${fmt(Nu,2)}</b>`:'')+
-    `<br>&nbsp;&nbsp;h<sub>c</sub> = Nu·k<sub>air</sub>/L<sub>c</sub> = ${fmt(Nu,2)} × ${fmt(p.k,5)} ÷ ${fmt(Lh,4)} = <b>${fmt(h,3)}</b> W/m²·K`;
+      (r.split?'':`&nbsp;&nbsp;ผสม: Nu = (Nu<sub>free</sub><sup>${MIXN}</sup> + Nu<sub>forced</sub><sup>${MIXN}</sup>)<sup>1/${MIXN}</sup> = <b>${fmt(Nu,2)}</b>`):'')+
+    (r.split   /* [ชุด 33 F5] ข้อ 1: ความยาวอ้างอิงต่างกัน → แสดง h ของแต่ละกลไกแล้วผสมที่ค่า h */
+     ?`&nbsp;&nbsp;h<sub>free</sub> = Nu<sub>free</sub>·k<sub>air</sub>/L<sub>c</sub> = ${fmt(Nf,2)} × ${fmt(p.k,5)} ÷ ${fmt(Lh,4)} = <b>${fmt(r.hf,3)}</b> W/m²·K <span class="cmt">(L<sub>c</sub> = <span>ความยาวอ้างอิงของการพาอิสระ</span>)</span><br>`+
+      `&nbsp;&nbsp;h<sub>forced</sub> = Nu<sub>forced</sub>·k<sub>air</sub>/L<sub>d</sub> = ${fmt(Nc,2)} × ${fmt(p.k,5)} ÷ ${fmt(Ld,4)} = <b>${fmt(r.hx,3)}</b> W/m²·K <span class="cmt">(L<sub>d</sub> = <span>ขนาดขวางลม</span>)</span><br>`+
+      `&nbsp;&nbsp;<span>ความยาวอ้างอิงต่างกัน จึงผสมที่ค่า h:</span> h<sub>c</sub> = (h<sub>free</sub><sup>${MIXN}</sup> + h<sub>forced</sub><sup>${MIXN}</sup>)<sup>1/${MIXN}</sup> = <b>${fmt(h,3)}</b> W/m²·K`
+     :`<br>&nbsp;&nbsp;h<sub>c</sub> = Nu·k<sub>air</sub>/L<sub>c</sub> = ${fmt(Nu,2)} × ${fmt(p.k,5)} ÷ ${fmt(Lh,4)} = <b>${fmt(h,3)}</b> W/m²·K`);
   return Object.assign({},r,{txt});
 }
 function hConv(Ts,Ta,L,ori,v,Dref){ return hConvCore(Ts,Ta,L,ori,v,Dref).h; }
@@ -1653,7 +1673,8 @@ function solveL(sh,dim,ori,Tf,Ta,v,hi,tw,kw,layers,em,tClad,wantTxt){
   }
   const S=qSurf(Ts,Ta,em,Lc,ori,v,Dref);
   const hc=S.hc, hr=S.hr, ho=hc+hr;
-  const cvTxt=(wantTxt!==false)?hConvX(Ts,Ta,Lc,ori,v,Dref).txt:'';
+  let cvTxt=(wantTxt!==false)?hConvX(Ts,Ta,Lc,ori,v,Dref).txt:'';
+  if(cvTxt&&sh===SHAPES.panel&&dim.L!==dim.H) cvTxt=cvTxt.replace('(ผิวราบ ใช้ L* = A/P = D/4)','(<span>ผิวราบสี่เหลี่ยม ใช้</span> L* = A/P = W·H/[2(W+H)])');   /* [ชุด 33 F5] ข้อ 5 */
   const Rout=1/Math.max(1e-9,ho*Aout);
   const Tsi=Tf-Q*(Rin+Rwall);
   return {A0,A1,A2,Aout,Ts,Tsi,Q,ho,hc,hr,
@@ -1662,7 +1683,7 @@ function solveL(sh,dim,ori,Tf,Ta,v,hi,tw,kw,layers,em,tClad,wantTxt){
           Am1:layInfo.length?layInfo[0].Am:0, Am2,
           Tm:layInfo.length?layInfo[0].Tm:0,
           oIns:tTot,oCl,tIns:tTot*1000,tClad:tClad||0,em,ori,geo:sh.geo,
-          cTxt:cvTxt, iter:it+1,Tf,Ta,v,hi,tw,kw,
+          cTxt:cvTxt, iter:it+1,Tf,Ta,v,hi,tw,kw,kc:CLAD_K,
           layers:layInfo, Ra:S.cv.Ra, Nu:S.cv.Nu, qsun:S.qsun, Tsky:S.Tsky,
           flux:Aout>0?Q/Aout:0};
 }
@@ -1841,8 +1862,16 @@ function readBase(){
   const deg=parseFloat($('baseDeg').value)||1, mat=$('baseMat').value, t=num('baseT');
   // ตัวคูณเสื่อมสภาพทำโดยบังคับค่า k ที่อุณหภูมิใช้งานโดยประมาณ แล้วคูณด้วย deg
   const Tapprox=(num('Tf')+num('Ta'))/2;
+  /* [ชุด 33 F5] ข้อ 4: วัสดุหุ้มเดิมกรอก ε และ k ของตัวเองได้ · เว้นว่าง = ε ตามรายการ และ k เท่าวัสดุหุ้มใหม่ (เท่าเดิม) */
+  const kc=parseFloat(($('baseCladK')||{}).value);
   return {bare:false,t,mat,kMan:deg>1?kOf(mat,Tapprox)*deg:0,
-          em:parseFloat($('baseEm').value),clad:num('baseClad'),deg};
+          em:emOv('baseEmMan',parseFloat($('baseEm').value)),clad:num('baseClad'),deg,kClad:kc>0?kc:0};
+}
+/* [ชุด 33 F5] ข้อ 4: คำนวณสภาพฉนวนเดิมด้วย k ของวัสดุหุ้มเดิม (ถ้ากรอก) */
+function solveBase(BS,c,Tf,Ta,v,hi,tw,kw,wantTxt){
+  const k0=CLAD_K; if(BS.kClad>0) CLAD_K=BS.kClad;
+  try{ return solve(c.sh,c.dim,c.ori,Tf,Ta,v,hi,tw,kw,BS.t,BS.mat,BS.kMan,BS.em,BS.clad,wantTxt); }
+  finally{ CLAD_K=k0; }
 }
 function baseWarn(Qb,Qi,Ai,Cs,cap){
   const BS=readBase(), fluxB=Ai>0?Qb/Ai:0, pb=Cs>0?cap/Cs:Infinity;
@@ -1887,7 +1916,7 @@ function calcAll(){
     const t=(c.tOv>=0)?c.tOv:tDef;
     const bare=BS.bare
       ? solve(c.sh,c.dim,c.ori,Tf,Ta,v,hi,tw,kw,0,insKey,kMan,emB,0)
-      : solve(c.sh,c.dim,c.ori,Tf,Ta,v,hi,tw,kw,BS.t,BS.mat,BS.kMan,BS.em,BS.clad);
+      : solveBase(BS,c,Tf,Ta,v,hi,tw,kw);
     const LY=(c.tOv>=0)?mainLayers(c.tOv):LYdef;
     const tSum=LY.reduce((a,l)=>a+(l.t>0?l.t:0),0);
     const ins =solveL(c.sh,c.dim,c.ori,Tf,Ta,v,hi,tw,kw,LY,tSum>0?emI:emB,tSum>0?tClad:0);
@@ -1971,7 +2000,7 @@ function calcAll(){
     ε เปลือย ${emB} → หุ้ม ${emI}<br>
     <b>วิธีคำนวณ (แนวทาง ASTM C680):</b> แก้สมดุลพลังงานที่ผิวด้วย bisection จนลู่เข้า —
     การพาความร้อนใช้ Nu–Ra เต็มรูป (Churchill–Chu ผนังตั้ง/ทรงกระบอกนอน · McAdams ผิวราบ)
-    ผสมกับการพาบังคับ (Churchill–Bernstein) แบบ Nu = (Nu<sub>free</sub><sup>3.5</sup>+Nu<sub>forced</sub><sup>3.5</sup>)<sup>1/3.5</sup>
+    ผสมกับการพาบังคับ (Churchill–Bernstein) แบบ Nu = (Nu<sub>free</sub><sup>3.5</sup>+Nu<sub>forced</sub><sup>3.5</sup>)<sup>1/3.5</sup><span class="f33n"> <span>(ความยาวอ้างอิงต่างกัน ผสมที่ค่า h แทน)</span></span>
     โดยประเมินคุณสมบัติอากาศที่อุณหภูมิฟิล์มทุกรอบ · A<sub>mean</sub> ตามรูปทรง
     (ราบ = เลขคณิต, กระบอก = ลอการิทึม, ทรงกลม/หัวถัง = เรขาคณิต) · ค่า k คิดแยกรายชั้นที่อุณหภูมิเฉลี่ยของชั้นนั้น<br>
     <b>ข้อควรระวัง:</b> ยังไม่รวม thermal bridge จากขาตั้ง หูยก nozzle และวาล์ว — ในรายงานควรบวกเผื่อ 5–15 %`;
@@ -1996,12 +2025,13 @@ function surfBlock(t,title){
   let b='';
   b+=`ΔT = T<sub>s</sub> − T<sub>a</sub> = ${fmt(t.Ts,2)} − ${fmt(t.Ta,2)} = <b>${fmt(t.Ts-t.Ta,2)}</b> K<br>`;
   b+= short ? `h<sub>c</sub> = <b>${fmt(t.hc,3)}</b> W/m²·K<br>` : t.cTxt+'<br>';
-  b+=`h<sub>r</sub> = ε·σ·(T<sub>s</sub>⁴−T<sub>a</sub>⁴)/(T<sub>s</sub>−T<sub>a</sub>)`;
-  if(!short) b+=`<br>&nbsp;&nbsp;&nbsp;&nbsp;= ${t.em} × 5.6704e-8 × (${fmt(t.Ts+273.15,2)}⁴ − ${fmt(t.Ta+273.15,2)}⁴) ÷ ${fmt(t.Ts-t.Ta,2)}`;
+  const od=t.Tsky!==t.Ta;   /* [ชุด 33 F5] ข้อ 2: กลางแจ้ง ผิวแผ่รังสีสู่ท้องฟ้าที่ T_sky (ค่าที่ใช้คิดจริง) — เดิมข้อความแสดง T_a */
+  b+=od?`h<sub>r</sub> = ε·σ·(T<sub>s</sub>⁴−T<sub>sky</sub>⁴)/(T<sub>s</sub>−T<sub>a</sub>)`:`h<sub>r</sub> = ε·σ·(T<sub>s</sub>⁴−T<sub>a</sub>⁴)/(T<sub>s</sub>−T<sub>a</sub>)`;
+  if(!short) b+=`<br>&nbsp;&nbsp;&nbsp;&nbsp;= ${t.em} × 5.6704e-8 × (${fmt(t.Ts+273.15,2)}⁴ − ${fmt((od?t.Tsky:t.Ta)+273.15,2)}⁴) ÷ ${fmt(t.Ts-t.Ta,2)}`;
   b+=` = <b>${fmt(t.hr,3)}</b> W/m²·K<br>`;
   b+=`h<sub>o</sub> = h<sub>c</sub> + h<sub>r</sub> = ${fmt(t.hc,3)} + ${fmt(t.hr,3)} = <b>${fmt(t.ho,3)}</b> W/m²·K<br>`;
   b+=`R<sub>o</sub> = 1/(h<sub>o</sub>·A<sub>out</sub>) = 1/(${fmt(t.ho,3)} × ${fmt(t.Aout,4)}) = <b>${t.Rout.toExponential(4)}</b> K/W`;
-  if(t.qsun>0) b+=`<br>${CM('กลางแจ้ง:')} รังสีอาทิตย์ที่ผิวดูดกลืน = α·G·f = <b>${fmt(t.qsun,1)}</b> W/m² ·
+  if(od) b+=`<br>${CM('กลางแจ้ง:')} รังสีอาทิตย์ที่ผิวดูดกลืน = α·G·f = <b>${fmt(t.qsun,1)}</b> W/m² ·
     แผ่รังสีสู่ท้องฟ้าที่ T<sub>sky</sub> = ${fmt(t.Tsky,1)} °C<br>
     ${CM('สมดุลที่ผิว:')} (T<sub>f</sub>−T<sub>s</sub>)/R<sub>นำ</sub> + α·G·f·A = [h<sub>c</sub>(T<sub>s</sub>−T<sub>a</sub>) + εσ(T<sub>s</sub>⁴−T<sub>sky</sub>⁴)]·A`;
   return E(title,b);
@@ -2025,8 +2055,20 @@ function resBlock(t,title){
       });
       if((t.layers||[]).length>1)
         b+=`R<sub>ฉนวนรวม</sub> = ${t.layers.map(L=>L.R.toExponential(3)).join(' + ')} = <b>${t.Rins.toExponential(4)}</b> K/W<br>`;
-      if(t.Rclad>0) b+=`R<sub>วัสดุหุ้ม</sub> = ${fmt(t.oCl,5)}/(${CLAD_K} × ${fmt(t.Am2,4)}) = ${t.Rclad.toExponential(4)} K/W<br>`;
+      if(t.Rclad>0) b+=`R<sub>วัสดุหุ้ม</sub> = ${fmt(t.oCl,5)}/(${t.kc} × ${fmt(t.Am2,4)}) = ${t.Rclad.toExponential(4)} K/W<br>`;
     }
+  }
+  if(t.Tsky!==t.Ta){
+    /* [ชุด 33 F5] ข้อ 2: กลางแจ้งมีรังสีอาทิตย์และท้องฟ้า Q ≠ (T_f − T_a)/R_รวม — แสดงตามที่คิดจริง: Q นำผ่านชั้นวัสดุ = Q ที่ผิวนอก (สมดุลที่ผิว) */
+    const Rn=t.Rtot-t.Rout, qc=t.hc*(t.Ts-t.Ta), qr=t.em*SB*(Math.pow(t.Ts+273.15,4)-Math.pow(t.Tsky+273.15,4)), Qs=(qc+qr-t.qsun)*t.Aout;
+    if(Rn>1e-12){
+      b+=`R<sub>นำ</sub> = R<sub>i</sub> + R<sub>ผนัง</sub> + R<sub>ฉนวน</sub> + R<sub>หุ้ม</sub> = <b>${Rn.toExponential(5)}</b> K/W<br>`;
+      b+=`<b>Q = (T<sub>f</sub> − T<sub>s</sub>) / R<sub>นำ</sub></b> = (${fmt(t.Tf,2)} − ${fmt(t.Ts,2)}) ÷ ${Rn.toExponential(5)} = ${RD(fmt(t.Q,0)+' W')}<br>`;
+    }else b+=`<span>ไม่มีความต้านทานการนำ ผิวนอกมีอุณหภูมิเท่าสารภายใน</span> → <b>Q = Q<sub>s</sub></b> = ${RD(fmt(t.Q,0)+' W')}<br>`;
+    b+=`${CM('ตรวจสมดุลที่ผิว:')} Q<sub>s</sub> = [h<sub>c</sub>(T<sub>s</sub>−T<sub>a</sub>) + εσ(T<sub>s</sub>⁴−T<sub>sky</sub>⁴) − α·G·f]·A<sub>out</sub> = [${fmt(qc,1)} + ${fmt(qr,1)} − ${fmt(t.qsun,1)}] × ${fmt(t.Aout,4)} = <b>${fmt(Qs,0)}</b> W<br>`;
+    b+=`T<sub>s</sub> = ${RD(fmt(t.Ts,2)+' °C')} `+CM(`(แก้สมการซ้ำ ลู่เข้าใน ${t.iter} รอบ)`)+
+       `<br>${CM('T ผิวคือค่าที่ทำให้ Q นำผ่านชั้นวัสดุเท่ากับ Q ที่ผิว · กลางแจ้ง Q ไม่เท่ากับผลต่างอุณหภูมิหารด้วยความต้านทานรวม เพราะมีรังสีอาทิตย์และการแผ่รังสีสู่ท้องฟ้า')}`;
+    return E(title,b);
   }
   b+=`R<sub>รวม</sub> = R<sub>i</sub> + R<sub>ผนัง</sub> + R<sub>ฉนวน</sub> + R<sub>หุ้ม</sub> + R<sub>o</sub> = <b>${t.Rtot.toExponential(5)}</b> K/W<br>`;
   b+=`<b>Q = (T<sub>f</sub> − T<sub>a</sub>) / R<sub>รวม</sub></b> = (${fmt(t.Tf,1)} − ${fmt(t.Ta,1)}) ÷ ${t.Rtot.toExponential(5)} = ${RD(fmt(t.Q,0)+' W')}<br>`;
@@ -2325,7 +2367,7 @@ function sweep(){
   let Qbase=0;
   rows.forEach(r=>{ Qbase += (BS.bare
       ? solve(r.c.sh,r.c.dim,r.c.ori,Tf,Ta,v,hi,tw,kw,0,insKey,kMan,emB,0,false)
-      : solve(r.c.sh,r.c.dim,r.c.ori,Tf,Ta,v,hi,tw,kw,BS.t,BS.mat,BS.kMan,BS.em,BS.clad,false)).Q*r.c.q; });
+      : solveBase(BS,r.c,Tf,Ta,v,hi,tw,kw,false)).Q*r.c.q; });
   const baseCost=Math.abs(Qbase)/1000*hrs*cKwh; // [แก้ไข 3 ต.ค. 2569 audit]
   D.forEach(d=>d.pb=(baseCost-d.cost)>0?d.cap/(baseCost-d.cost):Infinity);
   const opt=D.reduce((a,b)=>b.tot<a.tot?b:a);
@@ -4430,5 +4472,21 @@ if(window.TE_I18N)TE_I18N.set({
 <script>/* [แก้ไข 18 พ.ย. 2569] #461 EN — ขั้นตอนการคำนวณ (แท็บ 2) เมื่อมีลม (v > 0 → การพาบังคับ): หมายเหตุสมการ "แผ่นราบ" และบรรทัด "ผสม: Nu = (Nu…" — งานแปล ไม่แตะสูตร/รหัสช่อง/คีย์ไฟล์งาน */ if(window.TE_I18N)TE_I18N.set({"แผ่นราบ": "flat plate", "ผสม: Nu = (Nu": "mixed: Nu = (Nu"});</script>
 <script>/* [แก้ไข 25 พ.ย. 2569] #613 EN — ชื่อฉนวนใยหิน (เดิมเป็นชื่อทางการค้า): กฎสำรองแทนเฉพาะชื่อในข้อความที่ไม่มีคู่แปลเฉพาะ (ทำงานหลังกฎเดิมทั้งหมด) */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({},[[/ใยหิน\s*\(Rock wool \/ Stone wool\)/g,"Rock wool (stone wool)"]]);</script>
 <script>/* [แก้ไข 27 พ.ย. 2569] #1747 ชุด 30 EN — หมายเหตุแหล่งอ้างอิงของวิธีคำนวณ */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"หมายเหตุแหล่งอ้างอิงของวิธีคำนวณ: เกณฑ์อุณหภูมิผิวสัมผัส (ASTM C1055) — แนวคิดเดียวกับที่โปรแกรม 3E Plus ใช้":"Method source note: contact surface temperature criterion (ASTM C1055) — same concept as used by the 3E Plus program"});</script>
+<script>/* [ชุด 33 F5 · 30 ธ.ค. 2569] EN — ข้อความใหม่ของการแก้สูตร ข้อ 1 2 4 5 */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
+"ความยาวอ้างอิงของการพาอิสระ":"reference length for free convection",
+"ขนาดขวางลม":"width across the wind",
+"ความยาวอ้างอิงต่างกัน จึงผสมที่ค่า h:":"Reference lengths differ, so the two are blended on h:",
+"ถ้าความยาวอ้างอิงของสองกลไกต่างกัน (เช่น ทรงกระบอกตั้งมีลม: การพาอิสระใช้ความสูง การพาบังคับใช้เส้นผ่านศูนย์กลาง) ผสมที่ค่า h:":"If the two mechanisms use different reference lengths (e.g. a vertical cylinder in wind: free convection uses the height, forced convection uses the diameter), they are blended on h:",
+"(ความยาวอ้างอิงต่างกัน ผสมที่ค่า h แทน)":"(when the reference lengths differ, blended on h instead)",
+"ไม่มีความต้านทานการนำ ผิวนอกมีอุณหภูมิเท่าสารภายใน":"No conduction resistance; the outer surface is at the fluid temperature",
+"ตรวจสมดุลที่ผิว:":"Surface balance check:",
+"T ผิวคือค่าที่ทำให้ Q นำผ่านชั้นวัสดุเท่ากับ Q ที่ผิว · กลางแจ้ง Q ไม่เท่ากับผลต่างอุณหภูมิหารด้วยความต้านทานรวม เพราะมีรังสีอาทิตย์และการแผ่รังสีสู่ท้องฟ้า":"T surface is the value at which Q conducted through the layers equals Q at the surface · outdoors Q does not equal the temperature difference divided by the total resistance, because of solar gain and radiation to the sky",
+"ผิวราบสี่เหลี่ยม ใช้":"rectangular flat face uses",
+"k วัสดุหุ้มเดิม (W/m·K)":"Existing jacket k (W/m·K)",
+"สภาพนำความร้อนของวัสดุหุ้มเดิม — เว้นว่าง = ใช้ค่าเดียวกับวัสดุหุ้มใหม่":"Thermal conductivity of the existing jacket — blank = same value as the new jacket",
+"ค่าการแผ่รังสีของผิวหุ้มเดิม — กรอกเมื่อทราบค่าจากตาราง/ตำรา/การวัด แทนค่าในรายการ":"Emissivity of the existing jacket surface — enter when known from a table, textbook or measurement, instead of the list value",
+"k วัสดุหุ้มเดิม (W/m·K) — เว้นว่าง = ใช้ค่าเดียวกับวัสดุหุ้มใหม่ · อะลูมิเนียม 205 · เหล็กชุบสังกะสี 52 · สเตนเลส 16 · ผ้าใยแก้ว/ปูนฉาบ 0.9 (ค่าในรายการวัสดุหุ้มของการ์ด)":"Existing jacket k (W/m·K) — blank = same value as the new jacket · aluminium 205 · galvanized steel 52 · stainless steel 16 · glass cloth/cement plaster 0.9 (values in the card's jacket list)",
+"ไฟล์งานนี้บันทึกก่อนมีช่อง “กำหนด ε ของผิวหุ้มเดิมเอง” และ “k วัสดุหุ้มเดิม” — ใช้ค่าเริ่มต้น (ε ตามรายการ · k เท่าวัสดุหุ้มใหม่) กรอกเพิ่มได้ถ้าทราบค่า":"This job file was saved before the fields “own ε of the existing jacket” and “existing jacket k” existed — defaults are used (ε from the list · k same as the new jacket); enter values if known"
+});</script>
 </body>
 </html>

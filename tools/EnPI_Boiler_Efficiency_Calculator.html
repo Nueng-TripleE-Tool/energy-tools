@@ -27,7 +27,7 @@ function block(ev){var t=ev.target;if(t&&t.closest&&t.closest('#teL0bar'))return
 function arm(){banner();kill();setInterval(function(){banner();kill();},1500);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',arm);else arm();
 })();</script>
-<script src="../lib/te-core.js?v=20261208f"></script>
+<script src="../lib/te-core.js?v=20261231f"></script>
     <script>
     window.MathJax = {
       tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
@@ -367,8 +367,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
                 <label><span class="marker-badge c-gas mk-sm">C</span> ปริมาณ $CO_2$ ที่วัดได้ (ไม่บังคับ) <span class="unit-label">% Vol แห้ง</span></label>
                 <input type="number" id="co2_meas" value="" step="0.1" min="0" max="25" placeholder="ไม่บังคับ"><div class="hint">CO₂ จาก analyzer ที่จุดเดียวกับ O₂ — ใช้ตรวจความสอดคล้อง O₂–CO₂ กับสมดุลมวล (ต่าง ≤ 0.5 จุด = สอดคล้อง) ไม่กระทบผลประสิทธิภาพ</div>
 
-                <label><span class="marker-badge c-loss mk-sm">E</span> คาร์บอนในเถ้า/กาก (ASME) <span class="unit-label">% C</span></label>
-                <input type="number" id="c_refuse" value="" step="0.1" min="0" max="95" placeholder="ไม่กรอก = 0"><div class="hint">% คาร์บอนที่ไม่เผาไหม้ในเถ้าหนัก/เถ้าลอย จากผลแล็ป LOI — ถ่านหินตะกรับ 5–25 %, ชีวมวล 3–15 % · ใช้กับ ASME (ต้องมีเถ้าในเชื้อเพลิง) ค่าความร้อนคาร์บอน 33,727 kJ/kg ตาม ASME PTC 4 · ความชื้นอากาศของ ASME ใช้ RH จากช่อง Tramp air</div><!-- [แก้ไข 17 พ.ย. 2569] ป้ายการแก้ "[แก้ไข 5 ต.ค. 2569 MAJOR v2.0]" เคยแสดงหน้าคำอธิบายช่องนี้ — ย้ายมาเป็นหมายเหตุในโค้ด (ป้ายการแก้ต้องไม่ปรากฏบนหน้าจอ) -->
+                <label><span class="marker-badge c-loss mk-sm">E</span> คาร์บอนในเถ้า/กาก <span class="unit-label">% C</span></label>
+                <input type="number" id="c_refuse" value="" step="0.1" min="0" max="95" placeholder="ไม่กรอก = 0"><div class="hint">% คาร์บอนที่ไม่เผาไหม้ในเถ้าหนัก/เถ้าลอย จากผลแล็ป LOI — ถ่านหินตะกรับ 5–25 %, ชีวมวล 3–15 % · ใช้กับทั้งสามมาตรฐาน (ต้องมีเถ้าในเชื้อเพลิง) ค่าความร้อนคาร์บอน 33,727 kJ/kg ตาม ASME PTC 4 · ความชื้นอากาศของ ASME ใช้ RH จากช่อง Tramp air</div><!-- [แก้ไข 17 พ.ย. 2569] ป้ายการแก้ "[แก้ไข 5 ต.ค. 2569 MAJOR v2.0]" เคยแสดงหน้าคำอธิบายช่องนี้ — ย้ายมาเป็นหมายเหตุในโค้ด (ป้ายการแก้ต้องไม่ปรากฏบนหน้าจอ) -->
 
                 <label><span class="marker-badge c-loss mk-sm">E</span> สูญเสียทางผนัง ($L_{rad}$) <span class="unit-label">%</span></label>
                 <input type="number" id="rad_loss" value="1.5" step="0.1"><div class="hint">สูญเสียทางผนัง/แผ่รังสี (% ของ input) — ตั้งจาก ABMA curve: > 20 t/h ≈ 0.5–1 %, 5–10 t/h ≈ 1.5–2.5 %, หรือจากผล FLIR</div>
@@ -588,6 +588,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         let sumPct = 0;
         let w_hhv=0, w_lhv=0, w_c=0, w_h=0, w_o=0, w_n=0, w_s=0, w_m=0, w_k=0, w_co2=0, w_kco=0, w_ash=0; // [แก้ไข 5 ต.ค. 2569 MAJOR v2.0] + เถ้า
         // [แก้ไข 12 พ.ย. 2569 · JIS B 8222] ก๊าซที่มีองค์ประกอบโมล: ค่าปรับ (สูตรปริมาตร − สูตรมวล) ต่อ kg · ค่าประมาณจากตารางค่าความร้อน (ตรวจทาน)
+        const mixParts = [];
         let w_dA0=0, w_dG0=0, w_dGw=0, w_dN2=0, w_gas=0, w_rA0=0, w_rG0=0, r_ok=true, r_warn=[];
         
         for(let i=1; i<=MAX_FUELS; i++) {
@@ -604,6 +605,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
                 if(f) {
                     let weight = pct / 100;
+                    mixParts.push({fuel:(f.id && window.TE && TE.FUEL && TE.FUEL.byId(f.id)) || f, pct:pct});
                     w_hhv += f.hhv * weight;
                     w_lhv += f.lhv * weight;
                     w_c += (f.c || 0) * weight;
@@ -646,6 +648,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
             mix.k = w_k * factor;
             mix.co2 = w_co2 * factor;
             mix.kco = w_kco * factor;
+            /* [ชุด 34 · ตาม Pro TE_FUEL r1g] ผสมตั้งแต่สองเชื้อเพลิงและมีผลวิเคราะห์ธาตุครบ: k, CO₂max, K₁ คิดจากองค์ประกอบของส่วนผสม (เดิมเฉลี่ยตามมวล ซึ่งคลาดมากเมื่อผสมก๊าซ) · เชื้อเพลิงเดียว = ค่าเดิม */
+            try { if(mixParts.length > 1 && window.TE && TE.FUEL && TE.FUEL.mix) { const _mx = TE.FUEL.mix(mixParts.map(p => ({fuel:p.fuel, pct:p.pct * factor}))); if(_mx && _mx.stoich) { mix.k = _mx.k; mix.co2 = _mx.co2; mix.kco = _mx.kco; } } } catch(e) {}
             mix.jg = {dA0:w_dA0*factor, dG0:w_dG0*factor, dGw:w_dGw*factor, dN2:w_dN2*factor, pct:w_gas*factor};
             mix.ro = {A0:w_rA0*factor, G0w:w_rG0*factor, ok:r_ok, warn:r_warn};
         }
@@ -839,14 +843,22 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         let bs_Eff_N = mix.lhv > 0 ? bs_Eff_G * (mix.hhv / mix.lhv) : 0; 
         /* [แก้ไข 11 พ.ย. 2569] BS 845-1 ตามตัวบท (ระดับ 1): X ความชื้นอากาศ §6.3.2 Note 1 (RH ช่องเดียวกับ ASME/JIS) + η_NCV ตาม eq.8/11/13/23
            (เดิม η_NCV = η_GCV × GCV/NCV) — คำนวณผ่าน te-core ชุดเดียวกับการ์ด Pro */
+        /* [ชุด 34] คาร์บอนในเถ้าใช้ครบสามมาตรฐาน (เดิมหักเฉพาะ ASME ทำให้ η ของ BS และ JIS สูงเกินจริง): UBC = เถ้า × c/(100 − c) · Q_uc = UBC × 33,727 ÷ ค่าความร้อน */
+        const uc_cr = parseFloat((document.getElementById('c_refuse') || {}).value), uc_ash = mix.ash || 0;
+        const uc_m = (uc_cr > 0 && uc_cr < 100 && uc_ash > 0) ? Math.min(uc_ash * uc_cr / (100 - uc_cr), mix.c || 0) / 100 : 0;
+        const uc_L = GCV > 0 ? uc_m * 33727 / GCV * 100 : 0, uc_Ln = NCV > 0 ? uc_m * 33727 / NCV * 100 : 0;
+        let bs_f45 = 1, bs_NA = null;
         let bs_LX = 0, bs_L2n = 0, bs_qc = null, bs_w = NaN, bs_a3 = NaN, bs_W = NaN;
         if (window.TE && TE.COMB && TE.COMB.lossBS845) {
             const _rhb = parseFloat((document.getElementById('fan_rh') || {}).value);
             const _b = TE.COMB.lossBS845({c:mix.c,h:mix.h,o:mix.o,n:mix.n,s:mix.s,ash:mix.ash||0,m:mix.m,hhv:mix.hhv,lhv:mix.lhv,k:mix.k,co2:mix.co2,kco:mix.kco},
-                {Tg:Tg,Ta:Ta,O2:O2,CO_ppm:CO_ppm,Lrad:LossRad},{RH:(_rhb > 0 ? _rhb : undefined)});
+                {Tg:Tg,Ta:Ta,O2:O2,CO_ppm:CO_ppm,Lrad:LossRad},{RH:(_rhb > 0 ? _rhb : undefined),L45:uc_L});
+            /* [ชุด 34] BS 845-1:1987 สมการ 7, 8, 12: L₁ และ L₃ คูณ [1 − 0.01(L₄ + L₅)] เมื่อมีคาร์บอนในเถ้า · ไม่กรอก = ผลเดิม · วิธีเดียวกับ Pro TH-BLR-01 */
+            bs_L1 = _b.L1; bs_L3 = _b.L3; bs_f45 = _b.f45; bs_NA = (_b.applicable === false) ? {th:_b.reason, en:_b.reasonEn} : null;
             bs_LX = _b.LX; bs_L2n = _b.net.L2; bs_qc = _b.qc; bs_w = _b.humid.w; bs_a3 = _b.humid.a3; bs_W = _b.humid.W;
-            bs_Eff_G = 100 - (bs_L1 + bs_L2 + bs_L3 + bs_LX + LossRad);
-            bs_Eff_N = mix.lhv > 0 ? _b.effLHV : 0;
+            bs_Eff_G = 100 - (bs_L1 + bs_L2 + bs_L3 + bs_LX + uc_L + LossRad);
+            bs_Eff_N = mix.lhv > 0 ? _b.effLHV - uc_Ln : 0;
+            if(bs_qc && bs_Eff_G > 0 && mix.lhv > 0) { bs_qc.devPct = (bs_Eff_N * mix.lhv) / (bs_Eff_G * mix.hhv) * 100 - 100; bs_qc.ok = !(Math.abs(bs_qc.devPct) > 1.5); }
         }
 
         // == ASME PTC 4-2008 (Rigorous Mass & Enthalpy Balance) ==
@@ -917,10 +929,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
             asme_L2_air  = GCV > 0 ? (M_wA * 1.88 * (Tg - Ta)) / GCV * 100 : 0;
             asme_L2 = asme_L2_fuel + asme_L2_air;
 
-            // Loss 3: Unburned CO loss [%GCV]  — LHV of CO = 10,160 kJ/kg (ASME PTC 4)
+            // Loss 3: Unburned CO loss [%GCV]  — LHV of CO = 10,111 kJ/kg (ASME PTC 4-2008)
             n_dg_actual = n_C + n_S + n_N2 + 3.76 * n_O2_req * (1 + EA);  // mol dry gas / kg fuel
             M_CO  = n_dg_actual * (CO_ppm / 1e6) * 28.01;                   // kg CO / kg fuel
-            asme_L3 = GCV > 0 ? (M_CO * 10160) / GCV * 100 : 0;
+            asme_L3 = GCV > 0 ? (M_CO * 10111) / GCV * 100 : 0;
 
             asme_Eff = 100 - (asme_L1 + asme_L2 + asme_L3 + LossRad);
             // [แก้ไข 5 ต.ค. 2569 MAJOR v2.0] ASME r1 ผ่าน te-core: enthalpy ก๊าซ NIST Shomate · ไอน้ำ IF97 · ความชื้นอากาศจาก Ta+RH (TE_PSY) · คาร์บอนในเถ้า
@@ -947,7 +959,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         /* [แก้ไข 5 ธ.ค. 2569 · B7/R7T-03] L₁ ของ JIS B 8222 = ความร้อนสัมผัสของไอเสียจริง (เปียก) G·c_g·(t_g − t_0) (JIS B 8222:2023 ข้อ 8.3 · ภาคผนวก G) — ไม่ใช่ไอเสียแห้ง
            แยกแสดงเป็นส่วนก๊าซแห้ง G_dry·c_g·Δt (แถว 1) และส่วนไอน้ำ (G − G_dry)·c_g·Δt (รวมในแถว 2 กับความร้อนแฝง) — แบ่งตามปริมาตรด้วย c_g ค่าเดียวของมาตรฐาน · ผลรวมและ η ไม่เปลี่ยน */
         let jis_L1dry_GCV=0, jis_L1h2o_GCV=0, jis_L1dry_NCV=0, jis_L1h2o_NCV=0, jis_split=false;
-        let jis_Q_loss1_NCV=0, jis_Q_loss3_NCV=0;
+        let jis_Q_loss1_NCV=0, jis_Q_loss3_NCV=0, jis_LradN=LossRad;
 
         if(runJIS) {
             if(mix.c > 0 || mix.h > 0) {   // [แก้ไข 12 พ.ย. 2569] H₂ ล้วน (c = 0) คิดตาม JIS ได้ ไม่ต้องตกไป BS 845
@@ -963,8 +975,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
                 A0_mass = A0_jis; G0_mass = G0_jis; Gw_mass = Gw_jis;
                 const _jg = mix.jg || {dA0:0,dG0:0,dGw:0,dN2:0,pct:0};
                 A0_jis += _jg.dA0; G0_jis += _jg.dG0; Gw_jis += _jg.dGw;
+                const jis_gas = _jg.pct > 99.99 && A0_jis > 0;   /* [ชุด 34] เชื้อเพลิงก๊าซล้วน — ส่วนผสมก๊าซกับของแข็งตัวบทไม่มีสูตร จึงใช้วิธีเดิม */
                 { const k = O2 - 0.5 * (CO_ppm / 10000); m_jis = 21 / (21 - O2);
-                  for(let it = 0; it < 40; it++){ const Gd = G0_jis + (m_jis - 1) * A0_jis, n2 = 100 * (0.79 * m_jis * A0_jis + 0.008 * N_f*100 + _jg.dN2) / Gd, mn = n2 / (n2 - 3.76 * k);
+                  for(let it = 0; it < 40; it++){ const Gd = G0_jis + (m_jis - 1) * A0_jis, n2 = 100 * (0.79 * m_jis * A0_jis + 0.008 * N_f*100 + _jg.dN2) / Gd, mn = n2 / (n2 - 3.76 * k) * (jis_gas ? 1 + (O2 / n2) * ((0.008 * N_f*100 + _jg.dN2) / (0.21 * A0_jis)) : 1);   /* [ชุด 34] JIS B 8222 ข้อ 6.2(3)(b) ไนโตรเจนในก๊าซเชื้อเพลิง */
                     if(!(mn > 0) || !isFinite(mn)) break; if(Math.abs(mn - m_jis) < 1e-10){ m_jis = mn; break; } m_jis = mn; } }
                 const _rh = parseFloat((document.getElementById('fan_rh')||{}).value);
                 const z_jis = (window.TE_PSY && TE_PSY.W_rh) ? TE_PSY.W_rh(Ta, (_rh > 0 ? _rh : 70) / 100, 101.325) : 0.013; z_jis_o = z_jis;
@@ -974,16 +987,17 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
                 
                 L1_jis_kJ = G_actual * 1.38 * (Tg - Ta);
                 L3_jis_kJ = 126.1 * G_dry * (CO_ppm / 10000); 
-                L_latent_jis_kJ = 25 * (9 * (H_f*100) + (M_f*100));
+                L_latent_jis_kJ = jis_gas ? 2000 * Gw_jis : 25 * (9 * (H_f*100) + (M_f*100));   /* [ชุด 34] ก๊าซ: ข้อ 6.3(3) หมายเหตุ 2 */
+                jis_LradN = NCV > 0 ? LossRad * GCV / NCV : LossRad;   /* [ชุด 34] ข้อ 6.3(7) หมายเหตุ: การแผ่รังสีเป็นปริมาณความร้อนเดียวกันทั้งสองฐาน */
                 
                 jis_Q_loss1_NCV = NCV > 0 ? (L1_jis_kJ / NCV) * 100 : 0;
                 jis_Q_loss3_NCV = NCV > 0 ? (L3_jis_kJ / NCV) * 100 : 0;
-                jis_Eff_L = 100 - (jis_Q_loss1_NCV + jis_Q_loss3_NCV + LossRad);
+                jis_Eff_L = 100 - (jis_Q_loss1_NCV + jis_Q_loss3_NCV + uc_Ln + jis_LradN);
 
                 jis_Q_loss1_GCV = GCV > 0 ? (L1_jis_kJ / GCV) * 100 : 0;
                 jis_Q_loss2_GCV = GCV > 0 ? (L_latent_jis_kJ / GCV) * 100 : 0;
                 jis_Q_loss3_GCV = GCV > 0 ? (L3_jis_kJ / GCV) * 100 : 0;
-                jis_Eff_H = 100 - (jis_Q_loss1_GCV + jis_Q_loss2_GCV + jis_Q_loss3_GCV + LossRad);
+                jis_Eff_H = 100 - (jis_Q_loss1_GCV + jis_Q_loss2_GCV + jis_Q_loss3_GCV + uc_L + LossRad);
                 { const _fd = G_actual > 0 ? G_dry / G_actual : 1; jis_split = true;   /* [แก้ไข 5 ธ.ค. 2569 · B7] */
                   jis_L1dry_GCV = jis_Q_loss1_GCV * _fd; jis_L1h2o_GCV = jis_Q_loss1_GCV - jis_L1dry_GCV;
                   jis_L1dry_NCV = jis_Q_loss1_NCV * _fd; jis_L1h2o_NCV = jis_Q_loss1_NCV - jis_L1dry_NCV; }
@@ -1041,6 +1055,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         /* [แก้ไข 3 ธ.ค. 2569] A6 ไม่มีอัตราป้อนเชื้อเพลิง (ถูกล้างหลังเปลี่ยนเชื้อเพลิง หรือเว้นว่าง) → ไม่เดาค่า แจ้งให้กรอกค่าที่วัดจริง · วิธีตรงแสดง — */
         if(!(F > 0)) boilerWarns.push('ยังไม่ได้กรอกอัตราป้อนเชื้อเพลิง (F) — กรอกค่าที่วัดจริงจากมิเตอร์/ตาชั่ง (kg/h) · ผลวิธีตรง (Direct) แสดง — จนกว่าจะกรอก');
 
+        /* [ชุด 34] BS 845-1 ใช้ไม่ได้กับเชื้อเพลิงที่คาร์บอนน้อยเกินไป (ข้อ 6.3.1 หมายเหตุ 2) → ไม่แสดงตัวเลขของ BS และใช้ ASME เป็นวิธีรายงาน */
+        if(runBS && bs_NA) { boilerWarns.push((window.TE_I18N && TE_I18N.lang === 'en') ? bs_NA.en : bs_NA.th); bs_Eff_G = NaN; bs_Eff_N = NaN; }
         // [แก้ไข 3 ต.ค. 2569 audit] ตรวจผลลัพธ์ที่เป็นไปไม่ได้ (η > 100 % หรือ ≤ 0)
         [['ASME PTC 4 (GCV)', runASME ? asme_Eff : NaN], ['BS 845-1 (GCV)', runBS ? bs_Eff_G : NaN], ['BS 845-1 (NCV)', runBS ? bs_Eff_N : NaN], ['JIS (GCV)', runJIS ? jis_Eff_H : NaN], ['JIS (NCV)', runJIS ? jis_Eff_L : NaN], ['Direct (HHV)', dir_HHV > 0 ? dir_HHV : NaN], ['Direct (LHV)', dir_LHV > 0 ? dir_LHV : NaN]]
           .forEach(function(p){ if(isFinite(p[1]) && (p[1] > 100 || p[1] <= 0)) boilerWarns.push('η ' + p[0] + ' = ' + p[1].toFixed(1) + ' % — เป็นไปไม่ได้ทางฟิสิกส์ (ตรวจอัตราไอน้ำ/เชื้อเพลิง, ค่าความร้อน, O₂, หน่วย)'); });
@@ -1053,7 +1069,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         // [แก้ไข 3 ต.ค. 2569] เก็บผลหลักไว้ให้ teBuildECM() ใช้ (ไม่เปลี่ยนการคำนวณเดิม)
         window.TE_BOILER_RES = { asme_Eff: asme_Eff, bs_Eff_G: bs_Eff_G, bs_Eff_N: bs_Eff_N, jis_Eff_H: jis_Eff_H, jis_Eff_L: jis_Eff_L,
             jis_L1: jis_Q_loss1_GCV, jis_L1dry: jis_L1dry_GCV, jis_L1h2o: jis_L1h2o_GCV, jis_L2: jis_Q_loss2_GCV, jis_L3: jis_Q_loss3_GCV, asme_L1: asme_L1, asme_L2: asme_L2, asme_L3: asme_L3, asme_EA: EA, /* [แก้ไข 5 ธ.ค. 2569 · B7/B8] */
-            bs_L1: bs_L1, bs_L2: bs_L2, bs_L3: bs_L3, bs_LX: bs_LX, LossRad: LossRad, Tg: Tg, Ta: Ta, O2: O2, CO_ppm: CO_ppm, Water_Pct: Water_Pct,
+            bs_L1: bs_L1, bs_L2: bs_L2, bs_L3: bs_L3, bs_LX: bs_LX, bs_Luc: uc_L, bs_f45: bs_f45, bs_NA: bs_NA, LossRad: LossRad, Tg: Tg, Ta: Ta, O2: O2, CO_ppm: CO_ppm, Water_Pct: Water_Pct,
             F: F, Q_out: Q_out, dir_HHV: dir_HHV, dir_LHV: dir_LHV, isOilMode: isOilMode, hhv: mix.hhv, lhv: mix.lhv, k: mix.k, co2max: mix.co2, c: mix.c, tramp: null, aph: aphCr }; /* [แก้ไข 18 พ.ย. 2569] #340 +aph */ // [แก้ไข 3 ต.ค. 2569]
         // --- Render Result Table ---
         const headRow = document.getElementById('tableHeaderRow');
@@ -1086,7 +1102,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
            ASME รวมความชื้นอากาศไว้ใน Q₂ · JIS รวมไว้ในปริมาณก๊าซของ Q₁ — แสดงเป็นข้อความ ไม่แยกตัวเลข (ไม่แตะสูตร/ผล η) */
         addRow('2.1 ความชื้นในอากาศเผาไหม้ (X)', runASME?'รวมใน Q₂':'', runBS?(bs_LX>0?bs_LX.toFixed(2)+'%':'0.00%'):'', runJIS?(jis_split?'รวมใน Q₂':'รวมใน Q₁'):'');
         addRow('3. สูญเสียเผาไหม้ไม่สมบูรณ์ (Q<sub>loss3</sub>)', runASME?asme_L3.toFixed(2)+'%':'', runBS?bs_L3.toFixed(2)+'%':'', runJIS?jis_Q_loss3_GCV.toFixed(2)+'%':'');
-        if(runASME && asme_Luc>0) addRow('4. คาร์บอนไม่เผาไหม้ในเถ้า (Q<sub>uc</sub>) — ASME เท่านั้น', asme_Luc.toFixed(2)+'%', '', ''); // [แก้ไข 5 ต.ค. 2569 MAJOR v2.0]
+        if(uc_L>0) addRow('4. คาร์บอนไม่เผาไหม้ในเถ้า (Q<sub>uc</sub>)', runASME?asme_Luc.toFixed(2)+'%':'', runBS?uc_L.toFixed(2)+'%':'', runJIS?uc_L.toFixed(2)+'%':''); // [แก้ไข 5 ต.ค. 2569 MAJOR v2.0]
         addRow('5. สูญเสียทางผนังและอื่นๆ (L<sub>rad</sub>)', runASME?LossRad.toFixed(2)+'%':'', runBS?LossRad.toFixed(2)+'%':'', runJIS?LossRad.toFixed(2)+'%':''); /* [แก้ไข 3 ธ.ค. 2569] A5 */
         if(aphCr) addRow('<span>เครดิตอุ่นอากาศ (หักออก)</span> B<sub>aph</sub>', '−'+aphCr.pG.toFixed(2)+'%', '−'+aphCr.pG.toFixed(2)+'%', '−'+aphCr.pG.toFixed(2)+'%'); /* [แก้ไข 18 พ.ย. 2569] #340 เท่ากันทุกมาตรฐาน (ฐาน GCV) */
         { const _ar = document.getElementById('aphRes'); if(_ar) { if(aphCr) { const _L = (th, en) => (window.TE_I18N && TE_I18N.lang === 'en') ? en : th;
@@ -1098,13 +1114,13 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
         addRow('Efficiency (HHV Basis)', 
             runASME ? asme_Eff.toFixed(2)+'%' : '', 
-            runBS ? bs_Eff_G.toFixed(2)+'%' : '', 
+            runBS ? (isFinite(bs_Eff_G) ? bs_Eff_G.toFixed(2)+'%' : '—') : '', 
             runJIS ? jis_Eff_H.toFixed(2)+'%' : '', 
             'hl'
         );
         addRow('Efficiency (LHV Basis)', 
             runASME ? (asme_Eff * mix.hhv/mix.lhv).toFixed(2)+'%' : '', 
-            runBS ? bs_Eff_N.toFixed(2)+'%' : '', 
+            runBS ? (isFinite(bs_Eff_N) ? bs_Eff_N.toFixed(2)+'%' : '—') : '', 
             runJIS ? jis_Eff_L.toFixed(2)+'%' : '', 
             'hl'
         );
@@ -1113,7 +1129,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
            ใช้ตัวถัดไปเมื่อตัวก่อนหน้าไม่ได้เลือก หรือคำนวณไม่ได้ (เช่น BS 845 กับเชื้อเพลิงไม่มีคาร์บอน) · แสดงผลอย่างเดียว ตัวเลขไม่เปลี่ยน */
         (function(){
             const okv = v => isFinite(v) && v > 0 && v <= 100;
-            const cand = [['bs', runBS && mix.co2 > 0 && okv(bs_Eff_G), 'BS 845-1'], ['asme', runASME && okv(asme_Eff), 'ASME PTC 4'], ['jis', runJIS && okv(jis_Eff_H), 'JIS B 8222']];
+            const cand = [['bs', runBS && !bs_NA && mix.co2 > 0 && okv(bs_Eff_G), 'BS 845-1'], ['asme', runASME && okv(asme_Eff), 'ASME PTC 4'], ['jis', runJIS && okv(jis_Eff_H), 'JIS B 8222']];
             const pick = cand.find(c => c[1]);
             const cols = []; if(runASME) cols.push('asme'); if(runBS) cols.push('bs'); if(runJIS) cols.push('jis');
             const box = document.getElementById('stdPick');
@@ -1217,18 +1233,18 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
                 </div>
 
                 <div class="calc-step-box">
-                    <h4 class="step-title">Step 6: Unburned CO Loss (\\( Q_{loss3} \\)) — LHV<sub>CO</sub> = 10,160 kJ/kg</h4>
+                    <h4 class="step-title">Step 6: Unburned CO Loss (\\( Q_{loss3} \\)) — LHV<sub>CO</sub> = 10,111 kJ/kg</h4>
                     <div class="calc-row"><div class="calc-label">Moles dry gas:</div><div class="calc-content">\\[ n_{dg,act} = Mo_{DPc} + 0.7905\\,Mo_{ThA}(1+EA) + EA \\cdot n_{O_2,req} = ${n_dg_actual.toFixed(4)} \\text{ mol/kg} \\]</div></div>
                     <div class="calc-row"><div class="calc-label">CO mass:</div><div class="calc-content">\\[ M_{CO} = n_{dg,act} \\times \\frac{CO_{ppm}}{10^6} \\times 28.01 = ${n_dg_actual.toFixed(4)} \\times \\frac{${CO_ppm}}{10^6} \\times 28.01 = ${M_CO.toFixed(6)} \\text{ kg/kg} \\]</div></div>
                     <hr style="border-top:1px dashed #eee; margin: 10px 0;">
                     <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ Q_{loss3} = \\frac{M_{CO} \\times LHV_{CO}}{GCV} \\times 100 = \\frac{M_{CO} \\times 10{,}160}{GCV} \\times 100 \\]</div></div>
-                    <div class="calc-row"><div class="calc-label">Calculation:</div><div class="calc-content">\\[ Q_{loss3} = \\frac{${M_CO.toFixed(6)} \\times 10160}{${GCV.toFixed(0)}} \\times 100 = ${asme_L3.toFixed(2)}\\% \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">Calculation:</div><div class="calc-content">\\[ Q_{loss3} = \\frac{${M_CO.toFixed(6)} \\times 10111}{${GCV.toFixed(0)}} \\times 100 = ${asme_L3.toFixed(2)}\\% \\]</div></div>
                 </div>
 
                 <div class="calc-step-box">
                     <h4 class="step-title">Step 7: Total Boiler Efficiency (\\( \\eta_{ASME} \\)) — GCV Basis</h4>
                     <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ \\eta_{ASME(GCV)} = 100\\% - (Q_{loss1} + Q_{loss2} + Q_{loss3} + Q_{uc} + L_{rad})${aphCr?' + B_{aph}':''} \\] ${asme_Luc>0?'(Q<sub>uc</sub> = '+asme_Luc.toFixed(2)+' % จากคาร์บอนในเถ้า)':''}</div></div>
-                    <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ \\eta_{ASME(GCV)} = 100\\% - (${asme_L1.toFixed(2)}\\% + ${asme_L2.toFixed(2)}\\% + ${asme_L3.toFixed(2)}\\% + ${LossRad.toFixed(2)}\\%)${aphCr?' + '+aphCr.pG.toFixed(2)+'\\%':''} \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ \\eta_{ASME(GCV)} = 100\\% - (${asme_L1.toFixed(2)}\\% + ${asme_L2.toFixed(2)}\\% + ${asme_L3.toFixed(2)}\\% + ${asme_Luc>0?asme_Luc.toFixed(2)+'\\% + ':''}${LossRad.toFixed(2)}\\%)${aphCr?' + '+aphCr.pG.toFixed(2)+'\\%':''} \\]</div></div>
                     <div class="calc-row"><div class="calc-label">Calculation:</div><div class="calc-content">\\[ \\eta_{ASME(GCV)} = ${asme_Eff.toFixed(2)}\\% \\]</div></div>
                     <hr style="border-top:1px dashed #eee; margin: 10px 0;">
                     <div class="calc-row"><div class="calc-label">LHV Basis:</div><div class="calc-content">\\[ \\eta_{ASME(NCV)} = \\eta_{ASME(GCV)} \\times \\frac{GCV}{NCV} = ${asme_Eff.toFixed(2)}\\% \\times \\frac{${GCV.toFixed(0)}}{${NCV.toFixed(0)}} = ${(asme_Eff * GCV/NCV).toFixed(2)}\\% \\]</div></div>
@@ -1253,8 +1269,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
             <div class="calc-step-box">
                 <h4 class="step-title">Step 2: Dry Flue Gas Loss (\\( Q_{loss1} \\)) — Siegert Method</h4>
-                <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ Q_{loss1} = \\frac{K_{gr} \\times (T_g - T_a)}{CO_{2(act)}} \\quad [\\%\\,GCV] \\]</div></div>
-                <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ Q_{loss1} = \\frac{${mix.k.toFixed(4)} \\times (${Tg} - ${Ta})}{${CO2_act.toFixed(2)}} \\]</div></div>
+                <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ Q_{loss1} = \\frac{K_{gr} \\times (T_g - T_a)}{CO_{2(act)}}${uc_L>0?' \\times [1 - 0.01\\,Q_{uc}]':''} \\quad [\\%\\,GCV] \\]</div></div>
+                <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ Q_{loss1} = \\frac{${mix.k.toFixed(4)} \\times (${Tg} - ${Ta})}{${CO2_act.toFixed(2)}}${uc_L>0?' \\times '+bs_f45.toFixed(4):''} \\]</div></div>
                 <div class="calc-row"><div class="calc-label">Calculation:</div><div class="calc-content">\\[ Q_{loss1} = ${bs_L1.toFixed(2)}\\% \\]</div></div>
             </div>
 
@@ -1276,34 +1292,42 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
             <div class="calc-step-box">
                 <h4 class="step-title">Step 4: Unburned CO Loss (\\( Q_{loss3} \\)) — BS 845-1</h4>
-                <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ Q_{loss3} = \\frac{K_{CO} \\times CO\\%}{CO_2\\% + CO\\%} \\quad [\\%\\,GCV] \\]</div></div>
+                <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ Q_{loss3} = \\frac{K_{CO} \\times CO\\%}{CO_2\\% + CO\\%}${uc_L>0?' \\times [1 - 0.01\\,Q_{uc}]':''} \\quad [\\%\\,GCV] \\]</div></div>
                 <div class="calc-row"><div class="calc-label">CO fraction:</div><div class="calc-content">\\[ CO\\% = \\frac{${CO_ppm}\\text{ ppm}}{10{,}000} = ${(CO_frac*100).toFixed(4)}\\%, \\quad CO_2\\% = ${(CO2_frac*100).toFixed(2)}\\% \\]</div></div>
-                <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ Q_{loss3} = \\frac{${mix.kco.toFixed(4)} \\times ${(CO_frac*100).toFixed(4)}}{${(CO2_frac*100).toFixed(2)} + ${(CO_frac*100).toFixed(4)}} \\]</div></div>
+                <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ Q_{loss3} = \\frac{${mix.kco.toFixed(4)} \\times ${(CO_frac*100).toFixed(4)}}{${(CO2_frac*100).toFixed(2)} + ${(CO_frac*100).toFixed(4)}}${uc_L>0?' \\times '+bs_f45.toFixed(4):''} \\]</div></div>
                 <div class="calc-row"><div class="calc-label">Calculation:</div><div class="calc-content">\\[ Q_{loss3} = ${bs_L3.toFixed(2)}\\% \\]</div></div>
             </div>
 
             <div class="calc-step-box">
+                <h4 class="step-title">Step 4b: Unburned Carbon in Ash (\\( Q_{uc} \\)) — BS 845-1 (L₄ + L₅)</h4>
+                <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ Q_{uc} = \\frac{Ash \\times \\frac{c}{100 - c} \\times 33727}{GCV} \\]</div></div>
+                <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ Q_{uc} = \\frac{${uc_ash.toFixed(2)} \\times \\frac{${uc_cr>0?uc_cr:0}}{100 - ${uc_cr>0?uc_cr:0}} \\times 33727}{${GCV.toFixed(0)}} = ${uc_L.toFixed(2)}\\% \\]</div></div>
+                <div class="calc-row"><div class="calc-label">Factor:</div><div class="calc-content">\\[ f_g = 1 - 0.01\\,Q_{uc} = ${bs_f45.toFixed(4)} ,\\quad f_n = 1 - 0.01\\,Q_{uc}\\tfrac{GCV}{NCV} \\]</div></div>
+            </div>
+
+            <div class="calc-step-box">
                 <h4 class="step-title">Step 5: Total Indirect Efficiency (\\( \\eta_{BS(GCV)} \\))</h4>
-                <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ \\eta_{BS(GCV)} = 100\\% - (Q_{loss1} + Q_{loss2} + X + Q_{loss3} + L_{rad})${aphCr?' + B_{aph}':''} \\]</div></div>
-                <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ \\eta_{BS(GCV)} = 100\\% - (${bs_L1.toFixed(2)}\\% + ${bs_L2.toFixed(2)}\\% + ${bs_LX.toFixed(2)}\\% + ${bs_L3.toFixed(2)}\\% + ${LossRad.toFixed(2)}\\%)${aphCr?' + '+aphCr.pG.toFixed(2)+'\\%':''} \\]</div></div>
+                <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ \\eta_{BS(GCV)} = 100\\% - (Q_{loss1} + Q_{loss2} + X + Q_{loss3}${uc_L>0?' + Q_{uc}':''} + L_{rad})${aphCr?' + B_{aph}':''} \\]</div></div>
+                <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ \\eta_{BS(GCV)} = 100\\% - (${bs_L1.toFixed(2)}\\% + ${bs_L2.toFixed(2)}\\% + ${bs_LX.toFixed(2)}\\% + ${bs_L3.toFixed(2)}\\% + ${uc_L>0?uc_L.toFixed(2)+'\\% + ':''}${LossRad.toFixed(2)}\\%)${aphCr?' + '+aphCr.pG.toFixed(2)+'\\%':''} \\]</div></div>
                 <div class="calc-row"><div class="calc-label">Calculation:</div><div class="calc-content">\\[ \\eta_{BS(GCV)} = ${bs_Eff_G.toFixed(2)}\\% \\]</div></div>
             </div>
 
             <div class="calc-step-box">
                 <h4 class="step-title">Step 6: LHV-Based Indirect Efficiency (\\( \\eta_{BS(NCV)} \\))</h4>
-                <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ \\eta_{BS(NCV)} = 100 - \\left[ (Q_{loss1} + Q_{loss3} + X + L_{rad}) \\frac{GCV}{NCV} + \\frac{(9H\\% + M\\%)(210 + 2.1T_g - 4.2T_a)}{NCV} \\right]${aphCr?' + B_{aph,NCV}':''} \\quad \\text{(BS 845-1 eq.8, 11, 13, 23)} \\]</div></div>
+                <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ \\eta_{BS(NCV)} = 100 - \\left[ (${uc_L>0?'Q_{loss1}\\,\\tfrac{f_n}{f_g}':'Q_{loss1}'} + Q_{loss3} + X${uc_L>0?' + Q_{uc}':''} + L_{rad}) \\frac{GCV}{NCV} + \\frac{(9H\\% + M\\%)(210 + 2.1T_g - 4.2T_a)}{NCV} \\right]${aphCr?' + B_{aph,NCV}':''} \\quad \\text{(BS 845-1 eq.8, 11, 13, 23)} \\]</div></div>
                 <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ Q_{loss2,net} = ${bs_L2n.toFixed(2)}\\%, \\; \\frac{GCV}{NCV} = \\frac{${GCV.toFixed(0)}}{${NCV.toFixed(0)}} \\; ${bs_qc&&isFinite(bs_qc.devPct)?'\\text{QC: }Q_c\\text{ two-basis diff }'+bs_qc.devPct.toFixed(2)+'\\%':''} \\]</div></div>
                 <div class="calc-row"><div class="calc-label">Calculation:</div><div class="calc-content">\\[ \\eta_{BS(NCV)} = ${bs_Eff_N.toFixed(2)}\\% \\]</div></div>
             </div>
         `;
 
+        if(bs_NA) bsHtml = '<p style="color:#9a5b00;padding:20px;font-weight:bold;text-align:center;border:2px dashed #d35400;background:#fdf2e9">' + ((window.TE_I18N && TE_I18N.lang === 'en') ? bs_NA.en : bs_NA.th) + '</p>';   /* [ชุด 34] */
         let jisHtml = "";
         if(mix.c > 0 || mix.h > 0) {
-            let C_pct = C_f * 100, H_pct = H_f * 100, O_pct = O_f * 100, S_pct = S_f * 100, N_pct = N_f * 100, M_pct = M_f * 100;
+            let C_pct = C_f * 100 - uc_m * 100, H_pct = H_f * 100, O_pct = O_f * 100, S_pct = S_f * 100, N_pct = N_f * 100, M_pct = M_f * 100;
             let G_dry_jis = G0_jis + (m_jis - 1) * A0_jis;
             /* [แก้ไข 12 พ.ย. 2569] แสดงส่วนปรับก๊าซ (สูตรปริมาตร) · ตรวจทานด้วยตารางค่าความร้อน · m เต็มรูป + ความชื้นอากาศ ตามที่คำนวณจริง */
             const _L = (th, en) => (window.TE_I18N && TE_I18N.lang === 'en') ? en : th;
-            const _jg = mix.jg || {dA0:0,dG0:0,dGw:0,dN2:0,pct:0}, _gas = _jg.pct > 0.01;
+            const _jg = mix.jg || {dA0:0,dG0:0,dGw:0,dN2:0,pct:0}, _gas = _jg.pct > 0.01, _gasP = _jg.pct > 99.99 && A0_jis > 0;
             const _N2f = 0.008 * N_pct + _jg.dN2, _N2pct = G_dry_jis > 0 ? 100 * (0.79 * m_jis * A0_jis + _N2f) / G_dry_jis : 0, _COp = CO_ppm / 10000;
             const _gasRowA = _gas ? `<div class="calc-row" style="background:#eef6ff; padding:6px; border-radius:4px;"><div class="calc-label">${_L('ส่วนก๊าซ','Gas part')}:</div><div class="calc-content">${_L('ก๊าซ '+_jg.pct.toFixed(1)+' % ของเชื้อเพลิงมีองค์ประกอบ — JIS ใช้สูตรปริมาตรต่อ Nm³ แล้วหารด้วย ρ<sub>N</sub>','Gas fuel '+_jg.pct.toFixed(1)+' % has a composition — JIS volumetric formula per Nm³, divided by ρ<sub>N</sub>')} \\( A_0 = \\frac{0.5H_2 + 0.5CO + \\sum (m+\\tfrac{n}{4}) C_mH_n + 1.5H_2S - O_2}{0.21} \\) → \\( A_0 = ${A0_mass.toFixed(4)} ${_jg.dA0<0?'-':'+'} ${Math.abs(_jg.dA0).toFixed(4)} = ${A0_jis.toFixed(4)} \\text{ m}^3/\\text{kg} \\)</div></div>` : '';
             const _gasRowG = _gas ? `<div class="calc-row" style="background:#eef6ff; padding:6px; border-radius:4px;"><div class="calc-label">${_L('ส่วนก๊าซ','Gas part')}:</div><div class="calc-content">\\( G_0 = CO_2 + SO_2 + N_2 + 0.79A_0 \\) → \\( G_0 = ${G0_mass.toFixed(4)} ${_jg.dG0<0?'-':'+'} ${Math.abs(_jg.dG0).toFixed(4)} = ${G0_jis.toFixed(4)} \\text{ m}^3/\\text{kg} \\)</div></div>` : '';
@@ -1327,8 +1351,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
                     <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ G_w = \\frac{1}{100} \\times 1.244 \\times (9H + M) \\quad [\\text{m}^3/\\text{kg}] \\]</div></div>
                     <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ G_w = \\frac{1.244}{100}(9 \\times ${H_pct.toFixed(2)} + ${M_pct.toFixed(2)}) = ${Gw_mass.toFixed(4)} \\text{ m}^3/\\text{kg} \\]</div></div>${_gasRowW}
                     <hr style="border-top:1px dashed #eee; margin: 10px 0;">
-                    <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ m = \\frac{N_2}{N_2 - 3.76\\,(O_2 - 0.5\\,CO)} , \\quad N_2 = \\frac{100\\,(0.79\\,m A_0 + N_{2,fuel})}{G_0 + (m-1)A_0} \\quad \\text{(JIS B 8222, iterated)} \\]</div></div>
-                    <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ m = \\frac{${_N2pct.toFixed(2)}}{${_N2pct.toFixed(2)} - 3.76\\,(${O2} - 0.5 \\times ${_COp.toFixed(4)})} = ${m_jis.toFixed(4)} \\quad (EA = ${((m_jis-1)*100).toFixed(1)}\\%) \\; \\text{${_L('สูตรลัด','shortcut')} } \\tfrac{21}{21 - O_2} = ${(21/(21-O2)).toFixed(4)} \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ m = \\frac{N_2}{N_2 - 3.76\\,(O_2 - 0.5\\,CO)}${_gasP?' \\times \\left[1 + \\frac{O_2}{N_2}\\frac{N_{2,fuel}}{0.21 A_0}\\right]':''} , \\quad N_2 = \\frac{100\\,(0.79\\,m A_0 + N_{2,fuel})}{G_0 + (m-1)A_0} \\quad \\text{(JIS B 8222, iterated)} \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ m = \\frac{${_N2pct.toFixed(2)}}{${_N2pct.toFixed(2)} - 3.76\\,(${O2} - 0.5 \\times ${_COp.toFixed(4)})}${_gasP?' \\times '+(1+(O2/_N2pct)*(_N2f/(0.21*A0_jis))).toFixed(4):''} = ${m_jis.toFixed(4)} \\quad (EA = ${((m_jis-1)*100).toFixed(1)}\\%) \\; \\text{${_L('สูตรลัด','shortcut')} } \\tfrac{21}{21 - O_2} = ${(21/(21-O2)).toFixed(4)} \\]</div></div>
                     <hr style="border-top:1px dashed #eee; margin: 10px 0;">
                     <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ G = G_0 + G_w + (m-1)A_0 + 1.61\\,z\\,m A_0 \\quad \\text{(wet flue gas, } z = \\text{air humidity kg/kg)} \\]</div></div>
                     <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ G = ${G0_jis.toFixed(4)} + ${Gw_jis.toFixed(4)} + (${m_jis.toFixed(4)}-1) \\times ${A0_jis.toFixed(4)} + 1.61 \\times ${z_jis_o.toFixed(4)} \\times ${m_jis.toFixed(4)} \\times ${A0_jis.toFixed(4)} \\]</div></div>
@@ -1351,8 +1375,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
                 <div class="calc-step-box">
                     <h4 class="step-title">Step 4: Latent Heat Loss of Moisture (\\( L_2 \\)) — GCV Correction</h4>
-                    <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ L_2 = 25 \\times (9H\\% + M\\%) \\quad [\\text{kJ/kg}] \\]</div></div>
-                    <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ L_2 = 25 \\times (9 \\times ${H_pct.toFixed(2)} + ${M_pct.toFixed(2)}) = ${L_latent_jis_kJ.toFixed(2)} \\text{ kJ/kg} \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ ${_gasP?'L_2 = 2000 \\times G_w':'L_2 = 25 \\times (9H\\% + M\\%)'} \\quad [\\text{kJ/kg}] \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ L_2 = ${_gasP?'2000 \\times '+Gw_jis.toFixed(4):'25 \\times (9 \\times '+H_pct.toFixed(2)+' + '+M_pct.toFixed(2)+')'} = ${L_latent_jis_kJ.toFixed(2)} \\text{ kJ/kg} \\]</div></div>
                     <div class="calc-row"><div class="calc-label">Loss (GCV):</div><div class="calc-content">\\[ Q_{loss2(GCV)} = \\frac{${L_latent_jis_kJ.toFixed(2)}}{${GCV.toFixed(2)}} \\times 100 = ${jis_Q_loss2_GCV.toFixed(2)}\\% \\]</div></div>
                     <div class="calc-row" style="background:#fff8e1; padding:6px; border-radius:4px; margin-top:6px;"><div class="calc-label" style="color:#b7770d;">Note:</div><div class="calc-content" style="color:#b7770d; font-size:0.88em;">JIS B 8222 คำนวณ \\(\\eta\\) บนฐาน NCV เป็นหลัก ค่า \\(L_2\\) นี้ใช้เพื่อแปลงผลกลับสู่ฐาน GCV เท่านั้น</div></div>
                 </div>
@@ -1369,15 +1393,15 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
                 <div class="calc-step-box">
                     <h4 class="step-title">Step 6: Total Efficiency on NCV Basis (\\( \\eta_{JIS(NCV)} \\)) — Primary Result</h4>
-                    <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ \\eta_{JIS(NCV)} = 100\\% - (Q_{loss1(NCV)} + Q_{loss3(NCV)} + L_{rad})${aphCr?' + B_{aph,NCV}':''} \\]</div></div>
-                    <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ \\eta_{JIS(NCV)} = 100\\% - (${jis_Q_loss1_NCV.toFixed(2)}\\% + ${jis_Q_loss3_NCV.toFixed(2)}\\% + ${LossRad.toFixed(2)}\\%)${aphCr?' + '+aphCr.pN.toFixed(2)+'\\%':''} \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ \\eta_{JIS(NCV)} = 100\\% - (Q_{loss1(NCV)} + Q_{loss3(NCV)}${uc_L>0?' + Q_{uc}':''} + L_{rad} \\tfrac{GCV}{NCV})${aphCr?' + B_{aph,NCV}':''} \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ \\eta_{JIS(NCV)} = 100\\% - (${jis_Q_loss1_NCV.toFixed(2)}\\% + ${jis_Q_loss3_NCV.toFixed(2)}\\% + ${uc_Ln>0?uc_Ln.toFixed(2)+'\\% + ':''}${jis_LradN.toFixed(2)}\\%)${aphCr?' + '+aphCr.pN.toFixed(2)+'\\%':''} \\]</div></div>
                     <div class="calc-row"><div class="calc-label">Calculation:</div><div class="calc-content">\\[ \\eta_{JIS(NCV)} = ${jis_Eff_L.toFixed(2)}\\% \\]</div></div>
                 </div>
 
                 <div class="calc-step-box">
                     <h4 class="step-title">Step 7: Total Efficiency on GCV Basis (\\( \\eta_{JIS(GCV)} \\))</h4>
-                    <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ \\eta_{JIS(GCV)} = 100\\% - (Q_{loss1(GCV)} + Q_{loss2(GCV)} + Q_{loss3(GCV)} + L_{rad})${aphCr?' + B_{aph}':''} \\]</div></div>
-                    <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ \\eta_{JIS(GCV)} = 100\\% - (${jis_Q_loss1_GCV.toFixed(2)}\\% + ${jis_Q_loss2_GCV.toFixed(2)}\\% + ${jis_Q_loss3_GCV.toFixed(2)}\\% + ${LossRad.toFixed(2)}\\%)${aphCr?' + '+aphCr.pG.toFixed(2)+'\\%':''} \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">Formula:</div><div class="calc-content">\\[ \\eta_{JIS(GCV)} = 100\\% - (Q_{loss1(GCV)} + Q_{loss2(GCV)} + Q_{loss3(GCV)}${uc_L>0?' + Q_{uc}':''} + L_{rad})${aphCr?' + B_{aph}':''} \\]</div></div>
+                    <div class="calc-row"><div class="calc-label">Substitution:</div><div class="calc-content">\\[ \\eta_{JIS(GCV)} = 100\\% - (${jis_Q_loss1_GCV.toFixed(2)}\\% + ${jis_Q_loss2_GCV.toFixed(2)}\\% + ${jis_Q_loss3_GCV.toFixed(2)}\\% + ${uc_L>0?uc_L.toFixed(2)+'\\% + ':''}${LossRad.toFixed(2)}\\%)${aphCr?' + '+aphCr.pG.toFixed(2)+'\\%':''} \\]</div></div>
                     <div class="calc-row"><div class="calc-label">Calculation:</div><div class="calc-content">\\[ \\eta_{JIS(GCV)} = ${jis_Eff_H.toFixed(2)}\\% \\]</div></div>
                     <hr style="border-top:1px dashed #eee; margin: 10px 0;">
                     <div class="calc-row"><div class="calc-label">Cross-check:</div><div class="calc-content">\\[ \\eta_{JIS(GCV)} \\approx \\eta_{JIS(NCV)} \\times \\frac{NCV}{GCV} = ${jis_Eff_L.toFixed(2)}\\% \\times \\frac{${NCV.toFixed(0)}}{${GCV.toFixed(0)}} = ${(jis_Eff_L * NCV/GCV).toFixed(2)}\\% \\]</div></div>
@@ -1850,7 +1874,7 @@ function teBuildECM(opt){
       unit: unit, baselineQty: isFinite(baseSec) ? r(baseSec, 1) : undefined,
       factor: isFinite(factor) ? r(factor, 4) : undefined, factorUnit: oil ? 'GJ/GJ' : 'GJ/t', drawFrom: 'fuel', fuelName: fuelName || undefined, hvBasis: 'LHV' }); // [แก้ไข 3 ต.ค. 2569 audit] ระบุฐานค่าความร้อนของ factor (Steam Master = HHV)
   var eta0 = R.bs_Eff_G; // η (GCV) ตาม BS 845-1 Siegert — ฐานเดียวกับการคิดค่าสูญเสียด้านล่าง
-  function siegertL1(o2, tg){ var co2c = R.co2max * (O2_AIR - o2) / O2_AIR; return co2c > 0 ? R.k * (tg - R.Ta) / co2c : NaN; }
+  function siegertL1(o2, tg){ var co2c = R.co2max * (O2_AIR - o2) / O2_AIR; return co2c > 0 ? R.k * (tg - R.Ta) * (R.bs_f45 > 0 ? R.bs_f45 : 1) / co2c : NaN; }
   function siegertL2(tg){ return R.hhv > 0 ? R.Water_Pct * (2488 + 2.1 * tg - 4.2 * R.Ta) / (R.hhv * 1000) : NaN; }
   function add(m, dEta, etaBase){
     var etaB = (etaBase > 0) ? etaBase : eta0;  // [แก้ไข 3 ต.ค. 2569 audit] ฐาน η ของมาตรการ (มาตรการที่ทำต่อจากอีกมาตรการเริ่มจาก η หลังมาตรการก่อนหน้า)
@@ -2340,7 +2364,7 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
     set('tbfRad','points',vb(400,86,24,ok?W(rad):3));
     tx('tbfEta',ok?'η = '+eta.toFixed(1)+'%':'η = —');
     tx('tbfSteamV',f(eta));tx('tbfGasV',f(gas));tx('tbfRadV',f(rad));
-    var oil=ok&&R.isOilMode;tx('tbfGasD',ok?('L1 '+R.bs_L1.toFixed(1)+' · L2+X '+(R.bs_L2+lx).toFixed(1)+' · L3 '+R.bs_L3.toFixed(1)+' %'):'');
+    var oil=ok&&R.isOilMode;tx('tbfGasD',ok?('L1 '+R.bs_L1.toFixed(1)+' · L2+X '+(R.bs_L2+lx).toFixed(1)+' · L3 '+R.bs_L3.toFixed(1)+' %'+(R.bs_Luc>0?' · C '+R.bs_Luc.toFixed(1)+' %':'')):'');
     var sl=document.querySelector('#tbfSvg text[x="510"][y="108"]'),fw=document.querySelector('#tbfSvg text[x="90"][y="222"]');
     if(sl)sl.textContent=oil?'Hot oil out':'Steam';if(fw)fw.textContent=oil?'Oil return':'Feedwater';
   }
@@ -2349,5 +2373,6 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(hook,0);});else setTimeout(hook,0);
 })();
 </script>
+<script>/* [ชุด 34] EN ของข้อความใหม่: คาร์บอนในเถ้าใช้ครบสามมาตรฐาน */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"คาร์บอนในเถ้า/กาก":"Carbon in ash/residue","% คาร์บอนที่ไม่เผาไหม้ในเถ้าหนัก/เถ้าลอย จากผลแล็ป LOI — ถ่านหินตะกรับ 5–25 %, ชีวมวล 3–15 % · ใช้กับทั้งสามมาตรฐาน (ต้องมีเถ้าในเชื้อเพลิง) ค่าความร้อนคาร์บอน 33,727 kJ/kg ตาม ASME PTC 4 · ความชื้นอากาศของ ASME ใช้ RH จากช่อง Tramp air":"% unburned carbon in bottom/fly ash from a lab LOI test — grate coal 5–25 %, biomass 3–15 % · used in all three standards (the fuel must contain ash) · carbon heating value 33,727 kJ/kg per ASME PTC 4 · ASME air moisture uses the RH of the Tramp air field","4. คาร์บอนไม่เผาไหม้ในเถ้า (Q":"4. Unburned carbon in ash (Q"});</script>
 </body>
 </html>

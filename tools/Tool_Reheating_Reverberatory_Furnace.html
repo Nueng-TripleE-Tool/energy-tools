@@ -248,12 +248,14 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 </div>
 <!-- ระยะ 2-12: เครื่องยนต์กลาง Triple E -->
-<script src="../lib/te-core.js?v=20261208f"></script>
+<script src="../lib/te-core.js?v=20261231f"></script>
 <script>
 /* ระยะ 2-12: ฟิสิกส์เตาย้ายเข้า te-core — TE.FURN (ห้ามแก้ตัวเลขในหน้านี้) */
 /* [แก้ไข 6 ธ.ค. 2569] วัสดุที่มีความร้อนปฏิกิริยา/CO₂ จากวัตถุดิบ (ปูนขาว · ปูนเม็ด · วัตถุดิบแก้ว) อยู่ในการ์ด Pro เท่านั้น — เครื่องมือนี้ไม่มีช่องคิด CO₂ จากวัตถุดิบ จึงไม่แสดง (ไฟล์งานเดิมไม่มีวัสดุเหล่านี้) */
 function FREE_FUEL_OK(k){return k!=='coke';}
 function FREE_MAT_OK(k,m){return !((m&&(+m.q_rxn>0||+m.co2>0)));}
+/* [ชุด 34] เปิดสวิตช์ของ TE.FURN ตาม Pro ชุด 33: ความร้อนจำเพาะเฉลี่ยของก๊าซไอเสียจากสมการ Shomate (NIST) · ช่องที่กรอก 0 คือ 0 · อากาศตามทฤษฎีวิธีโมล · ไลบรารีรุ่นก่อนไม่มีสวิตช์ → F33 = false ใช้แบบเดิม */
+var F33=!!(TE.FURN.f33&&TE.FURN.f33(true));
 var FUELS=TE.FURN.FUELS,MATERIALS=TE.FURN.MATERIALS,lhvFromHHV=TE.FURN.lhvFromHHV,availableHeat=TE.FURN.availableHeat,solvePH=TE.FURN.solvePH;
 </script>
 <script>
@@ -443,16 +445,20 @@ function buildLossCards(){
     
     F('charge_pctMelt','สัดส่วนหลอมเหลว','% (0 ถ้าไม่หลอม)',0)+F('charge_moist','ความชื้นชิ้นงาน','%',0)+F('charge_q_rxn','ความร้อนปฏิกิริยา','kJ/kg (+ดูดความร้อน)',0)+'<div class="field" style="grid-column:1/-1"><div id="charge_matsrc" style="font-size:.78rem;color:#475569;line-height:1.5"></div></div>');
   h+=lossCardHTML('fixture',F('fixture_m','มวลเข้า-ออกเตา','kg/h',0)+F('fixture_cp','cp','kJ/kg·K',0.5)+F('fixture_t_in','อุณหภูมิเข้า','°C',30)+F('fixture_t_out','อุณหภูมิออก','°C',400));
-  h+=lossCardHTML('wall',F('wall_A','พื้นที่ผิว','m²',150)+F('wall_ts','อุณหภูมิผิวเฉลี่ย','°C',85)+F('wall_ta','อุณหภูมิแวดล้อม <span style="color:var(--teal)">⚡ จาก T_amb</span>','°C',30)+F('wall_eps','emissivity','-',0.85)+F('wall_wind','ความเร็วลม','m/s',0.5));
+  h+=lossCardHTML('wall',F('wall_A','พื้นที่ผิว','m²',150)+F('wall_ts','อุณหภูมิผิวเฉลี่ย','°C',85)+F('wall_ta','อุณหภูมิแวดล้อม <span style="color:var(--teal)">⚡ จาก T_amb</span>','°C',30)+F('wall_eps','emissivity','-',0.85)+F('wall_wind','ความเร็วลม','m/s',0.5)+
+    '<div class="field f33n" style="grid-column:1/-1"><div style="font-size:.78rem;color:#475569;line-height:1.5">วิธีของการ์ด (ค่าแนวทาง ไม่มีแหล่งอ้างอิงระบุ): สัมประสิทธิ์การพา h = 1.31·ΔT^⅓ W/m²·K · ตัวคูณลม [(0.348 + v)/0.348]^0.55</div></div>');   /* [ชุด 33 F5] ข้อ 7 */
   h+=lossCardHTML('opening',
     `<div class="field"><label>รูปทรง</label><select id="opening_shape"><option value="rect">สี่เหลี่ยม</option><option value="circle">วงกลม</option></select></div>`+
     F('opening_dim1','กว้าง / เส้นผ่านศูนย์กลาง','m',1.2)+F('opening_dim2','สูง (กรณีสี่เหลี่ยม)','m',0.5)+F('opening_thick','ความหนาผนัง','m',0.35)+
-    F('opening_t_in','อุณหภูมิภายในเตา','°C',1200)+F('opening_pctOpen','% เวลาที่เปิด','%',15)+F('opening_count','จำนวนช่อง','ช่อง',2));
+    F('opening_t_in','อุณหภูมิภายในเตา','°C',1200)+F('opening_pctOpen','% เวลาที่เปิด','%',15)+F('opening_count','จำนวนช่อง','ช่อง',2)+
+    '<div class="field f33n" style="grid-column:1/-1"><div style="font-size:.78rem;color:#475569;line-height:1.5">วิธีของการ์ด (ค่าแนวทาง): view factor ของช่องเปิดผนังหนา F = X/(X + 0.9) โดย X = ขนาดช่อง ÷ ความหนาผนัง — สูตรประมาณเทียบกราฟ</div></div>');   /* [ชุด 33 F5] ข้อ 7 */
   h+=lossCardHTML('cooling',F('cooling_flow','อัตราการไหลน้ำ','m³/h',0)+F('cooling_dt','ΔT น้ำ (ออก−เข้า)','°C',6));
   h+=lossCardHTML('atmosphere',
     `<div class="field"><label>ชนิดก๊าซ</label><select id="atmosphere_gas"><option value="n2">N₂</option><option value="air">อากาศ</option><option value="h2">H₂</option><option value="ar">Ar</option><option value="co2">CO₂</option></select></div>`+
-    F('atmosphere_flow','อัตราการไหล','Nm³/h',0)+F('atmosphere_t_in','อุณหภูมิเข้า','°C',30)+F('atmosphere_t_out','อุณหภูมิออก','°C',800));
-  h+=lossCardHTML('leakage',F('leakage_m','อัตราก๊าซรั่ว','kg/h',0)+F('leakage_t','อุณหภูมิก๊าซ','°C',1000));
+    F('atmosphere_flow','อัตราการไหล','Nm³/h',0)+F('atmosphere_t_in','อุณหภูมิเข้า','°C',30)+F('atmosphere_t_out','อุณหภูมิออก','°C',800)+
+    '<div class="field f33n" style="grid-column:1/-1"><div style="font-size:.78rem;color:#475569;line-height:1.5">ค่าแนวทางของการ์ด (ไม่มีแหล่งอ้างอิงระบุ): ความร้อนจำเพาะเชิงปริมาตร N₂ 1.30 · อากาศ 1.30 · H₂ 1.29 · Ar 0.93 · CO₂ 1.86 kJ/Nm³·K</div></div>');   /* [ชุด 33 F5] ข้อ 7 */
+  h+=lossCardHTML('leakage',F('leakage_m','อัตราก๊าซรั่ว','kg/h',0)+F('leakage_t','อุณหภูมิก๊าซ','°C',1000)+
+    '<div class="field f33n" style="grid-column:1/-1"><div style="font-size:.78rem;color:#475569;line-height:1.5">ค่าแนวทางของการ์ด (ไม่มีแหล่งอ้างอิงระบุ): ความร้อนจำเพาะเฉลี่ยของก๊าซร้อนที่รั่ว c = 1.05 + 1.1×10⁻⁴·T kJ/kg·K</div></div>');   /* [ชุด 33 F5] ข้อ 7 */
   h+=lossCardHTML('other',F('other_kW','ความร้อน','kW',0));
   $('lossCards').innerHTML=h;
   ['charge'].forEach(k=>{$(k+'_on').checked=true;toggleLoss(k);});
@@ -476,11 +482,12 @@ function collectUI(){
     fuel:readFuel(),o2d:+$('o2d').value,t_flue:+$('t_flue').value,t_air:+$('t_air').value,t_amb:+$('t_amb').value,humid:+$('humid').value,
     losses:{}};
   const g=id=>+($(id)?.value??0);
+  const gb=id=>{const e=$(id);return (F33&&e&&String(e.value).trim()==='')?'':+(e?.value??0);};   /* [ชุด 33 F5b] ข้อ 4: เว้นว่าง = '' (ใช้ค่าเริ่มต้น 0.5 / 1) · กรอก 0 คือ 0 */
   inp.losses.charge={on:$('charge_on').checked,mat:$('charge_mat').value,m:g('charge_m'),t_in:g('charge_t_in'),t_out:g('charge_t_out'),
     cps:g('charge_cps'),cpl:g('charge_cpl'),tmelt:g('charge_tmelt'),lf:g('charge_lf'),pctMelt:g('charge_pctMelt'),moist:g('charge_moist'),q_rxn:g('charge_q_rxn')};
-  inp.losses.fixture={on:$('fixture_on').checked,m:g('fixture_m'),cp:g('fixture_cp'),t_in:g('fixture_t_in'),t_out:g('fixture_t_out')};
+  inp.losses.fixture={on:$('fixture_on').checked,m:g('fixture_m'),cp:gb('fixture_cp'),t_in:g('fixture_t_in'),t_out:g('fixture_t_out')};
   inp.losses.wall={on:$('wall_on').checked,A:g('wall_A'),ts:g('wall_ts'),ta:g('wall_ta'),eps:g('wall_eps'),wind:g('wall_wind')};
-  inp.losses.opening={on:$('opening_on').checked,shape:$('opening_shape').value,dim1:g('opening_dim1'),dim2:g('opening_dim2'),thick:g('opening_thick'),t_in:g('opening_t_in'),pctOpen:g('opening_pctOpen'),count:g('opening_count')};
+  inp.losses.opening={on:$('opening_on').checked,shape:$('opening_shape').value,dim1:g('opening_dim1'),dim2:g('opening_dim2'),thick:g('opening_thick'),t_in:g('opening_t_in'),pctOpen:g('opening_pctOpen'),count:gb('opening_count')};
   inp.losses.cooling={on:$('cooling_on').checked,flow:g('cooling_flow'),dt:g('cooling_dt')};
   inp.losses.atmosphere={on:$('atmosphere_on').checked,gas:$('atmosphere_gas').value,flow:g('atmosphere_flow'),t_in:g('atmosphere_t_in'),t_out:g('atmosphere_t_out')};
   inp.losses.leakage={on:$('leakage_on').checked,m:g('leakage_m'),t:g('leakage_t')};
@@ -613,7 +620,7 @@ function renderResults(R){
    <div class="formula-note">Stoich. air A₀ = ${f(R.ah.A0,3)} kg/kg · λ = ${f(R.ah.lam,3)} · อากาศจริง = ${f(R.ah.mAir,3)} kg/kg<br>
    L_dry = ${f(R.ah.Ldry,0)} kJ/kg · L_moist(เผาไหม้+เชื้อเพลิง) = ${f(R.ah.LmoistComb,0)} kJ/kg · L_moist(อากาศ) = ${f(R.ah.LmoistAir,0)} kJ/kg · เครดิตอุ่นอากาศ = ${f(R.ah.Qpre,0)} kJ/kg<br>
    Available Heat = (HHV − L_dry − L_moist + Q_preheat)/HHV = ${f(R.ah.AH_HHV*100,2)} % (HHV) · Gross = ΣQ / AH = ${f(R.Qnet,0)} / ${f(R.ah.AH_HHV,4)} = ${f(R.grossHHV,0)} kW</div>
-   <div class="note">⚠️ cp เฉลี่ยของก๊าซใช้การประมาณเชิงเส้น (คลาดเคลื่อน ~1–2%) · View factor ช่องเปิดใช้สูตรประมาณ F = X/(X+0.9), X = D/ความหนาผนัง (เทียบเคียงกราฟตามแนวทางของ U.S. DOE) · ฐาน HHV ตามแนวทางของ U.S. DOE — สลับแสดงผล LHV ได้ที่แท็บแรก · CO₂ ใช้ EF ที่ผู้ใช้กำหนด (แนะนำ EF ไทย สผ./TGO; ชีวมวลรายงาน biogenic แยก)</div>`;
+   <div class="note">⚠️ ${F33?'cp เฉลี่ยของก๊าซไอเสีย (CO₂ · H₂O · N₂ · O₂ · SO₂) คิดจากสมการ Shomate ของ NIST Chemistry WebBook · cp ของอากาศอุ่นใช้ค่าประมาณเชิงเส้น':'cp เฉลี่ยของก๊าซใช้การประมาณเชิงเส้น (คลาดเคลื่อน ~1–2%)'} · View factor ช่องเปิดใช้สูตรประมาณ F = X/(X+0.9), X = D/ความหนาผนัง (เทียบเคียงกราฟตามแนวทางของ U.S. DOE) · ฐาน HHV ตามแนวทางของ U.S. DOE — สลับแสดงผล LHV ได้ที่แท็บแรก · CO₂ ใช้ EF ที่ผู้ใช้กำหนด (แนะนำ EF ไทย สผ./TGO; ชีวมวลรายงาน biogenic แยก)</div>`;
 }
 // ===== Audit KPI + Benchmark + กราฟ η vs %O₂ (จาก engine Available Heat จริง) =====
 const BENCH={
@@ -758,6 +765,30 @@ function sankeySVG(R){
 <script>
 /* ============================ COMPARE / REPORT / JSON ============================ */
 function solveAll(){saveActive();return scenarios.map(s=>({scen:s,R:solvePH(s.inputs||collectUI())}));}
+/* [ชุด 33 F5 · 30 ธ.ค. 2569] ข้อ 2: ผลประหยัดพลังงานระหว่างกรณีต้องลบกันบนฐานค่าความร้อนเดียวกัน
+   เดิม base.GJyr − R.GJyr ตรง ๆ: กรณีฐานเลือก HHV แต่มาตรการเลือก LHV (หรือกลับกัน) ได้ผลประหยัดหลอกเท่าส่วนต่าง HHV/LHV (ก๊าซธรรมชาติราว 10 %)
+   ใหม่: แปลงพลังงานของมาตรการเป็นฐานของกรณีฐานก่อนลบ (ใช้ grossHHV / grossLHV ที่คิดไว้แล้ว) · ฐานของ EF (GJ ที่ส่ง TE_ECM) ทำแบบเดียวกัน
+   เงิน (฿) = พลังงานตามฐานของแต่ละกรณี × ราคา ฿/GJ ของกรณีนั้น ไม่ขึ้นกับฐานถ้าราคากรอกตรงฐาน
+   · ราคาของมาตรการเป็นตัวเลขเดียวกับกรณีฐานทั้งที่ฐานต่างกัน = ราคายังเป็นของฐานกรณีฐาน → ค่าใช้จ่ายของมาตรการ = พลังงานบนฐานของกรณีฐาน × ราคานั้น (ไม่เกิดผลประหยัดหลอก)
+   · ราคาต่างจากกรณีฐาน = ถือว่ากรอกตามฐานของมาตรการแล้ว ใช้ค่าใช้จ่ายเดิมของมาตรการ · ทั้งสองกรณีบอกบนจอและในรายงาน */
+function TT(th,en){return (window.TE_I18N&&TE_I18N.lang==='en')?en:th;}
+function furOnBase(base,R){
+  var o={GJ:R.GJyr,GJEF:R.GJyrEF,cost:R.fuelCost,samePrice:false,diff:false,diffEF:false,b:base.basis||'HHV',r:R.basis||'HHV',ratio:null};
+  if(base.elec||R.elec||!(R.grossHHV>0)||!(R.grossLHV>0))return o;
+  var hr=+R.hr||0,be=base.efBasis||'NCV';
+  if(o.b!==o.r){o.diff=true;o.GJ=(o.b==='HHV'?R.grossHHV:R.grossLHV)*3.6e-3*hr;o.ratio=Math.abs(R.grossHHV/R.grossLHV-1)*100;
+    o.samePrice=(+R.c_fuel===+base.c_fuel);if(o.samePrice)o.cost=o.GJ*(+R.c_fuel||0);}
+  if(be!==(R.efBasis||'NCV')){o.diffEF=true;o.GJEF=(be==='GCV'?R.grossHHV:R.grossLHV)*3.6e-3*hr;}
+  return o;}
+function furBasisNote(all){
+  var base=all[0].R,h='';
+  all.slice(1).forEach(function(a){var c=furOnBase(base,a.R);if(!c.diff)return;
+    h+='<div class="note f33-basis" style="margin-top:6px">⚠️ '+TT('“'+a.scen.name+'” เลือกฐานค่าความร้อน '+c.r+' ต่างจากกรณีฐาน ('+c.b+') — พลังงานของกรณีนี้แสดงและคิดผลประหยัดบนฐาน '+c.b+' ('+fmt(c.GJ,0)+' GJ/ปี)',
+      '“'+a.scen.name+'” uses the '+c.r+' heating-value basis, unlike the baseline ('+c.b+') — its energy is shown and its saving worked out on the '+c.b+' basis ('+fmt(c.GJ,0)+' GJ/yr)')+
+      (c.samePrice?TT(' · ราคาของกรณีนี้เป็นตัวเลขเดียวกับกรณีฐาน ('+fmt(+base.c_fuel,2)+' ฿/GJ) จึงถือเป็นราคาฐาน '+c.b+' และคิดค่าใช้จ่ายจากพลังงานฐาน '+c.b+' × ราคานี้ — ถ้าเป็นราคาฐาน '+c.r+' จริง ให้เลือกฐานของสองกรณีให้ตรงกัน',
+        ' · its price is the same figure as the baseline ('+fmt(+base.c_fuel,2)+' THB/GJ), so it is taken as a '+c.b+'-basis price and the cost is the '+c.b+'-basis energy × this price — if it really is a '+c.r+'-basis price, set both cases to the same basis')
+       :TT(' · ค่าใช้จ่ายคิดจากราคา '+fmt(+a.R.c_fuel,2)+' ฿/GJ ของกรณีนี้ ซึ่งต้องเป็นราคาฐาน '+c.r,' · cost uses this case\'s price of '+fmt(+a.R.c_fuel,2)+' THB/GJ, which must be a '+c.r+'-basis price'))+'</div>';});
+  return h;}
 function compareTableHTML(all){
   const base=all[0].R;const f=fmt;
   let head='<tr><th style="min-width:190px">รายการ</th>';
@@ -775,9 +806,9 @@ function compareTableHTML(all){
   const rhoAll=all.map(a=>furnRho(a.scen.inputs)), hasL=rhoAll.every(v=>v);
   const rowL=(label,fn,d,unit)=>{let r=`<tr><td>${label} <span style="color:#8fa1b3;font-size:11px">(${unit})</span></td>`;all.forEach((a,i)=>r+=`<td>${f(fn(a.R,rhoAll[i]),d)}</td>`);return r+'</tr>';};
   if(hasL){ html+=rowL('อัตราใช้เชื้อเพลิง (ลิตร)',(R,rh)=>R.fuelKgH/rh,1,'L/h'); html+=rowL('เชื้อเพลิงต่อปี',(R,rh)=>R.fuelKgH/rh*R.hr,0,'L/ปี'); }
-  html+=row('พลังงานต่อปี',R=>R.GJyr,0,'GJ/ปี');
+  html+=row('พลังงานต่อปี',R=>R===base?R.GJyr:furOnBase(base,R).GJ,0,'GJ/ปี');   /* [ชุด 33 F5] ข้อ 2: แสดงบนฐานของกรณีฐาน */
   html+='<tr class="sect"><td colspan="'+(all.length+1)+'">ค่าใช้จ่ายและ CO₂</td></tr>';
-  html+=row('ค่าเชื้อเพลิง',R=>R.fuelCost,0,'฿/ปี');
+  html+=row('ค่าเชื้อเพลิง',R=>R===base?R.fuelCost:furOnBase(base,R).cost,0,'฿/ปี');
   html+=row('CO₂e',R=>R.CO2,1,'tCO₂e/ปี');   /* [แก้ไข 18 พ.ย. 2569] #366 EF รวม CH₄ + N₂O */
   html+='<tr class="sect"><td colspan="'+(all.length+1)+'">ผลประหยัดเทียบกรณีฐาน</td></tr>';
   const srow=(label,get,d=0)=>{
@@ -786,23 +817,23 @@ function compareTableHTML(all){
       const v=get(base)-get(a.R);
       r+=`<td class="${v>0?'pos':(v<0?'neg':'')}">${f(v,d)}</td>`;});
     return r+'</tr>';};
-  html+=srow('ประหยัดพลังงาน (GJ/ปี)',R=>R.GJyr,0);
+  html+=srow('ประหยัดพลังงาน (GJ/ปี)',R=>R===base?base.GJyr:furOnBase(base,R).GJ,0);   /* [ชุด 33 F5] ข้อ 2 */
   if(hasL){ let rL='<tr><td>ประหยัดเชื้อเพลิง (L/ปี)</td>'; all.forEach((a,i)=>{ if(i===0){rL+='<td>—</td>';return;} const v=base.fuelKgH/rhoAll[0]*base.hr-a.R.fuelKgH/rhoAll[i]*a.R.hr; rL+=`<td class="${v>0?'pos':(v<0?'neg':'')}">${f(v,0)}</td>`; }); html+=rL+'</tr>'; } /* [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A3] */
-  html+=srow('ประหยัดค่าเชื้อเพลิง (฿/ปี)',R=>R.fuelCost,0);
+  html+=srow('ประหยัดค่าเชื้อเพลิง (฿/ปี)',R=>R===base?R.fuelCost:furOnBase(base,R).cost,0);
   html+=srow('ลด CO₂e (tCO₂e/ปี)',R=>R.CO2,1);
   let r1='<tr><td>% ประหยัดพลังงาน</td>';
   all.forEach((a,i)=>{if(i===0){r1+='<td>—</td>';return;}
-    const v=(base.GJyr-a.R.GJyr)/base.GJyr*100;
+    const v=(base.GJyr-furOnBase(base,a.R).GJ)/base.GJyr*100;   /* [ชุด 33 F5] ข้อ 2 */
     r1+=`<td class="${v>0?'pos':'neg'}">${f(v,2)} %</td>`;});
   html+=r1+'</tr>';
   let r2='<tr><td>เงินลงทุน (฿)</td>';
   all.forEach((a,i)=>{r2+=`<td>${i===0?'—':f(a.scen.invest||0,0)}</td>`;});html+=r2+'</tr>';
   let r3='<tr><td>ระยะเวลาคืนทุนอย่างง่าย (ปี)</td>';
   all.forEach((a,i)=>{if(i===0){r3+='<td>—</td>';return;}
-    const sav=base.fuelCost-a.R.fuelCost;
+    const sav=base.fuelCost-furOnBase(base,a.R).cost;
     const pb=(a.scen.invest>0&&sav>0)?a.scen.invest/sav:null;
     r3+=`<td>${pb!=null?f(pb,2):'—'}</td>`;});
-  html+=r3+'</tr></table>';
+  html+=r3+'</tr></table>'+furBasisNote(all);   /* [ชุด 33 F5] ข้อ 2 */
   return html;
 }
 function renderCompare(){
@@ -834,7 +865,7 @@ function inputTableHTML(inp){
   const L=inp.losses;
   if(L.charge.on)add('Charge',`${f(L.charge.m,0)} kg/h · ${f(L.charge.t_in,0)}→${f(L.charge.t_out,0)} °C`,'');
   if(L.wall.on)add('Wall',`${f(L.wall.A,0)} m² · ผิว ${f(L.wall.ts,0)} °C`,'');
-  if(L.opening.on)add('Opening',`${L.opening.count} ช่อง · เปิด ${f(L.opening.pctOpen,0)} % เวลา · ใน ${f(L.opening.t_in,0)} °C`,'');
+  if(L.opening.on)add('Opening',`${(F33&&(L.opening.count===''||L.opening.count==null))?1:L.opening.count} ช่อง · เปิด ${f(L.opening.pctOpen,0)} % เวลา · ใน ${f(L.opening.t_in,0)} °C`,'');
   if(L.cooling.on&&L.cooling.flow>0)add('Cooling',`${f(L.cooling.flow,1)} m³/h · ΔT ${f(L.cooling.dt,1)} °C`,'');
   if(L.fixture.on&&L.fixture.m>0)add('Fixture',`${f(L.fixture.m,0)} kg/h`,'');
   if(L.atmosphere.on&&L.atmosphere.flow>0)add('Atmosphere',`${f(L.atmosphere.flow,0)} Nm³/h`,'');
@@ -855,14 +886,14 @@ function renderReport(){
    กรณีฐานมี Gross Heat Input ${f(base.grossHHV,0)} kW (ฐาน HHV) ใช้เชื้อเพลิง ${f(base.fuelKgH,1)} kg/h
    คิดเป็นพลังงาน ${f(base.GJyr,0)} GJ/ปี ค่าเชื้อเพลิง ${f(base.fuelCost,0)} บาท/ปี
    Available Heat ${f(base.ah.AH_HHV*100,1)}% (HHV) ประสิทธิภาพเตา ${f(base.effGross,1)}%
-   และปล่อย CO₂ ${f(base.CO2,0)} tCO₂/ปี</p>`;
+และปล่อย CO₂e ${f(base.CO2,0)} tCO₂e/ปี</p>`;
   if(all.length>1){
-    html+='<table class="cmp-tbl"><tr><th>มาตรการ</th><th>ประหยัดพลังงาน<br>(GJ/ปี)</th><th>ผลประหยัด<br>(บาท/ปี)</th><th>เงินลงทุน<br>(บาท)</th><th>คืนทุน<br>(ปี)</th><th>ลด CO₂<br>(tCO₂/ปี)</th></tr>';
+    html+='<table class="cmp-tbl"><tr><th>มาตรการ</th><th>ประหยัดพลังงาน<br>(GJ/ปี)</th><th>ผลประหยัด<br>(บาท/ปี)</th><th>เงินลงทุน<br>(บาท)</th><th>คืนทุน<br>(ปี)</th><th>ลด CO₂e<br>(tCO₂e/ปี)</th></tr>';
     all.slice(1).forEach(a=>{
-      const sav=base.fuelCost-a.R.fuelCost;
+      const sav=base.fuelCost-furOnBase(base,a.R).cost;
       const pb=(a.scen.invest>0&&sav>0)?a.scen.invest/sav:null;
-      html+=`<tr><td>${a.scen.name}</td><td>${f(base.GJyr-a.R.GJyr,0)}</td><td class="${sav>0?'pos':'neg'}">${f(sav,0)}</td><td>${f(a.scen.invest||0,0)}</td><td>${pb!=null?f(pb,2):'—'}</td><td>${f(base.CO2-a.R.CO2,1)}</td></tr>`;});
-    html+='</table>';
+      html+=`<tr><td>${a.scen.name}</td><td>${f(base.GJyr-furOnBase(base,a.R).GJ,0)}</td><td class="${sav>0?'pos':'neg'}">${f(sav,0)}</td><td>${f(a.scen.invest||0,0)}</td><td>${pb!=null?f(pb,2):'—'}</td><td>${f(base.CO2-a.R.CO2,1)}</td></tr>`;});
+    html+='</table>'+furBasisNote(all);   /* [ชุด 33 F5] ข้อ 2 */
   }
   html+=`<div class="section-title">2. ข้อมูลป้อนเข้ากรณีฐาน</div>`+inputTableHTML(all[0].scen.inputs);
   html+=`<div class="section-title">3. สมดุลพลังงานกรณีฐาน</div>`;
@@ -879,7 +910,7 @@ function renderReport(){
    • วิธีคำนวณตามแนวทาง Process Heating Assessment ของ U.S. DOE/ORNL: Gross Heat Input = Σ(ความร้อนใช้ประโยชน์ + ความสูญเสียในเตา) / Available Heat<br>
    • Available Heat คำนวณจากองค์ประกอบเชื้อเพลิง, O₂ ในก๊าซไอเสีย (Excess Air จากสมดุลมวลก๊าซไอเสียแห้ง), อุณหภูมิก๊าซไอเสีย และเครดิตอุ่นอากาศเผาไหม้ — อุณหภูมิอ้างอิง 25°C<br>
    • ฐาน HHV ตามแนวทางของ U.S. DOE — แปลงเทียบผลตรวจวัดฐาน LHV ด้วย η_LHV = η_HHV × (HHV/LHV)<br>
-   • cp เฉลี่ยก๊าซไอเสียใช้การประมาณเชิงเส้น (±1–2%) · View factor ช่องเปิดใช้สูตรประมาณเทียบกราฟตามแนวทางของ U.S. DOE · สัมประสิทธิ์พาความร้อนผนัง h = 1.31ΔT^⅓ พร้อมแฟกเตอร์ลม<br>
+   • ${F33?'cp เฉลี่ยของก๊าซไอเสีย (CO₂ · H₂O · N₂ · O₂ · SO₂) คิดจากสมการ Shomate ของ NIST Chemistry WebBook · cp ของอากาศอุ่นและก๊าซร้อนรั่วใช้ค่าประมาณเชิงเส้น':'cp เฉลี่ยก๊าซไอเสียใช้การประมาณเชิงเส้น (±1–2%)'} · View factor ช่องเปิดใช้สูตรประมาณเทียบกราฟตามแนวทางของ U.S. DOE · สัมประสิทธิ์พาความร้อนผนัง h = 1.31ΔT^⅓ พร้อมแฟกเตอร์ลม<br>
    • CO₂ ใช้ emission factor ที่ผู้ประเมินกำหนด (แนะนำ EF ของ สผ./TGO ปีล่าสุด; เชื้อเพลิงชีวมวลรายงาน biogenic CO₂ แยก) — ไม่ใช้ค่า eGRID สหรัฐฯ<br>
    • เครื่องมือนี้พัฒนาโดย Triple E Technology เพื่องานประเมินเบื้องต้นภาคสนาม ควรทวนสอบด้วยการตรวจวัดจริงก่อนตัดสินใจลงทุน</p>
    <div class="te-srcnote" style="font-size:11px;line-height:1.5;color:#7b8794;margin-top:8px">หมายเหตุแหล่งอ้างอิงของวิธีคำนวณ: U.S. DOE/ORNL — Process Heating Assessment (PHAST) ของโปรแกรม MEASUR: วิธีคำนวณ Gross Heat Input / Available Heat · ฐาน HHV · กราฟ view factor ของช่องเปิด</div>`; /* [แก้ไข 27 พ.ย. 2569] #1741 ชุด 30: ชื่อโปรแกรมอยู่ในหมายเหตุแหล่งอ้างอิงนี้เท่านั้น */
@@ -1573,6 +1604,7 @@ if(window.TE_I18N)TE_I18N.set({
 [/^(\s*)นำเข้าแล้ว: (.*) → คำนวณใหม่(\s*)$/,"$1Imported: $2 → recalculated$3"],
 [/^(\s*)โหลดงานสำเร็จ: (\d+) scenario(\s*)$/,"$1Job loaded: $2 scenario(s)$3"],
 [/^(\s*)⚠️\s+cp\s+เฉลี่ยของก๊าซใช้การประมาณเชิงเส้น\s+\(คลาดเคลื่อน\s+\~(-?\d[\d,]*\.?\d*)–(-?\d[\d,]*\.?\d*)%\)\s+·\s+View\s+factor\s+ช่องเปิดใช้สูตรประมาณ\s+F\s+=\s+X\/\(X\+(-?\d[\d,]*\.?\d*)\),\s+X\s+=\s+D\/ความหนาผนัง\s+\(เทียบเคียงกราฟตามแนวทางของ\s+U\.S\.\s+DOE\)\s+·\s+ฐาน\s+HHV\s+ตามแนวทางของ\s+U\.S\.\s+DOE\s+—\s+สลับแสดงผล\s+LHV\s+ได้ที่แท็บแรก\s+·\s+CO₂\s+ใช้\s+EF\s+ที่ผู้ใช้กำหนด\s+\(แนะนำ\s+EF\s+ไทย\s+สผ\.\/TGO;\s+ชีวมวลรายงาน\s+biogenic\s+แยก\)(\s*)$/,"$1⚠️ Mean gas cp uses a linear approximation (error ~$2–$3%) · Opening view factor uses the approximation F = X/(X+$4), X = D/wall thickness (compared with the U.S. DOE reference curve) · HHV basis per the U.S. DOE approach — switch display to LHV on the first tab · CO₂ uses the user-defined EF (Thai ONEP/TGO EF recommended; biomass reported separately as biogenic)$5"],
+[/^(\s*)⚠️\s+cp\s+เฉลี่ยของก๊าซไอเสีย\s+\(CO₂\s+·\s+H₂O\s+·\s+N₂\s+·\s+O₂\s+·\s+SO₂\)\s+คิดจากสมการ\s+Shomate\s+ของ\s+NIST\s+Chemistry\s+WebBook\s+·\s+cp\s+ของอากาศอุ่นใช้ค่าประมาณเชิงเส้น\s+·\s+View\s+factor\s+ช่องเปิดใช้สูตรประมาณ\s+F\s+=\s+X\/\(X\+(-?\d[\d,]*\.?\d*)\),\s+X\s+=\s+D\/ความหนาผนัง\s+\(เทียบเคียงกราฟตามแนวทางของ\s+U\.S\.\s+DOE\)\s+·\s+ฐาน\s+HHV\s+ตามแนวทางของ\s+U\.S\.\s+DOE\s+—\s+สลับแสดงผล\s+LHV\s+ได้ที่แท็บแรก\s+·\s+CO₂\s+ใช้\s+EF\s+ที่ผู้ใช้กำหนด\s+\(แนะนำ\s+EF\s+ไทย\s+สผ\.\/TGO;\s+ชีวมวลรายงาน\s+biogenic\s+แยก\)(\s*)$/,"$1⚠️ Mean flue-gas cp (CO₂ · H₂O · N₂ · O₂ · SO₂) from the NIST Chemistry WebBook Shomate equation · preheated-air cp uses a linear approximation · Opening view factor uses the approximation F = X/(X+$2), X = D/wall thickness (compared with the U.S. DOE reference curve) · HHV basis per the U.S. DOE approach — switch display to LHV on the first tab · CO₂ uses the user-defined EF (Thai ONEP/TGO EF recommended; biomass reported separately as biogenic)$3"], /* [ชุด 33 F5b] */
 [/^(\s*)การประเมินสมดุลพลังงานเตาอุตสาหกรรมตามแนวทางของ\s+U\.S\.\s+DOE\/ORNL\s+กรณีฐานมี\s+Gross\s+Heat\s+Input\s+(-?\d[\d,]*\.?\d*)\s+kW\s+\(ฐาน\s+HHV\)\s+ใช้เชื้อเพลิง\s+(-?\d[\d,]*\.?\d*)\s+kg\/h\s+คิดเป็นพลังงาน\s+(-?\d[\d,]*\.?\d*)\s+GJ\/ปี\s+ค่าเชื้อเพลิง\s+(-?\d[\d,]*\.?\d*)\s+บาท\/ปี\s+Available\s+Heat\s+(-?\d[\d,]*\.?\d*)%\s+\(HHV\)\s+ประสิทธิภาพเตา\s+(-?\d[\d,]*\.?\d*)%\s+และปล่อย\s+CO₂\s+(-?\d[\d,]*\.?\d*)\s+tCO₂\/ปี(\s*)$/,"$1Industrial furnace energy balance assessed per the U.S. DOE/ORNL approach. Baseline: Gross Heat Input $2 kW (HHV basis), fuel $3 kg/h, energy $4 GJ/yr, fuel cost $5 THB/yr, Available Heat $6% (HHV), furnace efficiency $7%, CO₂ emissions $8 tCO₂/yr$9"],
 [/^(\s*)📌\s+EF\s+\(kgCO₂\/GJ\):\s+NG≈(-?\d[\d,]*\.?\d*)\s+•\s+น้ำมันเตา≈(-?\d[\d,]*\.?\d*)\s+•\s+ดีเซล≈(-?\d[\d,]*\.?\d*)\s+•\s+LPG≈(-?\d[\d,]*\.?\d*)\s+•\s+ถ่านหิน≈(-?\d[\d,]*\.?\d*)\s+•\s+ชีวมวล\s+=\s+biogenic\s+\(รายงานแยก,\s+ใช้\s+(-?\d[\d,]*\.?\d*)\s+ในบัญชี\s+fossil\)\s+—\s+ใช้\s+EF\s+ไทยของ\s+สผ\.\/TGO\s+ปีล่าสุด\s+·\s+Excess\s+Air\s+ประมาณจาก\s+EA\s+≈\s+O₂\/\((-?\d[\d,]*\.?\d*)−O₂\)\s+·\s+อุณหภูมิอ้างอิงสมดุล\s+(-?\d[\d,]*\.?\d*)°C\s+ตามนิยาม\s+HHV(\s*)$/,"$1📌 EF (kgCO₂/GJ): NG≈$2 • HFO≈$3 • diesel≈$4 • LPG≈$5 • coal≈$6 • biomass = biogenic (reported separately, $7 in the fossil inventory) — use the latest Thai ONEP/TGO EF · Excess Air estimated from EA ≈ O₂/($8−O₂) · balance reference temperature $9°C per HHV definition$10"],
 [/^(\s*)แต่ละปุ่มจะคัดลอก\s+"กรณีฐาน"\s+แล้วแก้เฉพาะตัวแปรของมาตรการนั้น\s+—\s+ผลประหยัดคำนวณจากสมดุล\s+Available\s+Heat\s+เต็มรูป\s+ไม่ใช่สูตรประมาณ\s+\(เช่น\s+กฎ\s+(-?\d[\d,]*\.?\d*)%\/(-?\d[\d,]*\.?\d*)%EA\)\s+·\s+ใส่เงินลงทุนที่แถบ\s+Scenario\s+เพื่อให้ระบบคิดระยะคืนทุน(\s*)$/,"$1Each button copies the \"baseline\" and edits only that measure's variables — savings come from the full Available Heat balance, not a rule of thumb (e.g. $2%/$3%EA) · Enter the investment in the Scenario bar to get the payback period$4"],
@@ -1580,6 +1612,7 @@ if(window.TE_I18N)TE_I18N.set({
 [/^(\s*)O₂\s+เป้าหมายหลังจูน\s+burner\s+\(%\s+dry\)\s+—\s+เตาก๊าซที่มี\s+ratio\s+control\s+(-?\d[\d,]*\.?\d*)–(-?\d[\d,]*\.?\d*)\s+%,\s+น้ำมันเตา\s+(-?\d[\d,]*\.?\d*)–(-?\d[\d,]*\.?\d*)\s+%,\s+เตาที่ประตูเปิดบ่อยอาจทำได้เพียง\s+(-?\d[\d,]*\.?\d*)–(-?\d[\d,]*\.?\d*)\s+%\s+·\s+ที่มา:\s+ค่าที่ผู้ผลิต\s+burner\s+แนะนำ\/ผลทดลองจูน(\s*)$/,"$1Target O₂ after burner tuning (% dry) — gas furnaces with ratio control $2–$3 %, HFO $4–$5 %, furnaces with frequent door openings may only reach $6–$7 % · Source: burner maker recommendation/tuning test results$8"],
 [/^(\s*)ประสิทธิผล\s+recuperator\s+เป้าหมาย\s+=\s+\(T_air,out\s+−\s+T_amb\)\/\(T_flue\s+−\s+T_amb\)\s+—\s+แบบ\s+radiation\/convective\s+ทั่วไป\s+(-?\d[\d,]*\.?\d*)–(-?\d[\d,]*\.?\d*)\s+%,\s+regenerative\s+burner\s+(-?\d[\d,]*\.?\d*)–(-?\d[\d,]*\.?\d*)\s+%\s+·\s+ที่มา:\s+ใบเสนอราคาผู้ผลิต(\s*)$/,"$1Target recuperator effectiveness = (T_air,out − T_amb)/(T_flue − T_amb) — typical radiation/convective $2–$3 %, regenerative burner $4–$5 % · Source: supplier quotation$6"],
 [/^(\s*)•\s+cp\s+เฉลี่ยก๊าซไอเสียใช้การประมาณเชิงเส้น\s+\(±(-?\d[\d,]*\.?\d*)–(-?\d[\d,]*\.?\d*)%\)\s+·\s+View\s+factor\s+ช่องเปิดใช้สูตรประมาณเทียบกราฟตามแนวทางของ\s+U\.S\.\s+DOE\s+·\s+สัมประสิทธิ์พาความร้อนผนัง\s+h\s+=\s+(-?\d[\d,]*\.?\d*)ΔT\^⅓\s+พร้อมแฟกเตอร์ลม(\s*)$/,"$1• Mean flue-gas cp uses a linear approximation (±$2–$3%) · Opening view factor uses an approximation vs the U.S. DOE reference curve · Wall convection coefficient h = $4ΔT^⅓ with a wind factor$5"],
+[/^(\s*)•\s+cp\s+เฉลี่ยของก๊าซไอเสีย\s+\(CO₂\s+·\s+H₂O\s+·\s+N₂\s+·\s+O₂\s+·\s+SO₂\)\s+คิดจากสมการ\s+Shomate\s+ของ\s+NIST\s+Chemistry\s+WebBook\s+·\s+cp\s+ของอากาศอุ่นและก๊าซร้อนรั่วใช้ค่าประมาณเชิงเส้น\s+·\s+View\s+factor\s+ช่องเปิดใช้สูตรประมาณเทียบกราฟตามแนวทางของ\s+U\.S\.\s+DOE\s+·\s+สัมประสิทธิ์พาความร้อนผนัง\s+h\s+=\s+(-?\d[\d,]*\.?\d*)ΔT\^⅓\s+พร้อมแฟกเตอร์ลม(\s*)$/,"$1• Mean flue-gas cp (CO₂ · H₂O · N₂ · O₂ · SO₂) from the NIST Chemistry WebBook Shomate equation · preheated-air and leaking-gas cp use a linear approximation · Opening view factor uses an approximation vs the U.S. DOE reference curve · Wall convection coefficient h = $2ΔT^⅓ with a wind factor$3"], /* [ชุด 33 F5b] */
 [/^(\s*)•\s+Available\s+Heat\s+คำนวณจากองค์ประกอบเชื้อเพลิง,\s+O₂\s+ในก๊าซไอเสีย\s+\(Excess\s+Air\s+≈\s+O₂\/\((-?\d[\d,]*\.?\d*)−O₂\)\),\s+อุณหภูมิก๊าซไอเสีย\s+และเครดิตอุ่นอากาศเผาไหม้\s+—\s+อุณหภูมิอ้างอิง\s+(-?\d[\d,]*\.?\d*)°C(\s*)$/,"$1• Available Heat is calculated from fuel composition, flue-gas O₂ (Excess Air ≈ O₂/($2−O₂)), flue-gas temperature and combustion-air preheat credit — reference temperature $3°C$4"],
 [/^(\s*)อุณหภูมิผิวผนังเป้าหมายหลังเสริมฉนวน\s+\(°C\)\s+—\s+เกณฑ์ความปลอดภัย\s+≤\s+(-?\d[\d,]*\.?\d*)\s+°C\s+\(ISO\s+(-?\d[\d,]*\.?\d*)(-?\d[\d,]*\.?\d*)\s+สัมผัสได้\),\s+งานประหยัดพลังงานทั่วไป\s+(-?\d[\d,]*\.?\d*)–(-?\d[\d,]*\.?\d*)\s+°C\s+·\s+ที่มา:\s+สเปคฉนวน\s+ceramic\s+fiber(\s*)$/,"$1Target wall skin temperature after added insulation (°C) — safety limit ≤ $2 °C (ISO $3$4 touchable), typical energy-saving work $5–$6 °C · Source: ceramic fiber insulation spec$7"],
 [/^(\s*)สัดส่วนเวลาที่ประตู\/ช่องเปิดค้างหลังปรับปรุง\s+\(%\s+ของเวลาเดินเตา\)\s+—\s+ติดม่านลูกโซ่\/ประตูอัตโนมัติ\/ปรับรอบงานทำได้\s+(-?\d[\d,]*\.?\d*)–(-?\d[\d,]*\.?\d*)\s+%\s+·\s+ที่มา:\s+จับเวลารอบงานหลังทดลอง(\s*)$/,"$1Share of time doors/openings stay open after improvement (% of furnace run time) — chain curtains/automatic doors/cycle changes achieve $2–$3 % · Source: cycle timing after trial$4"],
@@ -1771,5 +1804,13 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
 "อัตราใช้เชื้อเพลิง (ลิตร)":"Fuel rate (litres)","เชื้อเพลิงต่อปี":"Fuel per year","(L/ปี)":"(L/yr)","ประหยัดเชื้อเพลิง (L/ปี)":"Fuel saved (L/yr)"
 },[[/^(\s*)เชื้อเพลิงต่อปี \(ρ (\d[\d,]*\.?\d*) kg\/L\)(\s*)$/,"$1Fuel per year (ρ $2 kg/L)$3"],[/^(\s*)(-?\d[\d,]*\.?\d*) L\/ปี(\s*)$/,"$1$2 L/yr$3"],[/^(\s*)ค่าตั้งต้นจากคลังเชื้อเพลิงกลาง: (.+?) (\d[\d,]*\.?\d*) kg\/L · ใช้ค่าจากผู้ขายถ้ามี(\s*)$/,"$1Default from the central fuel library: $2 $3 kg/L · use the supplier value if known$4"]]);</script>
 
+<script>/* [ชุด 33 F5 · 30 ธ.ค. 2569] EN — หน่วย CO₂e (ข้อ 5) และป้ายค่าแนวทาง (ข้อ 7) */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
+"ลด CO₂e (tCO₂e/ปี)":"CO₂e reduction (tCO₂e/yr)","ลด CO₂e":"CO₂e reduction","(tCO₂e/ปี)":"(tCO₂e/yr)",
+"วิธีของการ์ด (ค่าแนวทาง ไม่มีแหล่งอ้างอิงระบุ): สัมประสิทธิ์การพา h = 1.31·ΔT^⅓ W/m²·K · ตัวคูณลม [(0.348 + v)/0.348]^0.55":"Card method (guideline value, no stated source): convection coefficient h = 1.31·ΔT^⅓ W/m²·K · wind multiplier [(0.348 + v)/0.348]^0.55",
+"วิธีของการ์ด (ค่าแนวทาง): view factor ของช่องเปิดผนังหนา F = X/(X + 0.9) โดย X = ขนาดช่อง ÷ ความหนาผนัง — สูตรประมาณเทียบกราฟ":"Card method (guideline value): view factor of an opening in a thick wall F = X/(X + 0.9), X = opening size ÷ wall thickness — approximation fitted to a chart",
+"ค่าแนวทางของการ์ด (ไม่มีแหล่งอ้างอิงระบุ): ความร้อนจำเพาะเชิงปริมาตร N₂ 1.30 · อากาศ 1.30 · H₂ 1.29 · Ar 0.93 · CO₂ 1.86 kJ/Nm³·K":"Card guideline values (no stated source): volumetric specific heat N₂ 1.30 · air 1.30 · H₂ 1.29 · Ar 0.93 · CO₂ 1.86 kJ/Nm³·K",
+"ค่าแนวทางของการ์ด (ไม่มีแหล่งอ้างอิงระบุ): ความร้อนจำเพาะเฉลี่ยของก๊าซร้อนที่รั่ว c = 1.05 + 1.1×10⁻⁴·T kJ/kg·K":"Card guideline value (no stated source): mean specific heat of the leaking hot gas c = 1.05 + 1.1×10⁻⁴·T kJ/kg·K"
+},[[/^(\s*)(-?\d[\d,]*\.?\d*)\s+tCO₂e\/ปี(\s*)$/,"$1$2 tCO₂e/yr$3"],
+[/^(\s*)การประเมินสมดุลพลังงานเตาอุตสาหกรรมตามแนวทางของ\s+U\.S\.\s+DOE\/ORNL\s+กรณีฐานมี\s+Gross\s+Heat\s+Input\s+(-?\d[\d,]*\.?\d*)\s+kW\s+\(ฐาน\s+HHV\)\s+ใช้เชื้อเพลิง\s+(-?\d[\d,]*\.?\d*)\s+kg\/h\s+คิดเป็นพลังงาน\s+(-?\d[\d,]*\.?\d*)\s+GJ\/ปี\s+ค่าเชื้อเพลิง\s+(-?\d[\d,]*\.?\d*)\s+บาท\/ปี\s+Available\s+Heat\s+(-?\d[\d,]*\.?\d*)%\s+\(HHV\)\s+ประสิทธิภาพเตา\s+(-?\d[\d,]*\.?\d*)%\s+และปล่อย\s+CO₂e\s+(-?\d[\d,]*\.?\d*)\s+tCO₂e\/ปี(\s*)$/,"$1Industrial furnace energy balance assessed per the U.S. DOE/ORNL approach. Baseline: Gross Heat Input $2 kW (HHV basis), fuel $3 kg/h, energy $4 GJ/yr, fuel cost $5 THB/yr, Available Heat $6% (HHV), furnace efficiency $7%, CO₂e emissions $8 tCO₂e/yr$9"]]);</script>
 </body>
 </html>

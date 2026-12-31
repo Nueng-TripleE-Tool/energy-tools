@@ -22,7 +22,7 @@ function block(ev){var t=ev.target;if(t&&t.closest&&t.closest('#teL0bar'))return
 function arm(){banner();kill();setInterval(function(){banner();kill();},1500);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',arm);else arm();
 })();</script>
-<script src="../lib/te-core.js?v=20261208f"></script>
+<script src="../lib/te-core.js?v=20261231f"></script>
 <script src="../lib/te-psychart.js?v=20261203a"></script><!-- [แก้ไข 12 พ.ย. 2569] แผนภูมิไซโครเมตริกครบทุกแกน (lib กลาง) -->
 <!-- [แก้ไข 3 ต.ค. 2569 audit] engine สารทำความเย็นกลาง TE_REFRIG (CoolProp fit) แทน Antoine/enthalpy จำลองเดิม (P ต่ำ 27–73 %, COP วัฏจักรต่ำ 26 %) -->
 <script>
@@ -1320,7 +1320,7 @@ function calcCapacity() {
   // PLR at design
   const plr = q_idu_sum / q_avail;
 
-  S.cap = { done:true, diversity, cf_pipe, cf_temp, q_avail, q_total_idu:q_idu_sum, plr, q_out };
+  S.cap = { done:true, diversity, cf_pipe, cf_temp, q_avail, q_total_idu:q_idu_sum, plr, q_out, tout:Tout }; /* [ชุด 33 F15] tout = T_outdoor จริงของแท็บ 2 ให้แท็บ 5 เทียบกับเงื่อนไขพิกัด */
 
   document.getElementById('k_diversity').textContent = fmtN(diversity,3);
   document.getElementById('k_cf_pipe').textContent = fmtN(cf_pipe,3);
@@ -1421,7 +1421,7 @@ function calcField() {
 
   const qv = cmh/3600; // m³/s
 
-  // Psychrometric: humidity ratio ω = 0.622 Pv/(Patm-Pv)
+  // Psychrometric: humidity ratio ω = 0.621945 Pv/(Patm-Pv)  [ชุด 33 F15 · 31 ธ.ค. 2569: เดิมแปลง Pv กลับเป็น ω ด้วย 0.622 ขณะที่ Pv มาจาก ω_wb ด้วย 0.621945 → ω สูงไป 0.0088 % · ใช้ 0.621945 (ASHRAE Fundamentals 2017 บทที่ 1) ทั้งสองทอด]
   // Pv from WB using Magnus approximation (Antoine variant, saturation from WB)
   /* [ระยะ 4 10 ก.ย. 2569] เปลี่ยน Magnus-Tetens + Carrier psychrometer (0.000662) เป็น TE_PSY engine กลาง (ASHRAE Hyland–Wexler) — คงชื่อ/หน่วยเดิม (kPa) ที่ patm ที่กรอก; ω ด้านล่างคำนวณจาก Pv ตามเดิม */
   function pvSat(T){ return TE_PSY.Pws(T) }
@@ -1429,8 +1429,8 @@ function calcField() {
 
   const Pv_ra = airOK ? pvFromWB(Tra_db,Tra_wb) : NaN; // #531 ค่าด้านอากาศไม่ครบ → ไม่เรียกสูตรไซโครเมตริก
   const Pv_sa = airOK ? pvFromWB(Tsa_db,Tsa_wb) : NaN;
-  const w_ra = 0.622*Pv_ra/(patm-Pv_ra); // kg/kg_dry
-  const w_sa = 0.622*Pv_sa/(patm-Pv_sa);
+  const w_ra = 0.621945*Pv_ra/(patm-Pv_ra); // kg/kg_dry
+  const w_sa = 0.621945*Pv_sa/(patm-Pv_sa);
 
   // Enthalpy kJ/kg_dry
   const h_ra = 1.006*Tra_db + w_ra*(2501+1.86*Tra_db);
@@ -1469,7 +1469,8 @@ function calcField() {
 
   S.field = { done:true, w_kw, q_total, q_sens, q_lat, cop_field, shr,
     m_air, h_ra, h_sa, w_ra, w_sa, tariff, rho_ra,
-    e_yr, cost_yr, hrsDay, days_yr, cfm, cmh, q_tot0, q_cond, h_w2 }; // #1360 q_tot0 · q_cond · h_w2 (คีย์ใหม่ของสถานะในหน้า — ไม่อยู่ในไฟล์งาน)
+    e_yr, cost_yr, hrsDay, days_yr, cfm, cmh, q_tot0, q_cond, h_w2,
+    tra_db:Tra_db, tra_wb:Tra_wb }; /* [ชุด 33 F15] tra_db · tra_wb = สภาวะลมกลับขณะวัด ให้แท็บ 5 เทียบกับเงื่อนไขพิกัด (คีย์ของสถานะในหน้า ไม่อยู่ในไฟล์งาน) */ // #1360 q_tot0 · q_cond · h_w2 (คีย์ใหม่ของสถานะในหน้า — ไม่อยู่ในไฟล์งาน)
 
   // KPI
   document.getElementById('fk_w').textContent = fmtN(w_kw,2);
@@ -1511,8 +1512,8 @@ function calcField() {
      sub:`W_kW = ${phase===3?`√3 × ${teRv(V)} × ${teRv(I)} × ${teRv(PF)} / 1000`:`${teRv(V)} × ${teRv(I)} × ${teRv(PF)} / 1000`}`,
      result:`W_input = ${fmtN(w_kw,3)} kW`,note:isFinite(wDirect)&&wDirect>0?'ใช้ค่า Wattmeter โดยตรง':'คำนวณจาก V, I, PF'},
     {num:2,col:'blue',title:'Humidity Ratio (ω) ของอากาศกลับ',
-     formula:'ω_wb = [(2501−2.326×WB)×Ws(WB) − 1.006×(DB−WB)] / (2501+1.86×DB−4.186×WB)  [TE_PSY · ASHRAE Handbook—Fundamentals (SI) 2017 Ch.1 Eq. (33), p.1.9]\nPv = Patm×ω_wb/(0.621945+ω_wb) → ω = 0.622 × Pv / (Patm − Pv)',
-     sub:`Pv_ra = ${fmtN(Pv_ra,4)} kPa\nω_ra = 0.622 × ${fmtN(Pv_ra,4)} / (${teRv(patm)} − ${fmtN(Pv_ra,4)})`,
+     formula:'ω_wb = [(2501−2.326×WB)×Ws(WB) − 1.006×(DB−WB)] / (2501+1.86×DB−4.186×WB)  [TE_PSY · ASHRAE Handbook—Fundamentals (SI) 2017 Ch.1 Eq. (33), p.1.9]\nPv = Patm×ω_wb/(0.621945+ω_wb) → ω = 0.621945 × Pv / (Patm − Pv)',
+     sub:`Pv_ra = ${fmtN(Pv_ra,4)} kPa\nω_ra = 0.621945 × ${fmtN(Pv_ra,4)} / (${teRv(patm)} − ${fmtN(Pv_ra,4)})`,
      result:`ω_ra = ${fmtN(w_ra*1000,2)} g/kg_dry`,note:'Psychrometric equation; ใช้ P_atm จริงเพื่อความแม่นยำ'},
     {num:3,col:'blue',title:'Enthalpy อากาศ (h)',
      formula:'h = 1.006×T_db + ω×(2501 + 1.86×T_db)  [kJ/kg_dry]',
@@ -1595,8 +1596,12 @@ function calcRefrig(){
   const h2_meas = (T_dis > T2s) ? TE_REFRIG.hPT(refKey, P_cond, T_dis) : NaN;
   const eta_meas = isFinite(h2_meas) ? (h2s - h1)/(h2_meas - h1) : NaN;
   const etaImpossible = isFinite(T_dis) && !(T_dis > T2s); // #531 T_dis ว่าง ≠ วัดได้ต่ำกว่า T₂s
-  const eta_used = (eta_meas > 0.3 && eta_meas < 1) ? eta_meas : 0.70;
-  const h2 = isFinite(h2_meas) && eta_meas < 1 ? h2_meas : h1 + (h2s - h1)/eta_used;
+  /* [ชุด 33 F15 · 31 ธ.ค. 2569] η ที่แสดง = ค่าที่ใช้คิด COP_cycle จริง: มี T_dis > T₂s → h2 = h(P_cond, T_dis) (η = η ที่วัด แม้ต่ำกว่า 30 %) มิฉะนั้น η สมมติ 0.70
+     เดิม η ที่วัด ≤ 0.30 ป้ายขึ้น "η=0.70 จาก T_dis" ทั้งที่ COP_cycle คิดจาก T_dis ที่วัด (COP_cycle ไม่เปลี่ยน) · η ≤ 30 % เตือนให้ตรวจการวัด (30 % = ค่าแนวทางของเครื่องมือ) */
+  const useMeas = isFinite(h2_meas) && eta_meas < 1;
+  const eta_used = useMeas ? eta_meas : 0.70;
+  const etaLow = useMeas && !(eta_meas > 0.3);
+  const h2 = useMeas ? h2_meas : h1 + (h2s - h1)/eta_used;
   const cop_cycle = (h1-h4)/(h2-h1);
   const eta_comp = isFinite(eta_meas) ? eta_meas : NaN;
 
@@ -1638,6 +1643,7 @@ function calcRefrig(){
     </div>
     ${patmStd&&(useS||useD)?'<div class="info-box">P_atm (แท็บ 3) ว่าง — ใช้บรรยากาศมาตรฐาน 101.325 kPa แปลง barg ↔ bar abs</div>':''}
     ${outRange?'<div class="bad-box">❌ T_evap/T_cond อยู่นอกช่วงตาราง (−50…65 °C) หรือ T_cond ≤ T_evap — ตรวจข้อมูล</div>':''}
+    ${etaLow?`<div class="warn-box" data-vrf-etalow="1">⚠️ η_isentropic จาก T_dis = ${fmtN(eta_meas*100,1)} % ไม่เกิน 30 % (ค่าแนวทางของเครื่องมือ) — ต่ำผิดปกติ ตรวจตำแหน่งวัด T_dis / ความดัน / SH · COP_cycle คิดจาก T_dis ที่วัด (η=${fmtN(eta_used,2)})</div>`:''}
     ${etaImpossible||eta_meas>=1?`<div class="bad-box">❌ T_discharge วัดจริง (${fmtN(T_dis,1)}°C) ≤ T₂s isentropic (${fmtN(T2s,1)}°C) → η ≥ 100 % เป็นไปไม่ได้ — ตรวจตำแหน่งวัด T_dis / ความดัน / SH · COP_cycle ใช้ η สมมติ 0.70</div>`:''}
     <div class="hint">อ้างอิง: เกณฑ์ Compression Ratio 4 / 5 · T_discharge สูงสุดรายสาร (R-410A 110 · R-32 120 · R-407C 110 · R-22 105 · R-454B 115 °C) · ช่วง SH/SC = ค่าแนวทางของเครื่องมือ</div>
     ${r.glide>0?`<div class="warn-box">⚠️ ${r.name} มี Temperature Glide ${r.glide}°C — ควรวัด T ที่ dew point สำหรับ subcooling</div>`:''}
@@ -1674,6 +1680,16 @@ function resetRefrig(){ calcRefrig(); }
 // ═══════════════════════════════════════════
 // TAB 5: COMPARE
 // ═══════════════════════════════════════════
+/* [ชุด 33 F15 · 31 ธ.ค. 2569] เทียบ COP ภาคสนามกับ COP พิกัดโดยไม่ได้ปรับสภาวะ: แจ้งทุกครั้ง · ไม่ตัดสินเมื่อสภาวะขณะวัดต่างจากเงื่อนไขพิกัดมาก
+   เงื่อนไขพิกัด = Cooling A (100 %) ในตารางของการ์ด (AHRI 1230-2021): อากาศเข้าคอยล์เย็น 26.7 °C DB / 19.4 °C WB · ภายนอก 35.0 °C DB
+   เกณฑ์ "ต่างมาก": WB ลมกลับต่างเกิน 3 °C หรือ T_outdoor จริง (แท็บ 2 ถ้ามีผล) ต่างเกิน 5 °C — ค่าแนวทางของเครื่องมือ ไม่มีเอกสารต้นทาง · ตัวเลข COP ที่ลดและมูลค่าไม่เปลี่ยน */
+const VRF_RC={db:26.7,wb:19.4,tout:35,dWb:3,dTo:5};
+function vrfRc(){
+  const f=S.field, wb=f.tra_wb, to=(S.cap.done&&isFinite(S.cap.tout))?S.cap.tout:NaN;
+  const farWb=isFinite(wb)&&Math.abs(wb-VRF_RC.wb)>VRF_RC.dWb, farTo=isFinite(to)&&Math.abs(to-VRF_RC.tout)>VRF_RC.dTo;
+  const txt=`WB ลมกลับ ${fmtN(wb,1)} °C เทียบพิกัด ${VRF_RC.wb} °C`+(isFinite(to)?` · T_outdoor (แท็บ 2) ${fmtN(to,1)} °C เทียบพิกัด ${VRF_RC.tout} °C`:' · ไม่ทราบ T_outdoor ขณะวัด (ยังไม่มีผลแท็บ 2)');
+  return {far:farWb||farTo, wb, db:f.tra_db, to, txt};
+}
 function updateCompare(){
   const hasCOP   = S.cop.done;
   /* [แก้ไข 25 พ.ย. 2569] #531 ข2 — แท็บ 3 ข้อมูลไม่ครบ (COP ภาคสนามคำนวณไม่ได้) → ไม่นำไปเทียบ (เดิมเป็นไปไม่ได้เพราะมีค่าแทนทุกช่อง) */
@@ -1692,7 +1708,7 @@ function updateCompare(){
     const copDeg = ((S.cop.cop - S.field.cop_field)/S.cop.cop*100);
     const eerDeg = ((S.cop.eer - S.field.cop_field)/S.cop.eer*100); // [แก้ไข 3 ต.ค. 2569 audit] EER W/W = COP
     barData.push({label:'COP Nameplate',val:S.cop.cop,max:8,color:'#0066cc'});
-    barData.push({label:'COP Field',val:S.field.cop_field,max:8,color:copDeg>15?'#dc2626':'#16a34a'});
+    barData.push({label:'COP Field',val:S.field.cop_field,max:8,color:vrfRc().far?'#64748b':copDeg>15?'#dc2626':'#16a34a'}); /* [ชุด 33 F15] ไม่ตัดสิน = สีกลาง */
     barData.push({label:'EER Nameplate',val:S.cop.eer,max:8,color:'#e85d04'});
     barData.push({label:'EER Field W/W (equiv)',val:S.field.cop_field,max:8,color:'#b45309'});
   } else if(hasCOP){
@@ -1731,9 +1747,12 @@ function updateCompare(){
   }
   if(hasCOP && hasField){
     const deg=((S.cop.cop - S.field.cop_field)/S.cop.cop*100);
-    const cls=deg>20?'bad-box':deg>10?'warn-box':'good-box';
+    const rc=vrfRc(); /* [ชุด 33 F15] */
+    const cls=rc.far?'info-box':deg>20?'bad-box':deg>10?'warn-box':'good-box';
+    const lr=S.cop.q_rated>0&&isFinite(S.field.q_total)?` · ความเย็นที่วัด ÷ พิกัด = ${fmtN(S.field.q_total/S.cop.q_rated*100,0)} %`:'';
     ratingHtml+=`<div class="${cls}">COP Degradation = ${fmtN(deg,1)}% (Nameplate ${fmtN(S.cop.cop,3)} → Field ${fmtN(S.field.cop_field,3)})
-${deg>20?'❌ สมรรถนะตกต่ำมาก ควรบำรุงรักษา/ตรวจสอบ':deg>10?'⚠️ สมรรถนะลดลงพอควร ควรตรวจสอบ':'✅ สมรรถนะอยู่ในเกณฑ์ดี'}</div>
+${rc.far?`— ไม่ตัดสิน: สภาวะขณะวัดต่างจากเงื่อนไขพิกัดมาก (${rc.txt})`:deg>20?'❌ สมรรถนะตกต่ำมาก ควรบำรุงรักษา/ตรวจสอบ':deg>10?'⚠️ สมรรถนะลดลงพอควร ควรตรวจสอบ':'✅ สมรรถนะอยู่ในเกณฑ์ดี'}</div>
+<div class="${rc.far?'warn-box':'info-box'}" data-vrf-rc="1">ℹ️ COP ภาคสนามเทียบกับ COP พิกัดโดยไม่ได้ปรับสภาวะอากาศและภาระบางส่วน (พิกัด AHRI 1230 ภาระ 100 %: อากาศเข้าคอยล์เย็น ${VRF_RC.db}/${VRF_RC.wb} °C · ภายนอก ${VRF_RC.tout} °C | ขณะวัด: ลมกลับ ${fmtN(rc.db,1)}/${fmtN(rc.wb,1)} °C · ${isFinite(rc.to)?`ภายนอก (แท็บ 2) ${fmtN(rc.to,1)} °C`:'ไม่ทราบอุณหภูมิภายนอก (ยังไม่มีผลแท็บ 2)'}${lr}) — ส่วนต่างจึงรวมผลของสภาวะและภาระขณะวัด ไม่ใช่การเสื่อมของระบบทั้งหมด · ไม่ตัดสินเมื่อ WB ลมกลับต่างจากพิกัดเกิน ${VRF_RC.dWb} °C หรือ T_outdoor ต่างเกิน ${VRF_RC.dTo} °C (สภาวะอากาศต่างเท่านี้เปลี่ยน COP หรือความเย็นได้ราว 10 % เท่าเกณฑ์เริ่มเตือนของการ์ด)</div>
 <div class="hint">อ้างอิง: เกณฑ์ COP ลดลง 10 % / 20 % (แถบสีแดงเมื่อเกิน 15 %) และระดับมูลค่าสูญเสีย 20,000 / 50,000 บาท/ปี = ค่าแนวทางของเครื่องมือ</div>`; /* [แก้ไข 25 พ.ย. 2569] #534 ก2 กำกับเกณฑ์ที่ไม่มีเอกสารต้นทาง */
   }
   if(S.refrig.done){
@@ -1759,9 +1778,11 @@ ${deg>20?'❌ สมรรถนะตกต่ำมาก ควรบำร�
         <div class="result-item warm"><div class="r-label">พลังงานส่วนเกิน</div><div class="r-value warm">${fmtN(dw,2)}</div><div class="r-unit">kW</div></div>
         <div class="result-item gold"><div class="r-label">มูลค่าสูญเสียรายปี</div><div class="r-value gold">${fmtN(dCost,0)}</div><div class="r-unit">บาท/ปี</div></div>
       </div>
-      <div class="${!isFinite(dCost)?'info-box':dCost>50000?'bad-box':dCost>20000?'warn-box':'good-box'}">
-        ${dw>0.1?`⚠️ ประหยัดได้ ${fmtN(dw,2)} kW = ${fmtN(dCost,0)} บาท/ปี หากปรับสมรรถนะกลับมาเท่า Nameplate`:'✅ สมรรถนะใกล้เคียง Nameplate'}
-      </div>`;
+      ${(rc=>rc.far?`<div class="info-box" data-vrf-sv="far">
+        ${dw>0.1?`ส่วนต่างเทียบ COP พิกัด ${fmtN(dw,2)} kW = ${fmtN(dCost,0)} บาท/ปี — ไม่นับเป็นผลประหยัด: สภาวะขณะวัดต่างจากเงื่อนไขพิกัดมาก (${rc.txt}) ควรวัดซ้ำใกล้เงื่อนไขพิกัด`:`ไม่ตัดสินว่าสมรรถนะใกล้เคียงพิกัด: สภาวะขณะวัดต่างจากเงื่อนไขพิกัดมาก (${rc.txt})`}
+      </div>`:`<div class="${!isFinite(dCost)?'info-box':dCost>50000?'bad-box':dCost>20000?'warn-box':'good-box'}" data-vrf-sv="1">
+        ${dw>0.1?`⚠️ ประหยัดได้ ${fmtN(dw,2)} kW = ${fmtN(dCost,0)} บาท/ปี หากปรับสมรรถนะกลับมาเท่า Nameplate <span style="opacity:.75">(ค่าประมาณ: ไม่ได้ปรับสภาวะและภาระบางส่วน · คิดที่กำลังขณะวัดตลอดชั่วโมงทำงาน)</span>`:'✅ สมรรถนะใกล้เคียง Nameplate'}
+      </div>`)(vrfRc())}`; /* [ชุด 33 F15] */
   } else {
     savingHtml='<p style="color:var(--text3);font-size:12px">ต้องการข้อมูลทั้ง Tab 1 และ Tab 3 เพื่อคำนวณ</p>';
   }
@@ -1781,7 +1802,9 @@ ${deg>20?'❌ สมรรถนะตกต่ำมาก ควรบำร�
   if(S.cap.done && S.cap.diversity>1.3) recos.push({icon:'🟡',text:'Diversity > 130% — รีบตรวจสอบ Total Capacity ก่อน Summer Peak'});
   if(hasCOP && hasField){
     const deg=((S.cop.cop-S.field.cop_field)/S.cop.cop*100);
-    if(deg>20) recos.push({icon:'🔴',text:'COP ตกต่ำ > 20% จาก Nameplate — ตรวจสอบ Coil Fouling, Refrigerant Charge, Airflow'});
+    const rc=vrfRc(); /* [ชุด 33 F15] สภาวะต่างจากพิกัดมาก → ไม่แนะนำจาก COP ที่ตกเทียบพิกัด */
+    if(rc.far) recos.push({icon:'ℹ️',text:`ยังไม่ตัดสินการเสื่อมของ COP — สภาวะขณะวัดต่างจากเงื่อนไขพิกัดมาก (${rc.txt}) วัดซ้ำเมื่อสภาวะใกล้พิกัด หรือเทียบกับข้อมูลสมรรถนะของผู้ผลิตที่สภาวะเดียวกัน`});
+    else if(deg>20) recos.push({icon:'🔴',text:'COP ตกต่ำ > 20% จาก Nameplate — ตรวจสอบ Coil Fouling, Refrigerant Charge, Airflow'});
     else if(deg>10) recos.push({icon:'🟡',text:'COP ตกลง 10–20% — แนะนำ Preventive Maintenance: ล้าง Coil, ตรวจ Filter'});
   }
   if(recos.length===0) recos.push({icon:'✅',text:'ยังไม่พบปัญหาจากข้อมูลที่คำนวณ — แนะนำตรวจสอบ Coil Cleaning ทุก 6 เดือน'});
@@ -2286,5 +2309,23 @@ if(window.TE_I18N)TE_I18N.set({
 <script>/* [แก้ไข 26 พ.ย. 2569] #1510 (WP-50A) — คู่คำแปล EN ที่ขาด: หมายเหตุขั้นตอนคำนวณข้อ 1 เมื่อกรอก Wattmeter (คู่ "📌 คำนวณจาก V, I, PF" มีแล้ว · คำเดียวกับ Split AC) */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"📌 ใช้ค่า Wattmeter โดยตรง": "📌 Wattmeter value used directly"});</script>
 <script>/* [แก้ไข 3 ธ.ค. 2569] A13(5) คู่คำแปล EN ของป้ายรุ่นแบบจำลองสารทำความเย็น (หมายเหตุขั้นตอนคำนวณ ΔP) */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"📌 แบบจำลองคุณสมบัติสารทำความเย็น r1-2569":"📌 Refrigerant property model r1-2569","แบบจำลองคุณสมบัติสารทำความเย็น r1-2569":"Refrigerant property model r1-2569"});</script>
 <script>/* [แก้ไข 27 พ.ย. 2569] #1757 ชุด 30 EN — หมายเหตุแหล่งอ้างอิงของวิธีคำนวณ */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"หมายเหตุแหล่งอ้างอิงของวิธีคำนวณ: ตาราง TE_REFRIG ของความดันอิ่มตัวและเอนทาลปีสารทำความเย็น — CoolProp fit":"Method source note: TE_REFRIG tables of refrigerant saturation pressure and enthalpy — CoolProp fit"});</script>
+<script>/* [ชุด 33] ปุ่มพิมพ์ในแท็บ EN */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"🖨️ พิมพ์ / PDF":"🖨️ Print / PDF"});</script>
+<script>/* [ชุด 33 F15 · 31 ธ.ค. 2569] คู่คำแปล EN ของข้อความใหม่: η ต่ำกว่า 30 % · เทียบ COP ภาคสนามกับพิกัดโดยไม่ปรับสภาวะ */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
+"(ค่าประมาณ: ไม่ได้ปรับสภาวะและภาระบางส่วน · คิดที่กำลังขณะวัดตลอดชั่วโมงทำงาน)":"(estimate: not corrected for conditions or part load · uses the measured power for all operating hours)"
+},[
+[/⚠️ η_isentropic จาก T_dis = (\S+) % ไม่เกิน 30 % \(ค่าแนวทางของเครื่องมือ\) — ต่ำผิดปกติ ตรวจตำแหน่งวัด T_dis \/ ความดัน \/ SH · COP_cycle คิดจาก T_dis ที่วัด \(η=(\S+)\)/g,"⚠️ η_isentropic from T_dis = $1 % is not above 30 % (tool guideline value) — abnormally low; check the T_dis measuring point / pressures / SH · COP_cycle uses the measured T_dis (η=$2)"],
+[/ℹ️ COP ภาคสนามเทียบกับ COP พิกัดโดยไม่ได้ปรับสภาวะอากาศและภาระบางส่วน \(พิกัด AHRI 1230 ภาระ 100 %: อากาศเข้าคอยล์เย็น (\S+) °C · ภายนอก (\S+) °C \| ขณะวัด: ลมกลับ (\S+) °C · /g,"ℹ️ Field COP is compared with rated COP without correcting for air conditions or part load (AHRI 1230 rating at 100 % load: air entering the indoor coil $1 °C · outdoor $2 °C | during the test: return air $3 °C · "],
+[/ภายนอก \(แท็บ 2\) (\S+) °C/g,"outdoor (Tab 2) $1 °C"],[/ไม่ทราบอุณหภูมิภายนอก \(ยังไม่มีผลแท็บ 2\)/g,"outdoor temperature not known (no Tab 2 result yet)"],
+[/ · ความเย็นที่วัด ÷ พิกัด = (\S+) %/g," · measured cooling ÷ rated = $1 %"],
+[/\) — ส่วนต่างจึงรวมผลของสภาวะและภาระขณะวัด ไม่ใช่การเสื่อมของระบบทั้งหมด · ไม่ตัดสินเมื่อ WB ลมกลับต่างจากพิกัดเกิน (\S+) °C หรือ T_outdoor ต่างเกิน (\S+) °C \(สภาวะอากาศต่างเท่านี้เปลี่ยน COP หรือความเย็นได้ราว 10 % เท่าเกณฑ์เริ่มเตือนของการ์ด\)/g,") — the difference therefore includes the effect of the test conditions and load, not only degradation of the system · no verdict when return-air WB differs from rated by more than $1 °C or T_outdoor by more than $2 °C (such a difference alone changes COP or capacity by about 10 %, the card’s first warning level)"],
+[/WB ลมกลับ (\S+) °C เทียบพิกัด (\S+) °C/g,"return-air WB $1 °C vs rated $2 °C"],[/T_outdoor \(แท็บ 2\) (\S+) °C เทียบพิกัด (\S+) °C/g,"T_outdoor (Tab 2) $1 °C vs rated $2 °C"],[/ไม่ทราบ T_outdoor ขณะวัด \(ยังไม่มีผลแท็บ 2\)/g,"T_outdoor during the test not known (no Tab 2 result yet)"],
+[/COP Degradation = (\S+)% \(Nameplate (\S+) → Field (\S+)\)\s+— ไม่ตัดสิน: สภาวะขณะวัดต่างจากเงื่อนไขพิกัดมาก/g,"COP degradation = $1% (nameplate $2 → field $3) — no verdict: the test conditions are far from the rating conditions"],
+[/— ไม่ตัดสิน: สภาวะขณะวัดต่างจากเงื่อนไขพิกัดมาก/g,"— no verdict: the test conditions are far from the rating conditions"],
+[/ส่วนต่างเทียบ COP พิกัด (\S+) kW = (\S+) บาท\/ปี — ไม่นับเป็นผลประหยัด: สภาวะขณะวัดต่างจากเงื่อนไขพิกัดมาก/g,"Difference versus rated COP $1 kW = $2 THB/yr — not counted as a saving: the test conditions are far from the rating conditions"],
+[/ไม่ตัดสินว่าสมรรถนะใกล้เคียงพิกัด: สภาวะขณะวัดต่างจากเงื่อนไขพิกัดมาก/g,"No verdict on closeness to rated performance: the test conditions are far from the rating conditions"],
+[/\) ควรวัดซ้ำใกล้เงื่อนไขพิกัด/g,") — repeat the test near the rating conditions"],
+[/ยังไม่ตัดสินการเสื่อมของ COP — สภาวะขณะวัดต่างจากเงื่อนไขพิกัดมาก/g,"No verdict yet on COP degradation — the test conditions are far from the rating conditions"],
+[/\) วัดซ้ำเมื่อสภาวะใกล้พิกัด หรือเทียบกับข้อมูลสมรรถนะของผู้ผลิตที่สภาวะเดียวกัน/g,") — repeat the test near the rating conditions, or compare with the manufacturer's performance data at the same conditions"]
+]);</script>
 </body>
 </html>
