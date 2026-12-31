@@ -588,6 +588,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         let sumPct = 0;
         let w_hhv=0, w_lhv=0, w_c=0, w_h=0, w_o=0, w_n=0, w_s=0, w_m=0, w_k=0, w_co2=0, w_kco=0, w_ash=0; // [แก้ไข 5 ต.ค. 2569 MAJOR v2.0] + เถ้า
         // [แก้ไข 12 พ.ย. 2569 · JIS B 8222] ก๊าซที่มีองค์ประกอบโมล: ค่าปรับ (สูตรปริมาตร − สูตรมวล) ต่อ kg · ค่าประมาณจากตารางค่าความร้อน (ตรวจทาน)
+        const mixParts = [];
         let w_dA0=0, w_dG0=0, w_dGw=0, w_dN2=0, w_gas=0, w_rA0=0, w_rG0=0, r_ok=true, r_warn=[];
         
         for(let i=1; i<=MAX_FUELS; i++) {
@@ -604,6 +605,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
                 if(f) {
                     let weight = pct / 100;
+                    mixParts.push({fuel:(f.id && window.TE && TE.FUEL && TE.FUEL.byId(f.id)) || f, pct:pct});
                     w_hhv += f.hhv * weight;
                     w_lhv += f.lhv * weight;
                     w_c += (f.c || 0) * weight;
@@ -646,6 +648,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
             mix.k = w_k * factor;
             mix.co2 = w_co2 * factor;
             mix.kco = w_kco * factor;
+            /* [ชุด 34 · ตาม Pro TE_FUEL r1g] ผสมตั้งแต่สองเชื้อเพลิงและมีผลวิเคราะห์ธาตุครบ: k, CO₂max, K₁ คิดจากองค์ประกอบของส่วนผสม (เดิมเฉลี่ยตามมวล ซึ่งคลาดมากเมื่อผสมก๊าซ) · เชื้อเพลิงเดียว = ค่าเดิม */
+            try { if(mixParts.length > 1 && window.TE && TE.FUEL && TE.FUEL.mix) { const _mx = TE.FUEL.mix(mixParts.map(p => ({fuel:p.fuel, pct:p.pct * factor}))); if(_mx && _mx.stoich) { mix.k = _mx.k; mix.co2 = _mx.co2; mix.kco = _mx.kco; } } } catch(e) {}
             mix.jg = {dA0:w_dA0*factor, dG0:w_dG0*factor, dGw:w_dGw*factor, dN2:w_dN2*factor, pct:w_gas*factor};
             mix.ro = {A0:w_rA0*factor, G0w:w_rG0*factor, ok:r_ok, warn:r_warn};
         }

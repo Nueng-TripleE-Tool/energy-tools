@@ -258,7 +258,7 @@ hr{border:none;border-top:1px solid var(--border);margin:12px 0;}
     <label>หมายเลขเครื่อง / Tag</label>
     <input type="text" id="machineTag" value="CAS-01"><div class="hint">รหัสเครื่อง/Tag ตามผังโรงงาน เช่น CAS-01, AC-02</div>
     <label>ผู้ตรวจสอบ</label>
-    <input type="text" id="auditorName" value="" placeholder="ชื่อผู้ตรวจวัด"><div class="hint">ชื่อผู้ตรวจวัด — ปรากฏในรายงาน</div>
+    <input type="text" id="auditorName" value="" placeholder="กรอกชื่อผู้ตรวจ"><div class="hint">ชื่อผู้ตรวจวัด — ปรากฏในรายงาน</div>
     <label>วันที่ทดสอบ</label>
     <input type="text" id="testDate"><div class="hint">วันที่ตรวจวัด (วว/ดด/ปปปป) — เติมอัตโนมัติเป็นวันนี้</div>
   </div>
@@ -1417,6 +1417,10 @@ function calcSeq() {
   const simNow = simulatePower(demand, comps);
   const capTot = comps.reduce((s,c)=>s+(c.fad>0?c.fad:0),0);
   const spcNow = demand > 0 ? simNow.totalKW / demand : NaN;
+  /* [ชุด 34 · ตาม Pro v1.3] SEC ระบบเทียบสภาวะอ้างอิง (20 °C, 65 % RH, 1.01325 bar) ตัวแปลงเดียวกับ FAD อ้างอิงของ Performance · ช่องสภาวะช่องดูดไม่ครบ → แสดงค่าตามที่กรอกและบอกฐาน */
+  const sqT = caNum('t_intake'), sqRH = caNum('rh_intake'), sqP1 = caNum('pi_perf');
+  const fRef = (isFinite(sqT) && isFinite(sqRH) && sqP1 > 0) ? toNm3(1, sqP1, sqT, sqRH) / toNm3(1, 1.01325, 20, 65) : NaN, refOk = fRef > 0;
+  const secAr = refOk ? spc_sys / fRef : NaN, secBr = refOk ? spcNow / fRef : NaN;
 
   let rowsHTML = sim.details.map((d,i)=>{
     const comp = comps[i];
@@ -1621,7 +1625,7 @@ function calcPipeDrop() {
   const pctOk = Pline_g > 0, dP_pct = pctOk ? dP_bar / Pline_g * 100 : NaN;
 
   const regime = Re < 2300 ? 'Laminar' : Re < 4000 ? 'Transition' : 'Turbulent';
-  const dpSt = dP_pct < 3 ? 'good' : dP_pct < 6 ? 'warn' : 'bad';
+  const dpSt = !pctOk ? 'na' : dP_pct < 3 ? 'good' : dP_pct < 6 ? 'warn' : 'bad';
 
   document.getElementById('pipe-result').style.display='block';
   document.getElementById('pipe-result').innerHTML=`
@@ -2148,7 +2152,9 @@ function calcDPLeak() {
   // [แก้ไข 3 ต.ค. 2569 audit] ใช้ชั่วโมงเดินเครื่อง (seq_hours) แทน 8,760 h
   const hrsDP = caNum('seq_hours');   /* [แก้ไข 25 พ.ย. 2569] #750 F1: เดิม ||6000 · ว่าง → ค่าเงินแสดง — และแจ้งช่อง */
   const cost_yr   = kW_lost * hrsDP * rate;
-  const cost_save = cost_yr * 0.7; // assume 70% recoverable with repair
+  /* [ชุด 34 · ตาม Pro v1.3] ค่าไฟฟ้าที่ลดได้เมื่อซ่อม 70 % คิดที่กำลังส่วนเพิ่ม (kW_FL − kW_NL) วิธีและตัวเลือกเดียวกับแท็บ Field Audit · เดิมใช้ SEC เฉลี่ย สูงเกินเมื่อเครื่องยังเดินอยู่ */
+  const adDP = caAuditData(), kwIncDP = adDP.trimOff ? adDP.kwFL : Math.max(0, adDP.kwFL - adDP.kwNL);
+  const cost_save = kwIncDP * (leak_pct/100) * 0.7 * Math.min(8760, hrsDP) * rate;
 
   const leakGrade = leak_pct < 5 ? 'good' : leak_pct < 10 ? 'warn' : 'bad';
   const leakLabel = leak_pct < 5 ? '✅ ดีมาก' : leak_pct < 10 ? '⚠ ยอมรับได้' : '❌ ต้อง Leak Survey ด่วน';
@@ -3365,5 +3371,6 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
 "ลด Set Pressure (ความดันจ่าย)":"Lower set pressure (discharge pressure)"
 },[[/^(\s*)📉\s+ลด\s+Set\s+Pressure\s+\(ความดันจ่าย\)(.*)$/,"$1📉 Lower set pressure (discharge pressure)$2"]]);</script>
 
+<script>/* [ชุด 34] คำบอกใบ้ช่องผู้ตรวจ (เว้นว่างเป็นค่าเริ่มต้น) */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"กรอกชื่อผู้ตรวจ":"Enter the auditor's name"});</script>
 </body>
 </html>

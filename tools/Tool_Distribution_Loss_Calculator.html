@@ -3964,6 +3964,7 @@ function teLoadJSON(file){
   TE_JSON.load(file,function(){f9OldFile();recalcAll();window._teUser={};if(_teExtraDL&&Array.isArray(_teExtraDL.userCalc))_teExtraDL.userCalc.forEach(function(k){window._teUser[k]=true;}); /* [แก้ไข 3 ต.ค. 2569 audit] */if(_teExtraDL&&_teExtraDL.activePanel){try{if(_teExtraDL.activePanel==='thermal-home')window._teLastThermal=null; /* [แก้ไข 2 ธ.ค. 2569] ไฟล์งานบันทึกหน้าเลือก → เปิดหน้าเลือก */if(['pressure','leakage','moody','thermal-home'].includes(_teExtraDL.activePanel))showCategory(_teExtraDL.activePanel==='thermal-home'?'thermal':_teExtraDL.activePanel);else showTab(_teExtraDL.activePanel);}catch(e){}}},function(x){_teExtraDL=x;});
 }
 /* [ชุด 33 F9] ไฟล์งานรุ่นก่อนไม่มีช่องประสิทธิภาพเตา/หม้อไอน้ำของแท็บไอเสีย → ใช้ค่าเริ่มต้น 80 % และแจ้งผู้ใช้ */
+function __teSay(h,th,en){alert((window.TE_I18N&&TE_I18N.lang==='en')?en:th);}   /* [ชุด 34] แจ้งแบบเดียวกับส่วนอื่นของหน้านี้ */
 function f9OldFile(){var o=window._f9In,e=document.getElementById('fg_eta_f');window._f9In=null;if(!o||!e||typeof o!=='object'||('fg_eta_f' in o))return;
   e.value='80';
   setTimeout(function(){__teSay(null,'ไฟล์งานนี้บันทึกจากรุ่นก่อน ยังไม่มีช่อง "ประสิทธิภาพเตา/หม้อไอน้ำ" ของแท็บไอเสีย — ใช้ค่าเริ่มต้น 80 % (แก้ได้ในแท็บไอเสีย) มูลค่าเชื้อเพลิงและ CO₂ ที่ลดได้ของแท็บนั้นจึงต่างจากรุ่นก่อน','This job file was saved by an earlier version without the flue-gas tab field "Furnace/boiler efficiency" — the default 80 % is used (editable on the flue-gas tab), so the fuel value and CO₂ saved on that tab differ from the earlier version');},60);}
@@ -5171,15 +5172,17 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         if(before&&after&&before.result&&after.result&&isFinite(before.result.q_per_L)&&isFinite(after.result.q_per_L)){
           window._teResBA[p]={result:before.result,inputs:before.inputs,tins0:t0,eps0:eps0};
           var i=after.inputs, chill=!!i.isChilled, cop=(i.cop>0?i.cop:3.5), qb=Math.abs(before.result.q_per_L), qa=Math.abs(after.result.q_per_L);
-          function yr(q){ var E=q*i.L/1000*i.hr; return {E:E, GJ:E*0.0036, Ee:chill?E/cop:E, B:(chill?E/cop:E)*i.cost}; }
-          var A=yr(qb), B=yr(qa), cold=i.Tfluid<i.Tamb;
+          /* [ชุด 34] ซูเปอร์ฮีต: Q รวมตามอุณหภูมิที่ลดตามความยาว (วิธีเดียวกับกล่องสรุป) · ท่อชนิดอื่น = q/L × L เหมือนเดิม */
+          var Qk=function(res,q){ if(p==='sh'&&window.__disShLine){ var s=__disShLine(i,res); if(s&&s.ok) return s.Q; } return q*i.L/1000; }, kb=Qk(before.result,qb), ka=Qk(after.result,qa);
+          function yr(k){ var E=k*i.hr; return {E:E, GJ:E*0.0036, Ee:chill?E/cop:E, B:(chill?E/cop:E)*i.cost}; }
+          var A=yr(kb), B=yr(ka), cold=i.Tfluid<i.Tamb;
           var box=document.createElement('div'); box.className='results te-ba-out'; box.style.cssText='border:2px solid #2e7d32;margin-top:10px';
           var row=function(a,b,c,d){ return '<tr><td style="text-align:left;padding:4px 6px">'+a+'</td><td style="text-align:right;padding:4px 6px">'+b+'</td><td style="text-align:right;padding:4px 6px">'+c+'</td><td style="text-align:right;padding:4px 6px;font-weight:700">'+d+'</td></tr>'; };
           box.innerHTML='<h3>'+L('🔁 เทียบก่อน–หลัง: ฉนวนเดิม ','🔁 Before–after: existing insulation ')+(t0>0?t0+' mm':L('ไม่มีฉนวน','none'))+' → '+L('ฉนวนใหม่ ','new insulation ')+i.tins+' mm</h3>'
             +'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th style="text-align:left;padding:4px 6px"></th><th style="text-align:right;padding:4px 6px">'+L('ก่อน','Before')+'</th><th style="text-align:right;padding:4px 6px">'+L('หลัง','After')+'</th><th style="text-align:right;padding:4px 6px">'+L('ผลต่าง','Difference')+'</th></tr>'
             +row((cold?L('Heat gain','Heat gain'):L('Heat loss','Heat loss'))+' q/L (W/m)',f(qb,1),f(qa,1),f(qb-qa,1))
             +row(L('อุณหภูมิผิว T_s (°C)','Surface temp. T_s (°C)'),f(before.result.T_s,1),f(after.result.T_s,1),'')
-            +row(L('รวมความยาว ','Over length ')+i.L+' m (kW)',f(qb*i.L/1000,3),f(qa*i.L/1000,3),f((qb-qa)*i.L/1000,3))
+            +row(L('รวมความยาว ','Over length ')+i.L+' m (kW)',f(kb,3),f(ka,3),f(kb-ka,3))
             +row(L('พลังงานต่อปี (GJ/ปี)','Energy per year (GJ/yr)'),f(A.GJ,2),f(B.GJ,2),f(A.GJ-B.GJ,2))
             +(chill?row(L('ไฟฟ้าชิลเลอร์ (kWh<sub>e</sub>/ปี) ÷ COP ','Chiller electricity (kWh<sub>e</sub>/yr) ÷ COP ')+cop,f(A.Ee,0),f(B.Ee,0),f(A.Ee-B.Ee,0)):'')
             +row(L('ค่าใช้จ่ายต่อปี (฿/ปี)','Cost per year (THB/yr)'),f(A.B,0),f(B.B,0),f(A.B-B.B,0))
