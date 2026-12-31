@@ -657,7 +657,8 @@ function drawCmp(){
     CMP[+e.target.dataset.i][+e.target.dataset.j]=e.target.value; updateCmpCells(); renderCmp(); // [แก้ไข 10 ก.ย. 2569] เดิม drawCmp() ทุกครั้งที่พิมพ์ → โฟกัสหลุด
   }));
   t.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',e=>{
-    CMP.splice(+e.currentTarget.dataset.del,1); drawCmp(); renderCmp();
+    const k=+e.currentTarget.dataset.del; ['cmpOld','cmpNew'].forEach(id=>{ const s=$(id); if(!s||s.value==='') return; const v=+s.value; s.value=v===k?'':String(v>k?v-1:v); }); /* [ชุด 36] ตัวเลือกชี้เชื้อเพลิงเดิมหลังลบแถว */
+    CMP.splice(k,1); drawCmp(); renderCmp();
   }));
 }
 function renderCmp(){
@@ -1522,6 +1523,7 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
   function qtyUnit(){ var m=($('cmpQtyMode')||{}).value, u=$('cmpQtyU'); if(!u) return; var en=!!(window.TE_I18N&&TE_I18N.lang==='en');
     if(m==='qty'){ var oi=($('cmpOld')||{}).value, r=oi!==''?CMP[+oi]:null; u.textContent=(r?qUN(r[3],en):L('หน่วยตามราคาของแถวเดิม','unit per row price'))+L('/ปี','/yr'); }
     else u.textContent=L('GJ/ปี','GJ/yr'); }
+  function gj(r){ var u=cmpUnits(r[3]), g=priceEngine(+r[1],u.hvU,+r[4],u.rhoU,parseFloat($('sref').value),1,r[3],mmbtuFac()).perGJ; return g>0?1/g:null; } /* [ชุด 36] GJ ฐาน LHV ต่อหน่วยราคา */
   function qUN(u,en){ return qU(u,en)||u; }
   var R0=renderCmp, D0=drawCmp;
   drawCmp=function(){ var r=D0.apply(this,arguments); try{ opts(); }catch(_){} return r; };
@@ -1540,11 +1542,11 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
     if(!O||!N||O.use===null||N.use===null){ box.className='note warn'; box.textContent=L('คิดผลต่อปีไม่ได้ — ','Cannot compute the annual result — ')+[O,N].filter(function(x){return x&&x.use===null;}).map(function(x){return x.n+': '+x.why;}).join(' · '); note.replaceWith(box); return; }
     if(qs!==''&&!(q>=0)){ box.className='note warn'; box.textContent=L('ปริมาณต่อปีต้องเป็นตัวเลขไม่ติดลบ','Annual quantity must be a non-negative number'); note.replaceWith(box); return; }
     var etaO=clamp(+O.r[5],1,100)/100, etaN=clamp(+N.r[5],1,100)/100, U, ex=(qs==='');
-    if(ex) { U=100000; mode='useGJ'; }
+    if(ex||mode==='useGJ') { U=ex?100000:q; mode='useGJ'; }
     else if(mode==='fuelGJ') U=q*etaO;
-    else if(mode==='qty') U=q*(+O.r[2])/O.use;
-    else U=q;
-    var cO=U*O.use, cN=U*N.use, d=cO-cN, pN=+N.r[2], qN=pN>0?U*N.use/pN:NaN;
+    else if(mode==='qty') U=gj(O.r)?q*gj(O.r)*etaO:NaN; /* [ชุด 36] GJ ต่อหน่วยไม่ขึ้นกับราคา (ราคา 0 คิดได้) */
+    if(!isFinite(U)){ box.className='note warn'; box.textContent=L('คิดผลต่อปีไม่ได้ — ตรวจค่าความร้อนและหน่วยราคาของเชื้อเพลิงเดิม','Cannot compute the annual result — check the heating value and price unit of the current fuel'); note.replaceWith(box); return; }
+    var cO=U*O.use, cN=U*N.use, d=cO-cN, qN=gj(N.r)?U/etaN/gj(N.r):NaN;
     var same=(O.i===N.i);
     var h='<b>'+L('เปลี่ยนจาก ','Switching from ')+O.n+L(' มาเป็น ',' to ')+N.n+'</b>'+(same?L(' (แถวเดียวกัน)',' (same row)'):'')+'<br>'
       +L('ความร้อนใช้งาน ','Useful heat ')+num(U)+L(' GJ/ปี',' GJ/yr')+(ex?L(' (ตัวอย่าง — กรอกปริมาณที่ใช้จริงเพื่อให้เป็นตัวเลขของโรงงาน)',' (example — enter the actual annual quantity for plant figures)'):'')
