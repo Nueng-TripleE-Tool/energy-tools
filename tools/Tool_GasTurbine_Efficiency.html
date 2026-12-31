@@ -424,13 +424,14 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     <div class="helper-box">
       <div class="helper-title">วัด ṁ_a ไม่ได้ &#8594; คำนวณย้อนจากค่าที่วัดง่ายกว่า</div>
       <label>ṁ_fuel วัดได้ (kg/s)</label>
-      <input type="number" id="mfuelMeas" value="" step="0.01" placeholder="จาก Fuel Gas Flow Meter">
+      <input type="number" id="mfuelMeas" value="" step="0.01" placeholder="จาก Fuel Gas Flow Meter" onchange="markStale()">
       <div class="hint">แก๊ส: kg/s = Nm³/h × &#961;(&#8776;0.7–0.8 kg/Nm³) ÷ 3600</div>
-      <button class="btn-mini" onclick="estAirFrom('fuel')">&#9313; ṁ_a = ṁ_fuel ÷ FAR (จากสมดุลเผาไหม้)</button>
+      <button class="btn-mini" onclick="estAirFrom('fuel')">&#9313; ṁ_a = ṁ_fuel ÷ f − ṁ_spray (จากสมดุลเผาไหม้)</button>
       <label>ṁ_exhaust จาก Datasheet/DCS (kg/s)</label>
       <input type="number" id="mexhMeas" value="" step="0.5" placeholder="เช่น 135.5 (จาก datasheet ของรุ่น)">
-      <button class="btn-mini" onclick="estAirFrom('exh')">&#9314; ṁ_a = (ṁ_exh − ṁ_spray) ÷ (1+FAR)</button>
-      <button class="btn-mini" onclick="estAirFrom('power')">&#9315; จาก P_elec ที่วัดได้: ṁ_a = P ÷ (η_m·η_g·w_net)</button>
+      <button class="btn-mini" onclick="estAirFrom('exh')">&#9314; ṁ_a = ṁ_exh ÷ (1+f) − ṁ_spray</button>
+      <button class="btn-mini" onclick="estAirFrom('power')">&#9315; จาก P_elec ที่วัดได้: ṁ_a = P ÷ (η_m·η_g·w_net) − ṁ_spray</button>
+      <div class="hint te gt-f33">f และ w_net คิดต่อ 1 kg ก๊าซผ่านคอมเพรสเซอร์ (อากาศ + น้ำสเปรย์) ด้วยแบบจำลองชุดเดียวกับปุ่มคำนวณ รวม Regenerator และ ΔP_cc ที่กรอก</div><!-- [ชุด 33 F13] -->
       <div class="hint" id="estAirOut" style="margin-top:4px;color:#92400e"></div>
     </div>
   </div>
@@ -444,6 +445,11 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     <label>ประสิทธิภาพห้องเผาไหม้ η_cc (%)</label>
     <input type="number" id="eta_cc" value="99" step="0.5" min="80" max="100" onchange="markStale()">
     <div class="src"><b>ข้อมูล:</b> สัดส่วนความร้อนเชื้อเพลิงที่ปล่อยจริงในห้องเผาไหม้ <b>ที่มา:</b> OEM Spec — Natural Gas ทั่วไป 98–99.5% (ไม่ทราบใช้ 99)</div>
+    <!-- [ชุด 33 F13] ความดันตกในห้องเผาไหม้: P₃ = P₂ × (1 − ΔP_cc/100) · ค่าเริ่มต้น 0 = ผลเท่าเดิม -->
+    <label class="gt-f33">ความดันตกในห้องเผาไหม้ ΔP_cc (% ของ P₂)</label>
+    <input type="number" id="dpCC" value="0" step="0.5" min="0" max="20" onchange="markStale();gtDpccOld(0)">
+    <div class="src gt-f33"><b>ข้อมูล:</b> ความดันที่เสียระหว่างทางออกคอมเพรสเซอร์กับทางเข้ากังหัน คิดเป็นร้อยละของ P₂ — ความดันเข้ากังหัน P₃ = P₂ × (1 − ΔP_cc/100) <b>ที่มา:</b> Datasheet/OEM หรือผลต่างความดัน CDP กับหน้ากังหัน | ค่าแนวทางของเครื่องมือ 3–5 % (0 = ไม่คิด)</div>
+    <div class="hint te gt-f33" id="dpCC_old" style="display:none;color:#9a3412;font-weight:600">ไฟล์งานนี้บันทึกก่อนมีช่อง ΔP_cc — ใช้ค่าเริ่มต้น 0 % (ไม่คิดความดันตกในห้องเผาไหม้)</div>
     <!-- [แก้ไข 3 ต.ค. 2569 audit] ฐาน Q_in ของ η_th/HR: ค่าเริ่มต้น = พลังงานเชื้อเพลิงที่ป้อน (ṁ_f×LHV) ให้ตรงกับแท็บ Trend Log; ทางเลือกเดิม = ความร้อนที่ก๊าซรับ (×η_cc) -->
     <label>ฐาน Q_in สำหรับ η_th / Heat Rate</label>
     <select id="qinBasis" onchange="markStale()">
@@ -460,6 +466,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       <option value="RFO">Residual Fuel Oil (LHV≈40,600 kJ/kg)</option>
       <option value="custom">Custom</option>
     </select><div class="hint te">เลือกชนิดเชื้อเพลิง → เติม LHV default (NG ไทย ≈ 48,000–50,000 kJ/kg) · Custom = กรอก LHV จากใบวิเคราะห์ก๊าซ</div>
+    <div class="hint te gt-f33">องค์ประกอบไอเสียคิดจากสัดส่วน C/H ตามชนิดเชื้อเพลิง (ค่าแนวทางของเครื่องมือ) · Custom ใช้สัดส่วน C/H ของ CH₄</div><!-- [ชุด 33 F13] -->
   </div>
 
   <!-- Turbine Expander -->
@@ -514,6 +521,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     <label>กำลังไฟฟ้าวัดได้ P_elec (kW) <span style="color:var(--red2)">ภาคสนาม</span></label>
     <input type="number" id="p_elec_meas" placeholder="ปล่อยว่าง = คำนวณจาก Brayton" step="100" onchange="markStale()">
     <div class="src"><b>ข้อมูล:</b> กำลังไฟฟ้า Gross ที่ขั้ว Generator <b>ที่มา:</b> kWh Meter / DCS / รายงานเดินเครื่องรายชั่วโมง <span class="w">&#9888; ระบุให้ชัดว่า Gross (ขั้ว Gen) หรือ Net (หัก Auxiliary) — เครื่องมือนี้เทียบกับ Gross</span></div>
+    <div class="hint te gt-f33">η_th ภาคสนาม = P_elec วัดได้ ÷ (ṁ_fuel วัดได้ × LHV) — กรอก ṁ_fuel วัดได้ในกล่องคำนวณย้อนของหมวดคอมเพรสเซอร์ · ไม่กรอก η_th เป็นค่าผสม (P วัด ÷ เชื้อเพลิงจากแบบจำลอง) และไม่ตัดสินผล</div><!-- [ชุด 33 F13] -->
 
     <button class="btn-calc" id="calcBtn" onclick="calcAll()">▶ คำนวณประสิทธิภาพ</button>
     <div id="stale_warn">⚠ ค่า input เปลี่ยน — กด คำนวณ อีกครั้ง</div>
@@ -683,8 +691,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         <!-- State labels -->
         <text x="60" y="68" text-anchor="middle" fill="#1d4ed8" font-size="10" font-family="IBM Plex Mono">① T₁,P₁</text>
         <text x="150" y="68" text-anchor="middle" fill="#0f766e" font-size="10" font-family="IBM Plex Mono">② T₂,P₂</text>
-        <text x="330" y="68" text-anchor="middle" fill="#92400e" font-size="10" font-family="IBM Plex Mono">③ TIT,P₂</text>
-        <text x="510" y="68" text-anchor="middle" fill="#991b1b" font-size="10" font-family="IBM Plex Mono">④ T₄,P₁</text>
+        <text x="330" y="68" text-anchor="middle" fill="#92400e" font-size="10" font-family="IBM Plex Mono">③ TIT,P₃</text>
+        <text x="510" y="68" text-anchor="middle" fill="#991b1b" font-size="10" font-family="IBM Plex Mono">④ T₄,P₄</text>
 
         <!-- Work arrows -->
         <text x="240" y="170" text-anchor="middle" fill="#92400e" font-size="10" font-family="IBM Plex Mono">Q_in (Fuel)</text>
@@ -778,7 +786,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         <div class="feq">Q_in = W_net + Q_out</div>
         <div class="feq">Q_in = ṁ_fuel × LHV &nbsp;(kW, เชื้อเพลิงที่ป้อน) · ความร้อนที่ก๊าซรับ = ṁ_fuel × LHV × η_cc</div><!-- [แก้ไข 3 ต.ค. 2569 audit] -->
         <div class="feq">W_turbine = ṁ_gas × w_t,actual &nbsp;(kW)</div>
-        <div class="feq">W_compressor = ṁ_air × w_c,actual &nbsp;(kW)</div>
+        <div class="feq">W_compressor = (ṁ_air + ṁ_spray) × w_c,actual &nbsp;(kW)</div>
         <div class="feq">P_shaft = W_turbine − W_compressor</div>
         <div class="feq">Q_exhaust = ṁ_gas × [h_g(T₄) − h_g(T₁)] &nbsp;(kW)</div>
       </div>
@@ -792,6 +800,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         <div class="kpi purple"><div class="klbl">η_th</div><div class="kval" id="r_eta_th2">—</div><div class="kunit">%</div></div>
         <div class="kpi red"><div class="klbl">Heat Rate</div><div class="kval" id="r_hr2">—</div><div class="kunit">kJ/kWh</div></div>
       </div>
+      <div class="hint te gt-f33" id="eb_meas_note" style="display:none;margin-top:8px;color:#9a3412;font-weight:600"></div><!-- [ชุด 33 F13] -->
       <div class="card" style="margin-top:12px;padding:10px;">
         <div class="card-title">🔢 Energy Balance Substitution</div>
         <div class="calcstep"><pre id="energy_steps_text">กด ▶ คำนวณ</pre></div>
@@ -815,7 +824,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
           <tr><td class="hl">Back Work Ratio (%)</td><td id="ct_bwr_des">—</td><td id="ct_bwr_act">—</td><td id="ct_bwr_dev">—</td><td id="ct_bwr_st">—</td></tr>
         </tbody>
       </table>
-      <div class="hint te" id="ct_verify_note" style="display:none;margin-top:6px;color:#9a3412;font-weight:600">⚠ ป้าย “ตรวจสอบค่า” = ค่าหน้างานดีกว่าพิกัดมากผิดปกติ — ควรทวนเครื่องวัดกำลังไฟฟ้าและอัตราไหลเชื้อเพลิง ค่าความร้อนเชื้อเพลิง (ฐาน LHV/HHV) และสภาวะอ้างอิงของค่าพิกัด เพราะสมรรถนะที่วัดหน้างานไม่ควรดีกว่าค่าพิกัดที่สภาวะเดียวกันมาก ส่วนต่างขนาดนี้มักมาจากการวัดหรือฐานอ้างอิงไม่ตรงกัน</div><!-- [แก้ไข 25 พ.ย. 2569] #500 -->
+      <div class="hint te" id="ct_verify_note" style="display:none;margin-top:6px;color:#9a3412;font-weight:600">⚠ ป้าย “ตรวจสอบค่า” = ค่าหน้างานดีกว่าพิกัดมากผิดปกติ — ควรทวนเครื่องวัดกำลังไฟฟ้าและอัตราไหลเชื้อเพลิง ค่าความร้อนเชื้อเพลิง (ฐาน LHV/HHV) และสภาวะอ้างอิงของค่าพิกัด เพราะสมรรถนะที่วัดหน้างานไม่ควรดีกว่าค่าพิกัดที่สภาวะเดียวกันมาก ส่วนต่างขนาดนี้มักมาจากการวัดหรือฐานอ้างอิงไม่ตรงกัน</div>
+      <div class="hint te gt-f33" id="ct_mixed_note" style="display:none;margin-top:6px;color:#9a3412;font-weight:600">ℹ️ η_th และ Heat Rate เป็นค่าผสม (กำลังไฟฟ้าที่วัด ÷ เชื้อเพลิงจากแบบจำลอง) จึงไม่ตัดสินเทียบพิกัด — กรอก ṁ_fuel วัดได้ในแถบด้านซ้าย เพื่อคิดจากค่าที่วัดทั้งสองค่า</div><!-- [ชุด 33 F13] --><!-- [แก้ไข 25 พ.ย. 2569] #500 -->
       <div class="hint te" style="margin-top:6px">เกณฑ์สถานะเป็นค่าแนวทางของเครื่องมือ: ส่วนต่างจากพิกัด η_th &lt; 2 จุด · กำลัง &lt; 5 % · Heat Rate &lt; 2 % = GOOD / OK (ทั้งสองทิศ) · ด้อยกว่าพิกัด (η_th หรือกำลังต่ำกว่า · Heat Rate สูงกว่า) ถึง 5 จุด · 15 % · 5 % = CHECK เกินนั้น = LOW / HIGH · ดีกว่าพิกัดเกินเกณฑ์แรก = CHECK เกินเกณฑ์ที่สอง = ตรวจสอบค่า — ถ้ามีค่ารับประกันของผู้ผลิตให้ใช้ค่านั้น และเทียบที่สภาวะเดียวกัน</div><!-- [แก้ไข 17 พ.ย. 2569] D6 · [แก้ไข 25 พ.ย. 2569] #500 เกณฑ์ตามทิศทาง -->
     </div>
     <div class="card">
@@ -967,8 +977,11 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </div><!-- /main -->
 
 <!-- ระยะ 2-11: เครื่องยนต์กลาง Triple E -->
-<script src="../lib/te-core.js?v=20261208f"></script>
+<script src="../lib/te-core.js?v=20261231f"></script>
 <script>
+/* [ชุด 34] ป้ายใต้ช่อง ΔP_cc เมื่อเปิดไฟล์งานที่บันทึกก่อนมีช่องนี้ */
+function gtDpccOld(on){const e=document.getElementById('dpCC_old');if(e)e.style.display=on?'block':'none';}
+
 // ══ Constants (Boyce GT Handbook, Ch.2–3) ══════════════════════════════════
 
 /* [แก้ไข 17 พ.ย. 2569] R5-10 — แบบจำลองกังหันก๊าซด้วยสมบัติก๊าซแปรตามอุณหภูมิ (แทน c_p และ γ คงที่ของ TE.GTEFF)
@@ -1046,6 +1059,37 @@ function thermoPerKg(){
   var e=expand(sf.Z,T3,rpt>1?rpt:rp,eta_t);
   return {FAR:sf.f,wc:c.w,wt:e.w,wnet:(1+sf.f)*e.w-c.w};
 }
+/* [แก้ไข 30 ธ.ค. 2569 · ชุด 33 ใบ F13] คำนวณย้อน ṁ_a ให้ตรงกับแบบจำลองที่ปุ่มคำนวณใช้ — เดิม thermoPerKg() ไม่รวมน้ำสเปรย์และ Regenerator
+   ใส่ ṁ_a ที่ได้กลับเข้าแบบจำลองแล้วไม่ได้ค่าที่วัด (สเปรย์ 6 kg/s: กำลัง +2.9 % · Regenerator ε 80 %: เชื้อเพลิง −33 %)
+   perKgC(mA) = วัฏจักรต่อ 1 kg ก๊าซผ่านคอมเพรสเซอร์ ลำดับเดียวกับ calcAll (องค์ประกอบก๊าซรวมสเปรย์ · Regenerator วนคู่ T₄–T₂r · ΔP_cc)
+   backAir = แก้ ṁ_a จากค่าที่วัด: ṁ_c = ṁ_a + ṁ_spray; เชื้อเพลิง ṁ_f = f·ṁ_c · ไอเสีย ṁ_g = (1+f)·ṁ_c · กำลัง P = η_m·η_g·ṁ_c·[(1+f)·w_t − w_c]
+   องค์ประกอบก๊าซขึ้นกับ ṁ_spray/ṁ_a จึงวนแทนค่าจนนิ่ง (ไม่มีสเปรย์ = รอบเดียว และได้ค่าเท่าเดิมเมื่อไม่มี Regenerator) */
+function perKgC(mA){
+  var T1=vn('t1')+273.15,rp=currentRp();
+  var eta_c=vn('eta_c')/100,eta_t=vn('eta_t')/100,eta_cc=vn('eta_cc')/100,LHV=vn('lhv'),T3=vn('t3')+273.15,fuel=v('fuelType')||'NG';
+  if(!(rp>1)||!(T3>T1)||!(eta_c>0)||!(eta_t>0)||!(eta_cc>0)||!(LHV>0))return null;
+  var coolT=v('inletCool')||'none',ms=(coolT==='evap'||coolT==='fog')?(vn('mspray')||0):0;
+  var Ya=ambY(),Y=ms>0&&mA>0?addWater(Ya,mA,ms):Ya,c=compress(Y,T1,rp,eta_c);if(!(T3>c.T2))return null;
+  var sf=solveF(Y,c.T2,T3,eta_cc*LHV,fuel);
+  var rpt=p1CompAbs()*rp*(1-(vn('dpCC')||0)/100)/(toBarA(vn('p1'))+(vn('dpExh')||0)/1000);if(!(rpt>1))return null;
+  var e=expand(sf.Z,T3,rpt,eta_t);
+  if(v('hasRegen')==='1'&&e.T4>c.T2){
+    var eps=vn('eps_regen')/100,T4r=e.T4,sr=null,er=e;
+    for(var it=0;it<12;it++){sr=solveF(Y,c.T2+eps*(T4r-c.T2),T3,eta_cc*LHV,fuel);er=expand(sr.Z,T3,rpt,eta_t);var dT=Math.abs(er.T4-T4r);T4r=er.T4;if(dT<0.005)break;}
+    sf=sr;e=er;
+  }
+  return {f:sf.f,wc:c.w,wt:e.w,wn:(1+sf.f)*e.w-c.w,ms:ms};
+}
+function backAir(method,val){
+  var em=vn('eta_mech')/100,eg=vn('eta_gen')/100,g=1e9,k=null,n=NaN;
+  for(var i=0;i<60;i++){
+    k=perKgC(g);if(!k||!isFinite(k.f))return null;
+    n=(method==='fuel'?val/k.f:method==='exh'?val/(1+k.f):val/(em*eg*k.wn))-k.ms;
+    if(!(n>0)||!isFinite(n))return null;
+    if(Math.abs(n-g)<=1e-11*n)break;g=n;
+  }
+  return {mA:n,f:k.f,wn:k.wn,wc:k.wc,wt:k.wt,ms:k.ms,em:em,eg:eg};
+}
 function calcAll(){
   var T1_C=vn('t1'),T1=T1_C+273.15;
   var P_amb=toBarA(vn('p1')),P1=p1CompAbs(),P4abs=P_amb+(vn('dpExh')||0)/1000,rp=currentRp();
@@ -1055,7 +1099,9 @@ function calcAll(){
   var m_air=vn('mair'),T3_C=vn('t3'),T3=T3_C+273.15,LHV=vn('lhv'),fuel=v('fuelType')||'NG';
   var hasRegen=v('hasRegen')==='1',eps_r=vn('eps_regen')/100,P_meas=vn('p_elec_meas')||0;
   var coolT=v('inletCool')||'none',m_spray=(coolT==='evap'||coolT==='fog')?(vn('mspray')||0):0;
+  var dpcc=(vn('dpCC')||0)/100;   /* [ชุด 33 F13] ความดันตกในห้องเผาไหม้ สัดส่วนของ P₂ (ช่องเป็น 0 = ผลเท่าเดิม) */
   var plaus=[];
+  if(dpcc<0||dpcc>0.2)plaus.push('ΔP_cc = '+(dpcc*100).toFixed(1)+' % อยู่นอกช่วง 0–20 % ของ P₂ — ตรวจค่าที่กรอก');
   if(!(eta_c>0)||!(eta_t>0)||!(eta_cc>0)||!(LHV>0)||!(m_air>0))plaus.push('η_c, η_t, η_cc, LHV และ ṁ_air ต้องมากกว่า 0');
   var Ya=ambY(),m_comp_in=m_air+m_spray,Y=m_spray>0&&m_air>0?addWater(Ya,m_air,m_spray):Ya;
   var c=compress(Y,T1,rp,eta_c>0?eta_c:1);
@@ -1063,7 +1109,7 @@ function calcAll(){
   if(!(T3_C>T2_C))plaus.push('TIT/T₃ ('+T3_C.toFixed(0)+' °C) ≤ T₂ ขาออกคอมเพรสเซอร์ ('+T2_C.toFixed(1)+' °C) — ห้องเผาไหม้ไม่ได้เติมความร้อน (FAR ติดลบ) ผลลัพธ์ใช้ไม่ได้');
   var sf=solveF(Y,T2,T3,(eta_cc>0?eta_cc:1)*LHV,fuel),fk=sf.f,Z=sf.Z;
   var m_fuel=m_comp_in*fk,FAR=m_air>0?m_fuel/m_air:NaN,m_gas=m_comp_in+m_fuel,heatFac=m_air>0?m_comp_in/m_air:1;
-  var rp_t=P2/P4abs,e=expand(Z,T3,rp_t,eta_t>0?eta_t:1),T4=e.T4,T4_C=T4-273.15,T4s_C=e.T4s-273.15;
+  var P3=P2*(1-dpcc),rp_t=P3/P4abs,e=expand(Z,T3,rp_t,eta_t>0?eta_t:1),T4=e.T4,T4_C=T4-273.15,T4s_C=e.T4s-273.15;
   var h0a=h(Y,273.15),h0g=h(Z,273.15);
   var h1=h(Y,T1)-h0a,h2s=h(Y,c.T2s)-h0a,h2=h(Y,T2)-h0a,h3=h(Z,T3)-h0g,h4s=h(Z,e.T4s)-h0g,h4=h(Z,T4)-h0g;
   var wc_isen=c.wis,wc_act=c.w,wt_isen=e.wis,wt_act=e.w;
@@ -1102,7 +1148,14 @@ function calcAll(){
     eta_th_regen=eta_th;m_fuel_regen=m_fuel;
   }
   var eta_th_field=eta_th,HR_field=HR;
-  if(P_meas>0){eta_th_field=P_meas/Q_in;HR_field=3600/eta_th_field;}
+  /* [แก้ไข 30 ธ.ค. 2569 · ชุด 33 ใบ F13] มีกำลังไฟฟ้าที่วัด: η_th = P วัด ÷ พลังงานเชื้อเพลิงที่วัด (ṁ_fuel วัดได้ × LHV ฐานเดียวกับ Q_in)
+     ไม่มี ṁ_fuel ที่วัด → คงสูตรเดิม P วัด ÷ เชื้อเพลิงจากแบบจำลอง แต่ถือเป็นค่าผสม (fuelSrc = 'mixed') จอไม่ตัดสินผล · ไม่มี P วัด = แบบจำลองล้วน ผลเท่าเดิม */
+  var mf_meas=vn('mfuelMeas')||0,fuelSrc='model',Q_in_field=Q_in;
+  if(P_meas>0){
+    if(mf_meas>0){fuelSrc='meas';Q_in_field=qinBasis==='absorbed'?mf_meas*LHV*eta_cc:mf_meas*LHV;}else fuelSrc='mixed';
+    eta_th_field=P_meas/Q_in_field;HR_field=3600/eta_th_field;
+  }
+  if(!isFinite(eta_th_field))HR_field=NaN;   /* LHV = 0 → η_th หาค่าไม่ได้ Heat Rate ต้องไม่แสดง 0 */
   var P_display=P_meas>0?P_meas:P_elec;
   if(isFinite(P_elec)&&P_elec<=0)plaus.push('กำลังไฟฟ้าสุทธิที่คำนวณได้ ≤ 0 kW ('+P_elec.toFixed(0)+' kW) — งานคอมเพรสเซอร์มากกว่างานกังหัน');
   if(isFinite(eta_th_field)&&(eta_th_field>=0.65||eta_th_field<=0))plaus.push('η_th = '+(eta_th_field*100).toFixed(1)+' % อยู่นอกช่วงที่เป็นไปได้ของกังหันก๊าซวัฏจักรเดี่ยว (0–60 %) — ตรวจ P_elec วัด, ṁ_air, LHV, TIT');
@@ -1118,7 +1171,7 @@ function calcAll(){
     wc_isen:wc_isen,wc_act:wc_act,wt_isen:wt_isen,wt_act:wt_act,w_net_kg:w_net_kg,
     W_turbine:W_turbine,W_comp:W_comp,P_shaft:P_shaft,P_elec:P_elec,P_display:P_display,
     Q_in:Q_in,Q_exh:Q_exh,eta_th:eta_th,HR:HR,BWR:BWR,FAR:FAR,fk:fk,m_fuel:m_fuel,m_gas:m_gas,m_air:m_air,m_spray:m_spray,m_comp_in:m_comp_in,P_amb:P_amb,P4abs:P4abs,rp_t:rp_t,
-    eta_th_field:eta_th_field,HR_field:HR_field,
+    eta_th_field:eta_th_field,HR_field:HR_field,fuelSrc:fuelSrc,Q_in_field:Q_in_field,m_fuel_meas:mf_meas,P3:P3,dpcc:dpcc,
     hasRegen:hasRegen,T2r_C:T2r_C,Q_regen:Q_regen,eta_th_regen:eta_th_regen,m_fuel_regen:m_fuel_regen,
     m_fuel_save:hasRegen?m_fuel_simple-m_fuel_regen:0,m_fuel_simple:m_fuel_simple,eta_th_simple:eta_th_simple,HR_simple:HR_simple,P_elec_simple:P_elec_simple,T5_C:T5_C,
     rp:rp,eta_c:eta_c,eta_t:eta_t,eta_cc:eta_cc,eta_mech:eta_mech,eta_gen:eta_gen,LHV:LHV,
@@ -1142,12 +1195,13 @@ function buildCalcSteps(r){
   '',
   'STEP 3: COMBUSTOR 2 → 3',
   '  T₃ (TIT) = '+f(r.T3_C,1)+' °C  |  P₂ = P₁ × rₚ = '+f(r.P2,3)+' barA  |  '+L2('เชื้อเพลิง','fuel')+': '+fuelLbl+'  |  LHV = '+f(r.LHV,0)+' kJ/kg',
+  '  P₃ = P₂ × (1 − ΔP_cc/100) = '+f(r.P2,3)+' × (1 − '+f(r.dpcc*100,1)+'/100) = '+f(r.P3,3)+' barA'+(r.dpcc>0?'':'  ('+L2('ΔP_cc = 0 ไม่คิดความดันตกในห้องเผาไหม้ · ค่าแนวทาง 3–5 %','ΔP_cc = 0, no combustor pressure drop · guideline 3–5 %')+')'),
   '  [h_a(T₂) − h_a(25 °C)] + f·η_cc·LHV = (1+f)·[h_g(T₃) − h_g(25 °C)]  →  f = '+(r.fk*1000).toFixed(3)+' g/kg',
   '  ṁ_fuel = f × ṁ_comp,in = '+(r.fk).toFixed(5)+' × '+f(r.m_comp_in,2)+' = '+f(r.m_fuel,4)+' kg/s  |  FAR = ṁ_fuel/ṁ_a = '+f(r.FAR*100,3)+' %',
   '  '+L2('ไอเสียหลังเผาไหม้','combustion gas')+': O₂ '+f(r.yO2g*100,2)+' %, H₂O '+f(r.xH2Og*100,2)+' % '+L2('โดยมวล','by mass'),
   '',
   'STEP 4: TURBINE 3 → 4',
-  '  P₄ = '+f(r.P4abs,4)+' barA  |  rₚ,turbine = P₂/P₄ = '+f(r.rp_t,3)+'  |  s°(T₄s) = s°(T₃) − R_g·ln rₚ,t  (R_g = '+r.Rg.toFixed(4)+' kJ/kg·K)  →  T₄s = '+f(r.T4s_C,2)+' °C',
+  '  P₄ = '+f(r.P4abs,4)+' barA  |  rₚ,turbine = P₃/P₄ = '+f(r.rp_t,3)+'  |  s°(T₄s) = s°(T₃) − R_g·ln rₚ,t  (R_g = '+r.Rg.toFixed(4)+' kJ/kg·K)  →  T₄s = '+f(r.T4s_C,2)+' °C',
   '  w_t,isen = h_g(T₃) − h_g(T₄s) = '+f(r.h3,2)+' − '+f(r.h4s,2)+' = '+f(r.wt_isen,2)+' kJ/kg',
   '  w_t = η_t × w_t,isen = '+f(r.eta_t,3)+' × '+f(r.wt_isen,2)+' = '+f(r.wt_act,2)+' kJ/kg  →  T₄ = '+f(r.T4_C,2)+' °C',
   '  c̄p,g (T₄→T₃) = '+r.cpg_m.toFixed(4)+' kJ/kg·K',
@@ -1159,7 +1213,8 @@ function buildCalcSteps(r){
   '  P_shaft = '+f(r.W_turbine,1)+' − '+f(r.W_comp,1)+' = '+f(r.P_shaft,1)+' kW',
   '  P_electric = P_shaft × η_mech × η_gen = '+f(r.P_shaft,1)+' × '+f(r.eta_mech,4)+' × '+f(r.eta_gen,4)+' = '+f(r.P_elec,1)+' kW',
   '  Q_in = '+(r.qinBasis==='absorbed'?'ṁ_fuel × LHV × η_cc = '+f(r.m_fuel,4)+' × '+f(r.LHV,0)+' × '+f(r.eta_cc,3):'ṁ_fuel × LHV = '+f(r.m_fuel,4)+' × '+f(r.LHV,0))+' = '+f(r.Q_in,1)+' kW',
-  '  η_th = P_elec / Q_in = '+f(r.P_display,1)+' / '+f(r.Q_in,1)+' = '+f(r.eta_th_field*100,2)+' %'+(vn('p_elec_meas')>0?'  ('+L2('P วัด ÷ เชื้อเพลิงจากแบบจำลอง','measured P ÷ modelled fuel')+')':''),
+  (r.fuelSrc==='meas'?'  Q_in ('+L2('วัด','measured')+') = '+(r.qinBasis==='absorbed'?'ṁ_fuel,meas × LHV × η_cc = '+f(r.m_fuel_meas,4)+' × '+f(r.LHV,0)+' × '+f(r.eta_cc,3):'ṁ_fuel,meas × LHV = '+f(r.m_fuel_meas,4)+' × '+f(r.LHV,0))+' = '+f(r.Q_in_field,1)+' kW\n':'')+
+  '  η_th = P_elec / Q_in = '+f(r.P_display,1)+' / '+f(r.Q_in_field,1)+' = '+f(r.eta_th_field*100,2)+' %'+(r.fuelSrc==='meas'?'  ('+L2('P วัด ÷ เชื้อเพลิงที่วัด','measured P ÷ measured fuel')+')':r.fuelSrc==='mixed'?'  ('+L2('P วัด ÷ เชื้อเพลิงจากแบบจำลอง — ค่าผสม ไม่ตัดสินผล','measured P ÷ modelled fuel — mixed value, not judged')+')':''),
   '  Heat Rate = 3600 / η_th = '+f(r.HR_field,1)+' kJ/kWh  |  BWR = W_comp / W_turbine = '+f(r.BWR,2)+' %'
   ];
   document.getElementById('calc_steps_text').textContent=s.join('\n');
@@ -1171,11 +1226,11 @@ function buildCalcSteps(r){
   '  W_comp (Compressor)    = '+f(r.W_comp,1)+' kW   [Back Work Ratio = '+f(r.BWR,2)+' %]',
   '  P_shaft                = '+f(r.P_shaft,1)+' kW',
   '  η_mech × η_gen         = '+f(r.eta_mech*100,1)+' % × '+f(r.eta_gen*100,1)+' %',
-  '  P_electric             = '+f(r.P_display,1)+' kW',
+  '  P_electric             = '+f(r.P_display,1)+' kW'+(r.fuelSrc!=='model'?'   ['+L2('ค่าที่วัด · แบบจำลอง','measured · model')+' '+f(r.P_elec,1)+' kW]':''),
   (r.hasRegen?'  Q_exhaust = ṁ_exhaust × [h_g(T₅) − h_g(T₁)] = '+f(r.Q_exh,1)+' kW  [T₅ stack after regenerator = '+f(r.T5_C,1)+' °C]':'  Q_exhaust = ṁ_exhaust × [h_g(T₄) − h_g(T₁)] = '+f(r.Q_exh,1)+' kW  [T₄ = '+f(r.T4_C,1)+' °C]'), /* [แก้ไข 17 พ.ย. 2569] #130 */
   '  Check: P_shaft + Q_exhaust ≈ ṁ_f × LHV × η_cc ?',
   '    '+f(r.P_shaft,1)+' + '+f(r.Q_exh,1)+' = '+f(bal,1)+' kW  |  Q_absorbed = '+f(r.Q_abs,1)+' kW  '+(Math.abs(bal-r.Q_abs)<r.Q_abs*0.01?'✓ OK (≤ 1 %)':'⚠ CHECK'),
-  '  η_th = '+f(r.eta_th_field*100,3)+' %  |  HR = '+f(r.HR_field,1)+' kJ/kWh'
+  '  η_th = '+f(r.eta_th_field*100,3)+' %  |  HR = '+f(r.HR_field,1)+' kJ/kWh'+(r.fuelSrc==='meas'?'   ['+L2('P วัด ÷ Q_in จาก ṁ_fuel ที่วัด','measured P ÷ Q_in from measured ṁ_fuel')+' = '+f(r.Q_in_field,1)+' kW]':r.fuelSrc==='mixed'?'   ['+L2('ค่าผสม: P วัด ÷ Q_in แบบจำลอง ไม่ตัดสินผล','mixed value: measured P ÷ modelled Q_in, not judged')+']':'')
   ];
   if(r.hasRegen)e.push('','REGENERATOR:','  T₂r = T₂ + ε×(T₄−T₂) = '+f(r.T2_C,1)+' + '+f(vn('eps_regen')/100,2)+'×('+f(r.T4_C,1)+'−'+f(r.T2_C,1)+') = '+f(r.T2r_C,2)+' °C','  Q_regen = ṁ_comp,in × [h_a(T₂r) − h_a(T₂)] = '+f(r.Q_regen,1)+' kW  |  ṁ_fuel saved = '+f(r.m_fuel_save,4)+' kg/s','  η_th,regen = '+f(r.eta_th_regen*100,2)+' %  (simple cycle without regenerator: '+f(r.eta_th_simple*100,2)+' %, HR '+f(r.HR_simple,0)+' kJ/kWh)','  T₅ (stack) = '+f(r.T5_C,1)+' °C  from h_g(T₅) = h_g(T₄) − Q_regen/ṁ_gas'); /* [แก้ไข 17 พ.ย. 2569] #130 */
   document.getElementById('energy_steps_text').textContent=e.join('\n');
@@ -1198,7 +1253,7 @@ function logRowCalc(o){
   if(r.hr>0&&kHR!==null){r.hrc=r.hr*(1-(isFinite(T)?kHR*(T-15):0));}
   return r;
 }
-return {thermoPerKg:thermoPerKg,calcAll:calcAll,buildCalcSteps:buildCalcSteps,logRowCalc:logRowCalc};
+return {thermoPerKg:thermoPerKg,backAir:backAir,calcAll:calcAll,buildCalcSteps:buildCalcSteps,logRowCalc:logRowCalc};
 }
 return {make:make,_h:h,_s0:s0,_cp:cp,_Rm:Rm,_humidAir:humidAir,_prod:prod,_solveF:solveF,_compress:compress,_expand:expand,_addWater:addWater,_ver:'GTV r1 17 พ.ย. 2569'};
 })();
@@ -1210,7 +1265,7 @@ function __gtEnv(){return {v:v,vn:vn,f:f,setH:setH,toBarA:toBarA,p1CompAbs:p1Com
    (ṁ_air · LHV · η · ว่าง → 0 แล้วขึ้นเตือน "เป็นไปไม่ได้" · T₁/T₃ ว่าง → 0 °C · ΔP ว่าง → 0 mbar · RH ว่าง → NaN) → ตรวจก่อนคำนวณ:
    ช่องที่จำเป็นต่อผลว่าง/ไม่ใช่ตัวเลข → ไม่คำนวณ ล้างผลเดิมเป็น "—" และบอกชื่อช่องที่ต้องกรอก (ไทย/อังกฤษ) · ช่องตามเงื่อนไข: P₂ (โหมด CDP) หรือ rₚ (โหมดกรอกตรง) ·
    ṁ_spray เฉพาะ Evaporative/Fogging · ε_regen เฉพาะเมื่อมี Regenerator · ช่องวัดเสริม (P_elec วัดได้ · ṁ_fuel/ṁ_exh วัดได้) ว่างได้ตามเดิม · สูตร GTV ไม่แตะ */
-var GT_NEED=[['t1','อุณหภูมิอากาศขาเข้า T₁ (°C)','Inlet air temperature T₁ (°C)'],['p1','ความดันบรรยากาศ P₁','Ambient pressure P₁'],['dpInlet','ΔP_inlet (mbar)','ΔP_inlet (mbar)'],
+var GT_NEED=[['dpCC','ΔP_cc (% ของ P₂)','ΔP_cc (% of P₂)'],['t1','อุณหภูมิอากาศขาเข้า T₁ (°C)','Inlet air temperature T₁ (°C)'],['p1','ความดันบรรยากาศ P₁','Ambient pressure P₁'],['dpInlet','ΔP_inlet (mbar)','ΔP_inlet (mbar)'],
  ['rh','ความชื้นสัมพัทธ์ RH (%)','Relative humidity RH (%)'],['mspray','ṁ_spray (kg/s)','ṁ_spray (kg/s)'],['p2meas','P₂ — CDP','P₂ — CDP'],['pr','Pressure Ratio rₚ','Pressure ratio rₚ'],
  ['eta_c','η_c (%)','η_c (%)'],['mair','อัตราไหลอากาศ ṁ_a (kg/s)','Air mass flow ṁ_a (kg/s)'],['t3','TIT / T₃ (°C)','TIT / T₃ (°C)'],['eta_cc','η_cc (%)','η_cc (%)'],
  ['lhv','ค่าความร้อน LHV (kJ/kg)','Fuel LHV (kJ/kg)'],['eta_t','η_t (%)','η_t (%)'],['eta_mech','η_mech (%)','η_mech (%)'],['eta_gen','η_gen (%)','η_gen (%)'],
@@ -1335,35 +1390,23 @@ function onInletCoolChange(){
 
 // ══ ตัวช่วยประมาณ ṁ_a (per-kg thermo ไม่ต้องรู้ ṁ_a) ═══════════════════════
 
+function gtAirTxt(x){return x>=100?x.toFixed(1):x>=10?x.toFixed(2):x.toFixed(3);}   /* [ชุด 33 F13] เครื่องเล็กเก็บทศนิยมเพิ่ม ให้ใส่กลับแล้วได้ค่าที่วัดภายใน 0.1 % */
 function estAirFrom(method){
+  /* [แก้ไข 30 ธ.ค. 2569 · ชุด 33 ใบ F13] คำนวณย้อนด้วยแบบจำลองชุดเดียวกับปุ่มคำนวณ (รวมน้ำสเปรย์ Regenerator และ ΔP_cc) — GTV.backAir */
   const out=document.getElementById('estAirOut');
   const th=thermoPerKg();
   if(!th){ out.textContent='⚠ กรอก rₚ (หรือ P₂), T₁, TIT ให้ครบก่อน'; return; }
-  const m_spray=vn('mspray')||0;
-  let mA=0, note='';
-  if(method==='fuel'){
-    const mf=vn('mfuelMeas');
-    if(mf<=0){ out.textContent='⚠ กรอก ṁ_fuel ที่วัดได้ก่อน'; return; }
-    mA=mf/th.FAR;
-    note='ṁ_a = '+mf.toFixed(3)+' ÷ FAR '+(th.FAR*100).toFixed(3)+'% = '+mA.toFixed(1)+' kg/s';
-  } else if(method==='exh'){
-    const mx=vn('mexhMeas');
-    if(mx<=0){ out.textContent='⚠ กรอก ṁ_exhaust ก่อน'; return; }
-    mA=(mx-m_spray)/(1+th.FAR);
-    note='ṁ_a = ('+mx.toFixed(1)+' − spray '+m_spray.toFixed(1)+') ÷ (1+'+(th.FAR).toFixed(4)+') = '+mA.toFixed(1)+' kg/s';
-  } else {
-    const P=vn('p_elec_meas');
-    if(P<=0){ out.textContent='⚠ กรอก P_elec วัดได้ (ช่องล่างสุด) ก่อน'; return; }
-    const em=vn('eta_mech')/100, eg=vn('eta_gen')/100;
-    // w_net ต่อ kg อากาศ (รวมมวลสเปรย์ผ่านกังหันโดยประมาณ)
-    mA=P/(em*eg*th.wnet);
-    note='ṁ_a = '+P.toFixed(0)+' ÷ ('+(em*100).toFixed(1)+'%×'+(eg*100).toFixed(1)+'%×w_net '+th.wnet.toFixed(1)+' kJ/kg) = '+mA.toFixed(1)+' kg/s';
-  }
-  if(mA>0 && isFinite(mA)){
-    document.getElementById('mair').value=mA.toFixed(1);
-    out.textContent='✅ '+note+' — เติมให้แล้ว (ระบุในรายงานว่าเป็นค่าคำนวณย้อน)';
-    markStale();
-  } else out.textContent='⚠ คำนวณไม่ได้ — ตรวจข้อมูลป้อน';
+  const val=method==='fuel'?vn('mfuelMeas'):method==='exh'?vn('mexhMeas'):vn('p_elec_meas');
+  if(val<=0){ out.textContent=method==='fuel'?'⚠ กรอก ṁ_fuel ที่วัดได้ก่อน':method==='exh'?'⚠ กรอก ṁ_exhaust ก่อน':'⚠ กรอก P_elec วัดได้ (ช่องล่างสุด) ก่อน'; return; }
+  const b=GTV.make(__gtEnv()).backAir(method,val);
+  if(!b){ out.textContent='⚠ คำนวณไม่ได้ — ตรวจข้อมูลป้อน'; return; }
+  const mA=b.mA, sp=b.ms>0?' − ṁ_spray '+b.ms.toFixed(2):'';
+  const note=method==='fuel' ? 'ṁ_a = '+val.toFixed(3)+' ÷ f '+b.f.toFixed(5)+sp+' = '+gtAirTxt(mA)+' kg/s'
+    : method==='exh' ? 'ṁ_a = '+val.toFixed(1)+' ÷ (1+f '+b.f.toFixed(5)+')'+sp+' = '+gtAirTxt(mA)+' kg/s'
+    : 'ṁ_a = '+val.toFixed(0)+' ÷ ('+(b.em*100).toFixed(1)+'%×'+(b.eg*100).toFixed(1)+'%×w_net '+b.wn.toFixed(1)+' kJ/kg)'+sp+' = '+gtAirTxt(mA)+' kg/s';
+  document.getElementById('mair').value=gtAirTxt(mA);
+  out.textContent='✅ '+note+' — เติมให้แล้ว (ระบุในรายงานว่าเป็นค่าคำนวณย้อน)';
+  markStale();
 }
 
 // ══ Main Calculation ════════════════════════════════════════════════════════
@@ -1387,7 +1430,7 @@ function updateUI(){
   setH('s1_t',f(r.T1_C));setH('s1_p',f(r.P1,3));setH('s1_h',f(r.h1));
   setH('s2s_t',f(r.T2s_C));setH('s2s_p',f(r.P2,2));setH('s2s_h',f(r.h2s));
   setH('s2_t',f(r.T2_C));setH('s2_p',f(r.P2,2));setH('s2_h',f(r.h2));
-  setH('s3_t',f(r.T3_C));setH('s3_p',f(r.P2,2));setH('s3_h',f(r.h3));
+  setH('s3_t',f(r.T3_C));setH('s3_p',f(r.P3,2));setH('s3_h',f(r.h3));
   setH('s4s_t',f(r.T4s_C));setH('s4s_p',f(r.P4abs,3));setH('s4s_h',f(r.h4s));
   setH('s4_t',f(r.T4_C));setH('s4_p',f(r.P4abs,3));setH('s4_h',f(r.h4));
 
@@ -1417,18 +1460,21 @@ function updateUI(){
      ส่วนต่างขนาดนั้นมักมาจากการวัด (กำลัง/อัตราไหลเชื้อเพลิง) ค่าความร้อนเชื้อเพลิง (ฐาน LHV/HHV) หรือสภาวะอ้างอิงไม่ตรงกัน
      ขนาดเกณฑ์คงเดิม (ค่าแนวทางของเครื่องมือ): η_th 2 / 5 จุด · กำลัง 5 / 15 % · Heat Rate 2 / 5 % */
   function devSt(dev,t1,t2,worseIsHigh){ const a=Math.abs(dev); if(a<t1) return 'good'; const worse=worseIsHigh?dev>0:dev<0; return a<t2?'warn':(worse?'bad':'verify'); }
-  const st_eth  = rk.eth?devSt(dev_eth,2,5,false):'none';   /* [แก้ไข 26 พ.ย. 2569] #1555 */
+  const mixed_ = r.fuelSrc==='mixed';   /* [ชุด 33 F13] η_th/Heat Rate = P วัด ÷ เชื้อเพลิงจากแบบจำลอง → ไม่ตัดสิน */
+  const st_eth  = rk.eth?(mixed_?'mixed':devSt(dev_eth,2,5,false)):'none';   /* [แก้ไข 26 พ.ย. 2569] #1555 */
   const st_pow  = rk.pow?devSt(dev_pow,5,15,false):'none';
-  const st_hr   = rk.hr?devSt(dev_hr,2,5,true):'none';
+  const st_hr   = rk.hr?(mixed_?'mixed':devSt(dev_hr,2,5,true)):'none';
+  const NJ='<span class="badge bl">ไม่ตัดสิน</span>';
   setH('ct_eth_des',f(r.ratedEff*100)+'%');setH('ct_eth_act',f(r.eta_th_field*100)+'%');
   setH('ct_eth_dev',(dev_eth>=0?'+':'')+f(dev_eth)+' <span>จุด</span>'); /* [แก้ไข 25 พ.ย. 2569] #504 ผลต่างของร้อยละ = จุด (EN pts) ไม่ใช่ % */
-  setH('ct_eth_st', (r.plaus&&r.plaus.length)?'<span class="badge bb">⛔ ตรวจสอบ</span>':badge(st_eth,'GOOD','CHECK','LOW')); /* [แก้ไข 3 ต.ค. 2569 audit] ไม่ติด GOOD เมื่อค่าเป็นไปไม่ได้ */
+  setH('ct_eth_st', (r.plaus&&r.plaus.length)?'<span class="badge bb">⛔ ตรวจสอบ</span>':st_eth==='mixed'?NJ:badge(st_eth,'GOOD','CHECK','LOW')); /* [แก้ไข 3 ต.ค. 2569 audit] ไม่ติด GOOD เมื่อค่าเป็นไปไม่ได้ */
   setH('ct_pow_des',f(r.ratedPow,0)+' kW');setH('ct_pow_act',f(r.P_display,0)+' kW');
   setH('ct_pow_dev',(dev_pow>=0?'+':'')+f(dev_pow,1)+'%');
   setH('ct_pow_st', badge(st_pow,'OK','CHECK','LOW'));
   setH('ct_hr_des',f(r.ratedHR,0));setH('ct_hr_act',f(r.HR_field,0));
   setH('ct_hr_dev',(dev_hr>=0?'+':'')+f(dev_hr,1)+'%');
-  setH('ct_hr_st', badge(st_hr,'GOOD','CHECK','HIGH'));
+  setH('ct_hr_st', st_hr==='mixed'?NJ:badge(st_hr,'GOOD','CHECK','HIGH'));
+  if(!isFinite(r.HR_field)){setH('ct_hr_dev','—');setH('ct_hr_st','—');}   /* [ชุด 33 F13] Heat Rate หาค่าไม่ได้ (LHV = 0) ไม่เทียบ */
   { /* [แก้ไข 26 พ.ย. 2569] #1555 แถวที่ไม่มีพิกัด: ไม่เทียบ + บอกชื่อช่อง (ค่าจริงที่คำนวณยังแสดงในคอลัมน์ Actual) */
     const NA='<span class="badge bl">ไม่เทียบ</span>',miss=[];
     if(!rk.eth){setH('ct_eth_des','—');setH('ct_eth_dev','—');if(!(r.plaus&&r.plaus.length))setH('ct_eth_st',NA);miss.push('ratedEff');}
@@ -1441,6 +1487,12 @@ function updateUI(){
       nb.style.display=miss.length?'block':'none';} }
   { const pl=(r.plaus&&r.plaus.length); const vn_=document.getElementById('ct_verify_note'); /* [แก้ไข 25 พ.ย. 2569] #500 คำอธิบายป้าย "ตรวจสอบค่า" */
     if(vn_) vn_.style.display=(!pl&&(st_eth==='verify'||st_pow==='verify'||st_hr==='verify'))?'block':'none'; } /* ผลเป็นไปไม่ได้ (r.plaus) มีกล่องเตือน ⛔ อยู่แล้ว — ไม่แสดงซ้ำ */
+  { const mn=document.getElementById('ct_mixed_note'); if(mn) mn.style.display=(mixed_&&!(r.plaus&&r.plaus.length))?'block':'none';
+    const en=document.getElementById('eb_meas_note');
+    if(en){ en.style.display=r.fuelSrc!=='model'?'block':'none';
+      en.innerHTML=r.fuelSrc==='model'?'':'ℹ️ <span>P_electric ที่แสดงคือค่าที่วัด</span> · <span>กำลังไฟฟ้าจากแบบจำลอง</span> '+f(r.P_elec,0)+' kW · '
+        +(r.fuelSrc==='meas'?'<span>η_th และ Heat Rate ใช้ Q_in จาก ṁ_fuel ที่วัด</span> = '+f(r.Q_in_field,0)+' kW · ':'<span>η_th และ Heat Rate เป็นค่าผสม (P วัด ÷ Q_in แบบจำลอง) ไม่ตัดสินผล</span> · ')
+        +'<span>Q_in, W_compressor, W_turbine, P_shaft และ Q_exhaust ในแท็บนี้เป็นของแบบจำลอง</span>'; } }
   setH('ct_t4_des','—');setH('ct_t4_act',f(r.T4_C)+'°C');
   setH('ct_t4_dev','—');setH('ct_t4_st','<span class="badge bl">CALC</span>');
   setH('ct_bwr_des','—');setH('ct_bwr_act',f(r.BWR)+'%');
@@ -1449,13 +1501,14 @@ function updateUI(){
   // ── Summary box ──
   const eta_pct = r.eta_th_field*100;
   const bad_ = r.plaus&&r.plaus.length; /* [แก้ไข 3 ต.ค. 2569 audit] */
-  const cls = bad_?'err-box warn-box':eta_pct>=34?'ok-box':eta_pct>=28?'warn-box':'err-box warn-box';
-  const msg = bad_ ? '⛔ η_th '+f(eta_pct)+'% — เป็นไปไม่ได้ทางฟิสิกส์ ตรวจสอบค่าที่ป้อน: '+r.plaus.join(' · ') : eta_pct>=34 ? '✅ η_th '+f(eta_pct)+'% — ดีเกินเกณฑ์ (≥34% Simple Cycle Modern GT)'
+  const cls = bad_?'err-box warn-box':mixed_?'info-box':eta_pct>=34?'ok-box':eta_pct>=28?'warn-box':'err-box warn-box';
+  const msg = bad_ ? '⛔ η_th '+f(eta_pct)+'% — เป็นไปไม่ได้ทางฟิสิกส์ ตรวจสอบค่าที่ป้อน: '+r.plaus.join(' · ') : mixed_ ? 'ℹ️ η_th '+f(eta_pct)+'% — ค่าผสม (P วัด ÷ เชื้อเพลิงจากแบบจำลอง) ไม่ตัดสินผล · กรอก ṁ_fuel วัดได้เพื่อคิดจากค่าที่วัด'
+    : eta_pct>=34 ? '✅ η_th '+f(eta_pct)+'% — ดีเกินเกณฑ์ (≥34% Simple Cycle Modern GT)'
     : eta_pct>=28 ? '⚠️ η_th '+f(eta_pct)+'% — ปานกลาง ตรวจสอบ TIT, Compressor Condition'
     : '❌ η_th '+f(eta_pct)+'% — ต่ำกว่าเกณฑ์ แนะนำ Full Inspection';
   document.getElementById('sum_result_box').innerHTML = `
     <div class="${cls}">${msg}<br>
-    P_net=${f(r.P_display,0)} kW | HR=${f(r.HR_field,0)} kJ/kWh | BWR=${f(r.BWR)}% | T₄=${f(r.T4_C)}°C | ṁ_fuel=${f(r.m_fuel,3)} kg/s
+    P_net=${f(r.P_display,0)} kW | HR=${f(r.HR_field,0)} kJ/kWh | BWR=${f(r.BWR)}% | T₄=${f(r.T4_C)}°C | ṁ_fuel=${f(r.m_fuel,3)} kg/s${r.fuelSrc==='meas'?' | <span>ṁ_fuel วัด</span>='+f(r.m_fuel_meas,3)+' kg/s':''}
     </div>`;
 
   // ── Calculation steps ──
@@ -1472,7 +1525,7 @@ function loadSample(name){
   document.getElementById('hasRegen').value='0'; onRegenChange();
   document.getElementById('prMode').value='rp'; onPrModeChange();
   document.getElementById('inletCool').value='none'; onInletCoolChange();
-  gv('dpInlet', (name==='simple_iso'||name==='sample_gt54')?0:10); gv('dpExh',0);
+  gv('dpInlet', (name==='simple_iso'||name==='sample_gt54')?0:10); gv('dpExh',0); gv('dpCC',0); gtDpccOld(0);
   if(name==='industrial'){
     gv('projName','Industrial Gas Turbine 100MW Class');
     gv('t1','30');gv('p1','1.013');gv('rh','70');
@@ -1961,6 +2014,7 @@ function applyAll(d){
   if(!d || d.tool!=='Tool_GasTurbine_Efficiency'){ alert('ไฟล์นี้ไม่ใช่ JSON ของเครื่องมือ Gas Turbine Efficiency'); return; }
   if(d.pressUnit && d.pressUnit!==pressUnit) togglePressUnit();
   Object.entries(d.sidebar||{}).forEach(([id,val])=>{ const el=document.getElementById(id); if(el) el.value=val; });
+  { const old=!(d.sidebar&&('dpCC' in d.sidebar)); if(old) gv('dpCC',0); gtDpccOld(old); } /* [ชุด 33 F13] ไฟล์งาน/รอบทดสอบก่อนมีช่อง ΔP_cc: ใช้ 0 และบอกใต้ช่อง */
   // sync UI ที่ขึ้นกับ select โดยไม่ทับค่าที่โหลดมา
   const mode=v('prMode'); document.getElementById('p2_block').style.display = mode==='p2'?'block':'none'; document.getElementById('rp_block').style.display = mode==='rp'?'block':'none'; prModeHint(); /* [แก้ไข 25 พ.ย. 2569] #505 */
   const c=v('inletCool'); document.getElementById('spray_block').style.display=(c==='evap'||c==='fog')?'block':'none';
@@ -2505,5 +2559,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script>/* [แก้ไข 25 พ.ย. 2569] #507 หมายเหตุค่า Sensitivity — คู่คำแปล EN */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"ค่า Sensitivity ในตารางเป็นค่าแนวทางของเครื่องมือ — ยึด correction curve ของรุ่นเครื่องเป็นหลัก · ตรวจเทียบเอกสารที่เปิดได้ (อ้างอิง: U.S. EPA, Catalog of CHP Technologies, Section 3 Combustion Turbines, 2015 ข้อ 3.4.4.1 หน้า 3-10: เครื่องตัวอย่างที่ 37.8 °C กำลังเหลือ 80 % ของค่าที่ 15 °C ≈ −0.9 %/°C สอดคล้องกับแถวอุณหภูมิอากาศ · ข้อ 3.4.4.2 หน้า 3-12: ความดันบรรยากาศต่ำลง กำลังลดตามความหนาแน่นอากาศ ประสิทธิภาพแทบไม่เปลี่ยน)": "Sensitivity values in the table are tool guideline values — the machine model's correction curves take precedence · checked against an openly available document (Reference: U.S. EPA, Catalog of CHP Technologies, Section 3 Combustion Turbines (2015) §3.4.4.1 p. 3-10: example unit at 37.8 °C delivers 80 % of its 15 °C output ≈ −0.9 %/°C, consistent with the ambient temperature row · §3.4.4.2 p. 3-12: lower ambient pressure reduces output with air density, efficiency barely changes)", "+10 mbar (≈ 4 inH₂O) → กำลัง −1.4 %, HR +0.45 %, T₄ +1 °C (ค่าแนวทางของเครื่องมือ) — ไส้กรองตันเป็น Loss ที่ \"กู้คืนได้\" ราคาถูกที่สุด": "+10 mbar (≈ 4 inH₂O) → power −1.4 %, HR +0.45 %, T₄ +1 °C (tool guideline value) — a clogged filter is the cheapest \"recoverable\" loss", "+10 mbar → กำลัง −0.42 %, HR +0.42 %, T₄ +1 °C (ค่าแนวทางของเครื่องมือ)": "+10 mbar → power −0.42 %, HR +0.42 %, T₄ +1 °C (tool guideline value)"},[[/^(\s*)\|\s+ปุ่ม\s+"ดึงค่าจากผลคำนวณ"\s+เติมเฉพาะช่องที่คำนวณได้จากแท็บอื่น\s+ช่องที่เหลือกรอกเอง(\s*)$/,"$1| The \"Pull from calculation\" button fills only fields computed in other tabs; enter the rest$2"]]);</script>
 <script>/* [แก้ไข 25 พ.ย. 2569] #781 บรรทัดความไว Heat Rate — คู่คำแปล EN */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"Heat Rate ต่ออุณหภูมิอากาศเข้า: ใช้ ≈ 0.3 %/°C เป็นค่าแนวทางของเครื่องมือ (มติผู้จัดทำ 25 พ.ย. 2569) — เทียบเอกสาร EPA เดียวกัน ข้อ 3.4.4.1 หน้า 3-10: เครื่องตัวอย่างประสิทธิภาพลดลง 8 % ที่ 37.8 °C (คิดเป็น Heat Rate ≈ +8.7 % หรือ ≈ +0.38 %/°C จาก 15 °C) และเพิ่มขึ้น 2 % ที่ 4.4 °C (Heat Rate ≈ −2.0 % หรือ ≈ 0.19 %/°C) · เอกสารไม่ได้ให้ค่า Heat Rate โดยตรง — ตัวเลข Heat Rate คิดจาก HR ∝ 1/η": "Heat rate vs inlet air temperature: ≈ 0.3 %/°C is used as a tool guideline value (author's decision, 25 Nov 2026) — compared with the same EPA document, §3.4.4.1 p. 3-10: the example unit's efficiency is down 8 % at 37.8 °C (heat rate ≈ +8.7 %, i.e. ≈ +0.38 %/°C from 15 °C) and up 2 % at 4.4 °C (heat rate ≈ −2.0 %, i.e. ≈ 0.19 %/°C) · the document gives no heat rate figures directly — heat rate is derived from HR ∝ 1/η"});</script>
 <script>/* [แก้ไข 26 พ.ย. 2569] #1557 ชุด 29 WP-50B คู่คำแปล EN ของแถวไม่เทียบพิกัด (#1555) */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"ไม่เทียบ": "Not compared", "ไม่เทียบกับพิกัด — ช่องค่าพิกัดว่างหรือไม่มากกว่า 0 (ช่องว่างไม่คิดเป็น 0):": "Not compared with the rating — rating field blank or not greater than 0 (a blank field is not taken as 0):", "— กรอกในแถบด้านซ้ายหมวดค่าพิกัด": "— enter it in the ratings section of the left panel"});</script>
+<script>/* [แก้ไข 30 ธ.ค. 2569] ชุด 33 ใบ F13 — คู่คำแปล EN ของข้อความใหม่ (ΔP_cc · คำนวณย้อน ṁ_a · η_th ค่าผสม) */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"② ṁ_a = ṁ_fuel ÷ f − ṁ_spray (จากสมดุลเผาไหม้)": "② ṁ_a = ṁ_fuel ÷ f − ṁ_spray (from combustion balance)", "④ จาก P_elec ที่วัดได้: ṁ_a = P ÷ (η_m·η_g·w_net) − ṁ_spray": "④ From measured P_elec: ṁ_a = P ÷ (η_m·η_g·w_net) − ṁ_spray", "f และ w_net คิดต่อ 1 kg ก๊าซผ่านคอมเพรสเซอร์ (อากาศ + น้ำสเปรย์) ด้วยแบบจำลองชุดเดียวกับปุ่มคำนวณ รวม Regenerator และ ΔP_cc ที่กรอก": "f and w_net are per 1 kg of compressor gas (air + spray water), from the same model as the Calculate button, including the regenerator and the ΔP_cc entered", "ความดันตกในห้องเผาไหม้ ΔP_cc (% ของ P₂)": "Combustor pressure drop ΔP_cc (% of P₂)", "ความดันที่เสียระหว่างทางออกคอมเพรสเซอร์กับทางเข้ากังหัน คิดเป็นร้อยละของ P₂ — ความดันเข้ากังหัน P₃ = P₂ × (1 − ΔP_cc/100)": "Pressure lost between the compressor outlet and the turbine inlet, as a percentage of P₂ — turbine inlet pressure P₃ = P₂ × (1 − ΔP_cc/100)", "Datasheet/OEM หรือผลต่างความดัน CDP กับหน้ากังหัน | ค่าแนวทางของเครื่องมือ 3–5 % (0 = ไม่คิด)": "Datasheet/OEM, or the difference between CDP and the turbine inlet pressure | tool guideline 3–5 % (0 = not applied)", "ไฟล์งานนี้บันทึกก่อนมีช่อง ΔP_cc — ใช้ค่าเริ่มต้น 0 % (ไม่คิดความดันตกในห้องเผาไหม้)": "This job file was saved before the ΔP_cc field existed — the default 0 % is used (no combustor pressure drop)", "องค์ประกอบไอเสียคิดจากสัดส่วน C/H ตามชนิดเชื้อเพลิง (ค่าแนวทางของเครื่องมือ) · Custom ใช้สัดส่วน C/H ของ CH₄": "The exhaust composition uses the C/H split of the fuel type (tool guideline values) · Custom uses the C/H split of CH₄", "η_th ภาคสนาม = P_elec วัดได้ ÷ (ṁ_fuel วัดได้ × LHV) — กรอก ṁ_fuel วัดได้ในกล่องคำนวณย้อนของหมวดคอมเพรสเซอร์ · ไม่กรอก η_th เป็นค่าผสม (P วัด ÷ เชื้อเพลิงจากแบบจำลอง) และไม่ตัดสินผล": "Field η_th = measured P_elec ÷ (measured ṁ_fuel × LHV) — enter the measured ṁ_fuel in the back-calculation box of the Compressor section · if blank, η_th is a mixed value (measured P ÷ modelled fuel) and is not judged", "ℹ️ η_th และ Heat Rate เป็นค่าผสม (กำลังไฟฟ้าที่วัด ÷ เชื้อเพลิงจากแบบจำลอง) จึงไม่ตัดสินเทียบพิกัด — กรอก ṁ_fuel วัดได้ในแถบด้านซ้าย เพื่อคิดจากค่าที่วัดทั้งสองค่า": "ℹ️ η_th and heat rate are mixed values (measured power ÷ modelled fuel), so they are not judged against the rating — enter the measured ṁ_fuel in the left panel to use both measured values", "P_electric ที่แสดงคือค่าที่วัด": "P_electric shown is the measured value", "กำลังไฟฟ้าจากแบบจำลอง": "modelled electric power", "η_th และ Heat Rate ใช้ Q_in จาก ṁ_fuel ที่วัด": "η_th and heat rate use Q_in from the measured ṁ_fuel", "η_th และ Heat Rate เป็นค่าผสม (P วัด ÷ Q_in แบบจำลอง) ไม่ตัดสินผล": "η_th and heat rate are mixed values (measured P ÷ modelled Q_in), not judged", "Q_in, W_compressor, W_turbine, P_shaft และ Q_exhaust ในแท็บนี้เป็นของแบบจำลอง": "Q_in, W_compressor, W_turbine, P_shaft and Q_exhaust on this tab are model values", "ไม่ตัดสิน": "Not judged", "ṁ_fuel วัด": "measured ṁ_fuel"},[
+[/^(\s*)ℹ️ η_th (.*?)% — ค่าผสม \(P วัด ÷ เชื้อเพลิงจากแบบจำลอง\) ไม่ตัดสินผล · กรอก ṁ_fuel วัดได้เพื่อคิดจากค่าที่วัด(\s*)$/,"$1ℹ️ η_th $2% — mixed value (measured P ÷ modelled fuel), not judged · enter the measured ṁ_fuel to use measured values$3"],
+[/ % อยู่นอกช่วง 0–20 % ของ P₂ — ตรวจค่าที่กรอก/g," % is outside 0–20 % of P₂ — check the entry"]]);</script>
 </body>
 </html>

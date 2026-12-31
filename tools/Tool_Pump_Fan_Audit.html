@@ -14,7 +14,7 @@ var TE_JSON=(function(){
   function apply(o,after){applyOnce(o);try{if(after)after();}catch(e){}applyOnce(o);try{if(after)after();}catch(e){}} // late-fix pass: ช่องที่ถูกสร้างระหว่างคำนวณ
   function save(name,extra){var d={meta:{tool:name||document.title,exportedAt:new Date().toISOString(),schema:1},inputs:collect(),extra:extra||null};
     var b=new Blob([JSON.stringify(d,null,1)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=(name||'tool')+'_'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},2000);}
-  function load(file,after,onExtra){if(!file)return;var r=new FileReader();r.onload=function(){try{var d=JSON.parse(r.result);if(onExtra&&d.extra)onExtra(d.extra);apply(d.inputs||d,after);}catch(e){alert('ไฟล์ JSON ไม่ถูกต้อง: '+e.message);}};r.readAsText(file);}
+function load(file,after,onExtra){if(!file)return;var r=new FileReader();r.onload=function(){try{var d=JSON.parse(r.result);try{if(window.teOldFile)window.teOldFile(d.inputs||d);}catch(e){}if(onExtra&&d.extra)onExtra(d.extra);apply(d.inputs||d,after);}catch(e){alert('ไฟล์ JSON ไม่ถูกต้อง: '+e.message);}};r.readAsText(file);}
   return{collect:collect,apply:apply,save:save,load:load};
 })();
 </script>
@@ -215,7 +215,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </div>
 
 <!-- เครื่องยนต์กลาง Triple E -->
-<script src="../lib/te-core.js?v=20261208f"></script>
+<script src="../lib/te-core.js?v=20261231f"></script>
 <script>
 /* ══════════════════════════════════════════════════════════════
    PUMP & FAN — PERFORMANCE · CURVE · FIELD AUDIT  (Triple E v2.0)
@@ -227,7 +227,27 @@ const gv = id => { const e = byId(id); return e ? e.value : ''; };
 
 /* ระยะ 2-9: แกนคำนวณย้ายเข้า te-core — TE.PUMPFAN (ห้ามแก้ตัวเลขในหน้านี้) */
 var G=TE.PUMPFAN.G,CFG=TE.PUMPFAN.CFG,WALK=TE.PUMPFAN.WALK,EMO=TE.PUMPFAN.EMO;
-function __pfEnv(){return {byId:byId,g:g,gv:gv,S:S,mkChart:mkChart,auTypeChange:auTypeChange,addRow:addRow,recalcAll:recalcAll,exportCSV:exportCSV};}
+/* [แก้ไข 30 ธ.ค. 2569 · ใบ F1 ชุด 33] สวิตช์แก้สูตรของ TE.PUMPFAN r3 (ความหมายแต่ละตัวอยู่ในหัวฟังก์ชัน make ของโมดูล) — การ์ด Pro เปิดครบทุกข้อ */
+var PFA_F33={pv:1,dyn:1,pei:1,head:1,k:1,ns:1,psy:1};
+function __pfEnv(){return {byId:byId,g:g,gv:gv,S:S,mkChart:mkChart,auTypeChange:auTypeChange,addRow:addRow,recalcAll:recalcAll,exportCSV:exportCSV,f33:PFA_F33};}
+/* [ชุด 33 F1] ข้อ 1: Pv ของน้ำคิดจาก Ts (TE_STEAM IAPWS-IF97) เมื่อผู้ใช้ไม่ได้กรอกทับ · ช่องซ่อน pump_pvAuto: 1 = คิดจาก Ts · 0 = ผู้ใช้กรอกเอง (เก็บในไฟล์งาน) */
+function pfaPvSync(){var pv=byId('pump_pv'),au=byId('pump_pvAuto'),nt=byId('pump_pv_note'),ts=byId('pump_ts'),fl=byId('pump_fluid');if(!pv||!au)return;
+  var water=!fl||fl.value==='1000',Ts=ts?parseFloat(ts.value):NaN,P=NaN,auto=au.value!=='0',h;
+  if(water&&isFinite(Ts)&&Ts>0&&Ts<=350){try{P=TE.STEAM.PsatBar(Ts)*100;}catch(e){}}
+  if(auto&&isFinite(P)&&P>0){pv.value=P.toFixed(2);h='<span>คิดจาก Ts</span> '+Ts+' °C <span>(น้ำ · IAPWS-IF97)</span>';}
+  else if(auto)h=water?'<span>กรอก Ts เพื่อคิด Pv ของน้ำ หรือกรอก Pv เอง</span>':'<span>ของเหลวไม่ใช่น้ำ: กรอก Pv เอง</span>';
+  else h='<span>ค่าที่กรอกเอง · ลบค่าในช่องเพื่อกลับไปคิดจาก Ts</span>';
+  if(window.__pfaOldPv!=null&&auto&&String(window.__pfaOldPv)!==pv.value)h+=' · <span>ไฟล์งานเดิมใช้ Pv</span> '+window.__pfaOldPv+' kPa <span>(ค่าเริ่มต้นเดิม) ปรับเป็นค่าตาม Ts แล้ว</span>';
+  if(nt)nt.innerHTML=h;}
+function pfaPvInit(){var pv=byId('pump_pv'),au=byId('pump_pvAuto');if(!pv||!au)return;
+  pv.addEventListener('input',function(){au.value=pv.value.trim()===''?'1':'0';window.__pfaOldPv=null;pfaPvSync();});
+  ['pump_ts','pump_fluid'].forEach(function(id){var e=byId(id);if(e){e.addEventListener('input',pfaPvSync);e.addEventListener('change',pfaPvSync);}});
+  pfaPvSync();}
+/* ไฟล์งานเดิม (ไม่มีคีย์ pump_pvAuto): Pv ที่ยังเท่าค่าเริ่มต้นเดิม 4.25 → คิดจาก Ts และแจ้งใต้ช่อง · ค่าอื่นถือว่าผู้ใช้กรอกเอง คงไว้ */
+window.teOldFile=function(inp){var has=!!inp&&Object.prototype.hasOwnProperty.call(inp,'pump_pvAuto');window.__pfaOld=!has;window.__pfaOldPv=null;};
+function pfaAfterLoad(){var pv=byId('pump_pv'),au=byId('pump_pvAuto');if(!pv||!au)return;
+  if(window.__pfaOld){var d=parseFloat(pv.value)===4.25||pv.value.trim()==='';au.value=d?'1':'0';if(d&&pv.value.trim()!=='')window.__pfaOldPv=pv.value;}
+  pfaPvSync();}
 function calcEnPI(...a){var r=TE.PUMPFAN.make(__pfEnv()).calcEnPI(...a);if(r!==undefined)LAST_ENPI=r;}
 /* [แก้ไข 16 พ.ย. 2569] บล็อกเทียบเกณฑ์ขั้นต่ำ EU 547/2012 (MEI) */
 function calcMEI(...a){return TE.PUMPFAN.make(__pfEnv()).calcMEI(...a);}
@@ -241,7 +261,7 @@ function calcCompare(...a){var r=TE.PUMPFAN.make(__pfEnv()).calcCompare(...a);tr
 function drawCurves(...a){return TE.PUMPFAN.make(__pfEnv()).drawCurves(...a);}
 function calcSystemK(...a){return TE.PUMPFAN.make(__pfEnv()).calcSystemK(...a);}
 function applyTrimPct(...a){return TE.PUMPFAN.make(__pfEnv()).applyTrimPct(...a);}
-function calcNPSH(...a){return TE.PUMPFAN.make(__pfEnv()).calcNPSH(...a);}
+function calcNPSH(...a){pfaPvSync();return TE.PUMPFAN.make(__pfEnv()).calcNPSH(...a);}
 function calcAir(...a){return TE.PUMPFAN.make(__pfEnv()).calcAir(...a);}
 function runDiag(...a){return TE.PUMPFAN.make(__pfEnv()).runDiag(...a);}
 function genReport(...a){return TE.PUMPFAN.make(__pfEnv()).genReport(...a);}
@@ -502,7 +522,7 @@ function recalcAll(){ // ensureAllCalc: คำนวณทุกแท็บต�
   } finally { window.alert=_alert; }
 }
 function teSaveJSON(){ TE_JSON.save('Tool_Pump_Fan_Audit', teUIState()); }
-function teLoadJSON(file){ TE_JSON.load(file, recalcAll, teRestoreExtra); }
+function teLoadJSON(file){ TE_JSON.load(file, function(){ try{pfaAfterLoad();}catch(e){} recalcAll(); }, teRestoreExtra); } /* [ชุด 33 F1] Pv ตาม Ts ก่อนคำนวณ */
 /* TE_ECM — ส่งออกมาตรการไป MG-ECM-01 บัญชีมาตรการอนุรักษ์พลังงาน (Pro · เดิม Tool_ECM_Portfolio) (schema v1) [แก้ไข 3 ต.ค. 2569 · 18 พ.ย. 2569 #381] */
 var TE_ECM=(function(){
   function clean(o){var r={};Object.keys(o||{}).forEach(function(k){var v=o[k];if(v===undefined||v===null)return;if(typeof v==='number'&&!isFinite(v))return;r[k]=v;});return r;}
@@ -556,10 +576,13 @@ function ecmCalc(t){
   var Pc=(cr&&cr.r>0)?(vsd?cr.Pvfd:cr.Pfix):null;
   var curve=!!(cr&&cr.r>0&&cr.Pop!=null&&isFinite(cr.Pop)&&cr.Pop>0&&Pc!=null&&isFinite(Pc));
   if(cr&&cr.r>0&&!curve&&!whyNot) whyNot='ไม่มี P_e ที่จุดทำงานเดิมจากเส้นกำลังที่วัด';
-  var basis=curve?'curve':'affinity', rowLb=curve?(vsd?'VFD ลดรอบ':(p?'กลึงใบพัด (รอบเดิม)':'ลดรอบถาวร: เปลี่ยนพูลเลย์')):'';
+  /* [แก้ไข 30 ธ.ค. 2569 · ใบ F1 ชุด 33] ข้อ 4: ไม่มีผลจากเส้นโค้งที่วัด แต่รู้หัวคงที่ → ส่งออกด้วย P₂ = P₁·f·[s + (1 − s)·f²] (s เดียวกับแท็บ Affinity) แทนกฎกำลังสาม */
+  var sIn=gv(t+'_aS'), sF=null; if(sIn!==''&&isFinite(+sIn))sF=+sIn; else if(gv(t+'_sysH')!==''&&isFinite(hs)&&H1>0)sF=hs/H1; if(sF!==null)sF=Math.min(Math.max(sF,0),0.95);
+  var stat=!curve&&sF!==null&&sF>0, fP=stat?f*(sF+(1-sF)*f*f):f3;
+  var basis=curve?'curve':(stat?'static':'affinity'), rowLb=curve?(vsd?'VFD ลดรอบ':(p?'กลึงใบพัด (รอบเดิม)':'ลดรอบถาวร: เปลี่ยนพูลเลย์')):'';
   var etaV=vsd?ev:1, Pe1, Pe2;
-  if(curve){ Pe1=cr.Pop; Pe2=Pc; } else { Pe1=P1/(em*ec); Pe2=P1*f3/(em*ec*etaV); }
-  var dkW=Pe1-Pe2, out={who:who,basis:basis,whyNot:whyNot,rowLb:rowLb,Pe1:Pe1,Pe2:Pe2,dkW:dkW,cr:cr,vsd:vsd,trim:trim,f:f,ev:ev,hrs:hrs,tar:tar};
+  if(curve){ Pe1=cr.Pop; Pe2=Pc; } else { Pe1=P1/(em*ec); Pe2=P1*fP/(em*ec*etaV); }
+  var dkW=Pe1-Pe2, out={who:who,s:sF,basis:basis,whyNot:whyNot,rowLb:rowLb,Pe1:Pe1,Pe2:Pe2,dkW:dkW,cr:cr,vsd:vsd,trim:trim,f:f,ev:ev,hrs:hrs,tar:tar};
   if(!(dkW>0))return Object.assign(out,{st:'none',why:curve?'ตารางเทียบวิธีไม่พบผลประหยัด (P_e หลังปรับ ≥ จุดทำงานเดิม)':'ไม่มีผลประหยัด (P_e หลังปรับ ≥ ก่อนปรับ)'});
   if(!(hrs>0&&hrs<=8784))return Object.assign(out,{st:'none',why:'กรอกชั่วโมงเดินเครื่อง 1–8,784 ชม./ปี'});
   var kwh=dkW*hrs;
@@ -571,6 +594,9 @@ function ecmCalc(t){
       +' · จุดทำงานเดิม Q '+cr.op.q.toFixed(2)+' '+c.qU+' P_e '+cr.Pop.toFixed(2)+' kW · จุด A Q_A '+cr.qA.toFixed(2)+' → r = Q_t ÷ Q_A = '+cr.r.toFixed(4)
       +(vsd&&cr.N2?' · N '+cr.N2.toFixed(0)+' rpm':'')+' · P_e = P_e(Q_A) '+cr.PA.toFixed(2)+' kW × r³'+(vsd?' ÷ η_VSD '+ev:'')+' = '+Pc.toFixed(2)+' kW ·'+tail
       +(vsd&&trim?' (มาตรการ VFD + กลึง: ใช้ผลแถว VFD ที่ Q เป้าหมายเดียวกัน)':'')+' · ถือ η มอเตอร์คงที่ · '+ECM_REF[t];
+  } else if(stat){
+    bTxt='คิดหัวคงที่ (ส่ง Q₂ ตามเส้นระบบ สมมุติประสิทธิภาพคงที่): f=(N₂/N₁)×(D₂/D₁)='+(N2+'/'+N1)+'×'+(rD===1?'1':(D2+'/'+D1))+'='+f.toFixed(4)+' · s='+sF.toFixed(2)+' · P_shaft₂=P_shaft₁×f×[s+(1−s)×f²]='+P1+'×'+fP.toFixed(4)+'='+(P1*fP).toFixed(2)+' kW · P_elec₁=P_shaft₁/(η_m '+em+'×η_c '+ec+')='+Pe1.toFixed(2)+' kW · P_elec₂=P_shaft₂/(η_m×η_c'+(vsd?'×η_VSD '+ev:'')+')='+Pe2.toFixed(2)+' kW ·'+tail
+      +' · ค่าประมาณ ยังไม่ได้ใช้เส้นโค้งที่วัด ('+whyNot+') · '+ECM_REF[t];
   } else {
     bTxt='Affinity law: f=(N₂/N₁)×(D₂/D₁)='+(N2+'/'+N1)+'×'+(rD===1?'1':(D2+'/'+D1))+'='+f.toFixed(4)+' · P_shaft₂=P_shaft₁×f³='+P1+'×'+f3.toFixed(4)+'='+(P1*f3).toFixed(2)+' kW · P_elec₁=P_shaft₁/(η_m '+em+'×η_c '+ec+')='+Pe1.toFixed(2)+' kW · P_elec₂=P_shaft₂/(η_m×η_c'+(vsd?'×η_VSD '+ev:'')+')='+Pe2.toFixed(2)+' kW ·'+tail
       +' (สมมุติระบบรับอัตราไหลที่ลดลงได้; ไม่รวม static head) · ⚠ ยังไม่หักผลของหัวคงที่ — อาจสูงเกินจริง ('+whyNot+') · '+ECM_REF[t];
@@ -600,6 +626,8 @@ function ecmPreview(t){
   var nums='P_e '+r.Pe1.toFixed(2)+' → '+r.Pe2.toFixed(2)+' kW · <span>ลด</span> '+r.dkW.toFixed(2)+' kW ('+pct.toFixed(1)+' %) × '+nf(r.hrs,0)+' <span>ชม./ปี</span> = <strong>'+nf(Math.round(r.kwh),0)+'</strong> <span>kWh/ปี</span>'+(r.tar>0?' · ≈ '+nf(Math.round(r.kwh*r.tar),0)+' <span>฿/ปี</span>':'');
   if(r.basis==='curve'){ const cr=r.cr;
     el.innerHTML='<div class="alert al-s" style="font-size:11px;margin:0;line-height:1.7"><span>✅</span><div><strong><span>ฐานที่ส่งออก: เส้นโค้งที่วัด × เส้นระบบ (หักผลของหัวคงที่แล้ว)</span></strong><br><span>ใช้แถว</span> <strong><span>'+r.rowLb+'</span></strong> <span>ของตารางเทียบวิธีลดอัตราไหลด้านล่าง</span> · Q_t '+cr.Qt.toFixed(1)+' '+c.qU+(r.vsd&&cr.N2?' · N '+nf(cr.N2,0)+' rpm':'')+(r.vsd?' · η_VSD '+r.ev:'')+'<br>'+nums+'</div></div>';
+  } else if(r.basis==='static'){
+    el.innerHTML='<div class="alert al-i" style="font-size:11px;margin:0;line-height:1.7"><span>ℹ️</span><div><strong><span>ฐานที่ส่งออก: คิดหัวคงที่ P₂ = P₁ × f × [s + (1 − s) × f²]</span></strong><br><span>ค่าประมาณ สมมุติประสิทธิภาพคงที่ ยังไม่ได้ใช้เส้นโค้งที่วัด</span> · <span>'+r.whyNot+'</span><br>f '+r.f.toFixed(4)+' · s '+r.s.toFixed(2)+(r.vsd?' · η_VSD '+r.ev:'')+' · '+nums+'</div></div>';
   } else {
     el.innerHTML='<div class="alert al-w" style="font-size:11px;margin:0;line-height:1.7"><span>⚠️</span><div><strong><span>ฐานที่ส่งออก: กฎกำลังสาม (Affinity) P₂ = P₁ × f³</span></strong><br><strong><span>ยังไม่หักผลของหัวคงที่ — อาจสูงเกินจริง</span></strong> · <span>'+r.whyNot+'</span><br>f '+r.f.toFixed(4)+(r.vsd?' · η_VSD '+r.ev:'')+' · '+nums+'</div></div>';
   }
@@ -637,7 +665,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   [['pump',['pump_em','pump_ec','pump_dz','pump_fluid','pump_rho','pump_ds','pump_dd']],['fan',['fan_em','fan_ec','fan_rho']]].forEach(([t,ids])=>ids.forEach(id=>{ const e=byId(id); if(e) e.addEventListener('change',()=>refreshRowsBasis(t)); }));
   /* [แก้ไข 18 พ.ย. 2569] #430 แก้ชั่วโมง/ค่าไฟ/เงินลงทุน/อายุ/η VSD → อัปเดตฐานผลประหยัดที่จะส่งออกทันที */
   ['pump','fan'].forEach(t=>{ [t+'_ecmHrs',t+'_ecmTariff',t+'_ecmCapex',t+'_ecmLife',t+'_cmpEv'].forEach(id=>{ const e=byId(id); if(e) e.addEventListener('input',()=>ecmPreview(t)); }); ecmPreview(t); });
-  calcAir();
+  calcAir(); pfaPvInit(); /* [ชุด 33 F1] */
   setTimeout(()=>drawCurves('pump'),120);
   tagFieldKinds(); // [ระยะ 4 10 ก.ย. 2569] ติดป้ายชนิดค่าหลังสร้าง DOM จาก template
   /* [แก้ไข 18 พ.ย. 2569] #422 เปิดตรงแท็บผ่าน URL ?tab=<pump|fan|audit>[-<perf|curve|aff|diag | walk|enpi|ref|chk>] เช่น ?tab=pump-curve · ?tab=fan-curve (ปลายทางของหน้าแจ้งย้าย Pump & Fan Curve Builder) */
@@ -895,6 +923,7 @@ if(window.TE_I18N)TE_I18N.set({"⚠ ต้องต่ออินเทอร�
 [/^(\s*)เช่น\s+(-?\d[\d,]*\.?\d*)(\s*)$/,"$1e.g. $2$3"]
 ]);
 </script>
+<script>/* [ชุด 33 F1 · 30 ธ.ค. 2569] EN — ข้อความที่เพิ่มจากการแก้สูตร */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"ความดันที่กรอกเป็น": "Entered pressures are", "ความดันรวม (Total)": "Total pressure", "ความดันสถิต (Static)": "Static pressure", "ความดันรวม = สถิต + จลน์ (ค่าเริ่มต้น) · เลือก \"ความดันสถิต\" เมื่อวัดด้วยช่องวัดที่ผนังท่อ เครื่องมือจะบวกผลต่างความดันจลน์ ρ(v₂² − v₁²)/2 จากพื้นที่หน้าตัดสองด้าน": "Total pressure = static + velocity pressure (default) · choose \"Static pressure\" for wall-tap readings; the tool then adds the velocity pressure difference ρ(v₂² − v₁²)/2 from the two cross-section areas", "พื้นที่หน้าตัดด้านเข้า A₁": "Inlet cross-section area A₁", "พื้นที่หน้าตัดด้านออก A₂": "Outlet cross-section area A₂", "ใช้เมื่อเลือกความดันสถิต": "Used with static pressure", "พื้นที่หน้าตัดท่อที่ตำแหน่งวัด P₁ (m²) · ใช้เฉพาะเมื่อเลือก \"ความดันสถิต\"": "Duct cross-section area at the P₁ measuring plane (m²) · used only with \"Static pressure\"", "พื้นที่หน้าตัดท่อที่ตำแหน่งวัด P₂ (m²) · ใช้เฉพาะเมื่อเลือก \"ความดันสถิต\"": "Duct cross-section area at the P₂ measuring plane (m²) · used only with \"Static pressure\"", "ความดันไอของของเหลวที่อุณหภูมิด้านดูด (kPa abs) · น้ำ: คิดจาก Ts ให้อัตโนมัติ (IAPWS-IF97) พิมพ์ทับได้ ลบค่าในช่องเพื่อกลับไปคิดจาก Ts · ของเหลวอื่นกรอกเอง": "Vapour pressure of the liquid at suction temperature (kPa abs) · water: derived from Ts automatically (IAPWS-IF97); type over it if needed, clear the field to derive it from Ts again · other liquids: enter it yourself", "ช่วง Ns ในตารางนี้เป็นของปั๊ม ไม่ใช้จัดชนิดใบพัดของพัดลม (ค่าแนวทางของเครื่องมือ)": "The Ns ranges in this table are for pumps and are not used to classify fan impellers (tool guideline)", "ไม่จัดชนิดใบพัดของพัดลมจากค่านี้ — ช่วง Ns ของตารางด้านล่างเป็นของปั๊ม": "The fan impeller type is not classified from this value — the Ns ranges in the table below are for pumps", "เลือกความดันสถิต แต่ยังไม่ได้กรอกพื้นที่หน้าตัด A₁ และ A₂": "Static pressure is selected but the areas A₁ and A₂ are not entered", "ผลด้านล่างคิดจากความดันสถิต ยังไม่รวมผลต่างความดันจลน์ ประสิทธิภาพที่ได้เป็นค่าฐานความดันสถิต": "The results below use static pressure without the velocity pressure difference; the efficiency is on a static-pressure basis", "(ความดันที่กรอกเป็นความดันสถิต · ใช้ความหนาแน่นเดียวกันทั้งสองด้าน)": "(entered pressures are static · the same density is used on both sides)", "(ยังไม่รวมความดันจลน์ — กรอก A₁ และ A₂)": "(velocity pressure not included — enter A₁ and A₂)", "Pv = ความดันไออิ่มตัวของน้ำที่ Ts": "Pv = saturation pressure of water at Ts", "Pv ที่กรอก": "Entered Pv", "ต่างจากความดันไออิ่มตัวของน้ำที่ Ts": "differs from the saturation pressure of water at Ts", "เกิน 10 %": "by more than 10 %", "ตรวจ Pv หรือ Ts · ถ้าใช้ค่าตาม Ts จะได้ NPSH_a": "check Pv or Ts · with the value at Ts, NPSH_a", "Pv ที่กรอกเอง": "Entered Pv", "ความดันไออิ่มตัวของน้ำที่ Ts": "saturation pressure of water at Ts", "ของเหลวที่เลือกไม่ใช่น้ำ: Pv เป็นค่าที่กรอกเอง ต้องตรงกับชนิดและอุณหภูมิของของเหลว": "The selected liquid is not water: Pv is the entered value and must match the liquid and its temperature", "เทียบขีดจำกัดทฤษฎี": "Compared with the theoretical limit", "กฎกำลังสาม (ตัวเทียบ · ไม่คิดหัวคงที่):": "Cube law (comparison only · no static head):", "Power ลด": "Power reduced by", "(เส้นโค้งที่วัด)": "(measured curve)", "(คิดหัวคงที่)": "(static head included)", "กฎกำลังสาม": "cube law", "เป็นตัวเทียบ": "for comparison only", "คิดจาก Ts": "From Ts", "(น้ำ · IAPWS-IF97)": "(water · IAPWS-IF97)", "กรอก Ts เพื่อคิด Pv ของน้ำ หรือกรอก Pv เอง": "Enter Ts to derive Pv for water, or enter Pv yourself", "ของเหลวไม่ใช่น้ำ: กรอก Pv เอง": "Not water: enter Pv yourself", "ค่าที่กรอกเอง · ลบค่าในช่องเพื่อกลับไปคิดจาก Ts": "Entered value · clear the field to derive it from Ts again", "ไฟล์งานเดิมใช้ Pv": "The earlier job file used Pv", "(ค่าเริ่มต้นเดิม) ปรับเป็นค่าตาม Ts แล้ว": "(the former default); it is now the value at Ts", "ฐานที่ส่งออก: คิดหัวคงที่ P₂ = P₁ × f × [s + (1 − s) × f²]": "Exported basis: static head included, P₂ = P₁ × f × [s + (1 − s) × f²]", "ค่าประมาณ สมมุติประสิทธิภาพคงที่ ยังไม่ได้ใช้เส้นโค้งที่วัด": "An estimate with constant efficiency assumed; the measured curve is not used"},[[/⚠️ ข้อมูลขัดกัน: (.+?) ของจุดอ้างอิงต่ำกว่า Static \((.+?)\) → K ติดลบ · ตรวจ Static และจุดอ้างอิง/,"⚠️ Inconsistent data: $1 of a reference point is below Static ($2) → negative K · check Static and the reference points"],[/ยังไม่มีเส้นระบบ — ไม่คิดจุดทำงานและตารางเทียบวิธี/,"No system curve — the operating point and the comparison table are not calculated"],[/ใช้ K₁ = (\S+) เท่านั้น \(ไม่เฉลี่ยกับ K₂\)/,"K₁ = $1 only is used (not averaged with K₂)"],[/kWh\/m³\/m → ใช้พลังงาน/,"kWh/m³/m → energy use is"]]);</script>
 <script src="../lib/te-scene.js?v=20261203a"></script>
 <script>
 /* ═════ [G3–G4 · 7 พ.ย. 2569] วิธีกรอกทีละขั้น — Pro ที่เหลือ + Free (ชั้น UI ล้วน ใช้ TE_GUIDE ใน te-scene.js · หาตารางจากหัวคอลัมน์) ═════ */

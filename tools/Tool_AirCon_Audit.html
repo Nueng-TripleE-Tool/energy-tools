@@ -22,7 +22,7 @@ function block(ev){var t=ev.target;if(t&&t.closest&&t.closest('#teL0bar'))return
 function arm(){banner();kill();setInterval(function(){banner();kill();},1500);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',arm);else arm();
 })();</script>
-<script src="../lib/te-core.js?v=20261208f"></script>
+<script src="../lib/te-core.js?v=20261231f"></script>
 <script src="../lib/te-psychart.js?v=20261203a"></script><!-- [แก้ไข 12 พ.ย. 2569] แผนภูมิไซโครเมตริกครบทุกแกน (lib กลาง) -->
 <script>
 /* [ระยะ 4 10 ก.ย. 2569] TE_JSON — บันทึก/โหลดทุกช่องกรอก (input/select/textarea ที่มี id) + state เพิ่มเติม */
@@ -207,7 +207,7 @@ canvas{width:100%;display:block;}
     <label>ชื่ออาคาร / โครงการ</label>
     <input type="text" id="projName" value="อาคารตัวอย่าง — ระบบปรับอากาศ">
     <label>ผู้ตรวจสอบ</label>
-    <input type="text" id="auditor" value="อ.หนึ่ง กลับทวี">
+    <input type="text" id="auditor" value="" placeholder="ชื่อผู้ตรวจวัด">
     <label>วันที่ตรวจ</label>
     <input type="text" id="testDate">
     <label>ประเภทระบบปรับอากาศ</label>
@@ -240,11 +240,22 @@ canvas{width:100%;display:block;}
     <input type="number" id="ratedPowerKW" value="82" min="1" step="1">
     <label>กำลังไฟฟ้าจริง วัดได้ ต่อชุด (kW)</label>
     <input type="number" id="actualPowerKW" value="90" min="0" step="0.5">
-    <div class="hint">วัดด้วย Power Meter / Clamp Meter · ค่าของ 1 ชุด การ์ดคูณจำนวนชุดเป็นค่ารวมระบบ · COP = ขนาดพิกัด ÷ กำลังไฟฟ้าที่วัด (ไม่ได้วัดความเย็นจริง)</div>
+    <div class="hint">วัดด้วย Power Meter / Clamp Meter · ค่าของ 1 ชุด การ์ดคูณจำนวนชุดเป็นค่ารวมระบบ · COP = ขนาดพิกัด ÷ กำลังไฟฟ้าที่วัด (ไม่ได้วัดความเย็นจริง)<span class="f33n"> · กรอกช่อง “ความเย็นที่ผลิตขณะวัด” ด้านล่างเพื่อใช้ค่าวัดจริง</span></div>
+    <div class="f33n"><!-- [ชุด 33 F4 ข้อ 1 · 30 ธ.ค. 2569] ไม่บังคับ: มีค่า → COP = ความเย็นที่วัด ÷ กำลังไฟฟ้าที่วัด -->
+    <label>ความเย็นที่ผลิตขณะวัด ต่อชุด (kW)</label>
+    <input type="number" id="coolMeasKW" value="" min="0" step="1" placeholder="ไม่บังคับ · ว่าง = COP เทียบพิกัด">
+    <div class="hint">วัดพร้อมกำลังไฟฟ้า · เครื่องทำน้ำเย็น: อัตราไหลน้ำเย็น (m³/h) × ผลต่างอุณหภูมิ (°C) × 1.163 = kW · เว้นว่าง = COP เทียบพิกัด (ประมาณ) และไม่ตัดสินเมื่อกำลังที่วัดต่ำกว่า 90 % ของพิกัด</div>
+    </div>
     <label>จำนวนชุด (ชุด)</label>
     <input type="number" id="numUnits" value="2" min="1" max="20" step="1">
     <label>ชั่วโมงทำงาน/ปี (h/y)</label>
     <input type="number" id="opHours" value="3500" min="100" max="8760" step="100">
+    <div class="f33n"><!-- [ชุด 33 F4 ข้อ 2 · 30 ธ.ค. 2569] พลังงานต่อปี = กำลังที่วัด × จำนวนชุด × ชั่วโมง × ตัวคูณนี้ -->
+    <label>ตัวคูณภาระเฉลี่ยทั้งปี (%)</label>
+    <input type="number" id="loadFactorPct" value="100" min="1" max="150" step="1">
+    <div class="hint">100 = ถือว่าใช้กำลังไฟฟ้าที่วัดตลอดชั่วโมงทำงาน · ค่าแนะนำ = ภาระออกแบบ ÷ กำลังติดตั้ง <span id="lfSuggest"></span></div>
+    <div class="hint" id="f33LegNote" style="display:none"></div>
+    </div>
     <label>ราคาไฟฟ้า (บาท/kWh)</label>
     <input type="number" id="elecPrice" value="4.50" step="0.1">
   </div>
@@ -638,7 +649,9 @@ canvas{width:100%;display:block;}
 
 /* ระยะ 2-8: แกนคำนวณย้ายเข้า te-core — TE.ACAUD (ห้ามแก้ตัวเลขในหน้านี้) */
 var BTU_PER_KW=TE.ACAUD.BTU_PER_KW,KW_PER_TON=TE.ACAUD.KW_PER_TON,AC_DB=TE.ACAUD.AC_DB,fN=TE.ACAUD.fN,Twb=TE.ACAUD.Twb;
-var __TE_ACAUD=TE.ACAUD.make({GV:GV,GS:GS,SI:SI,SD:SD,G:G});
+/* [ชุด 33 F4 · 30 ธ.ค. 2569] f33 = ตัวเลือกที่การ์ด Pro ส่งให้ TE.ACAUD (การ์ดที่ไม่ส่งได้ผลเดิม): ข้อ 1 ความเย็นที่ผลิตขณะวัด · ข้อ 2 ตัวคูณภาระเฉลี่ยทั้งปี · ข้อ 4 ภาระแฝงอากาศบริสุทธิ์ที่สภาวะห้องที่ได้จริง */
+function __acaNum(id){ var v=parseFloat(__acaRaw(id)); return isFinite(v)?v:NaN; }
+var __TE_ACAUD=TE.ACAUD.make({GV:GV,GS:GS,SI:SI,SD:SD,G:G,f33:{coolMeas:function(){return __acaNum('coolMeasKW');},loadFactor:function(){return __acaNum('loadFactorPct');},roomRes:true}});
 var updateACInfo=__TE_ACAUD.updateACInfo,calcNameplate=__TE_ACAUD.calcNameplate,calcCoolingLoad=__TE_ACAUD.calcCoolingLoad,drawPsychroChart=__TE_ACAUD.drawPsychroChart,calcPerf=__TE_ACAUD.calcPerf,drawPerfChart=__TE_ACAUD.drawPerfChart,calcECM=__TE_ACAUD.calcECM;
 /* [แก้ไข 25 พ.ย. 2569] #543–#545 ค1 (WP-40E) — จัดรูปผลที่แสดงหลังสูตร TE.ACAUD (ไลบรารีไม่แตะ · ตัวเลขที่คำนวณไม่เปลี่ยน)
    #543 ทศนิยมดิบ: ชื่อมาตรการ "ปรับ Thermostat ขึ้น 2.1000000000000014°C" (25 − T_room 22.9) และค่าอื่นที่มีเศษเลขฐานสอง → ตัดเฉพาะเศษเลขฐานสอง
@@ -714,8 +727,8 @@ function __acaShowNeed(host,P){ var h=G(host); if(!h) return; h.innerHTML=''; h.
 var ACA_REQ={
   np:[['ratedCapKW','pos'],['ratedPowerKW','pos'],['numUnits','pos']],
   load:[['numPeople','any'],['internalElec','any'],['envelopeGain','any'],['freshAir','any'],['safetyFactor','any'],['tRoom','any'],['rhRoom','pos'],['tOutdoor','any'],['tWbOutdoor','any'],['tSupply','any']], /* [แก้ไข 26 พ.ย. 2569] #1352 (WP-49G) + tWbOutdoor */
-  cost:[['numUnits','pos'],['opHours','pos'],['elecPrice','any']],
-  ecm:[['numUnits','pos'],['opHours','pos'],['elecPrice','any'],['tRoom','any'],['tSupply','any']]};
+  cost:[['numUnits','pos'],['opHours','pos'],['elecPrice','any'],['loadFactorPct','pos']], /* [ชุด 33 F4 ข้อ 2] + ตัวคูณภาระ */
+  ecm:[['numUnits','pos'],['opHours','pos'],['elecPrice','any'],['loadFactorPct','pos'],['tRoom','any'],['tSupply','any']]};
 /* ภาระความเย็น: ผลรองที่ขาดค่าเฉพาะตัว → "—" */
 function __acaTidyLoad(){
   var cw=__acaProb([['tCWin','any'],['tCWout','any']]), ar=__acaProb([['floorArea','pos']]);
@@ -734,16 +747,46 @@ function __acaTidyCost(){
   var ec=G('ENERGY_COST'); if(ec){ ec.innerHTML=''; var d=document.createElement('div'); d.className='err-box'; d.setAttribute('data-aca-na','cost');
     __acaSetMiss(d,'คิดพลังงานและค่าไฟต่อปีไม่ได้ — ขาดค่า: ',P.map(function(x){return x.id;})); ec.appendChild(d); }
 }
+/* [ชุด 33 F4 · 30 ธ.ค. 2569] ข้อ 3 5 6 7 8: คำเตือน ป้าย และ "—" ของค่าที่ไม่ได้คำนวณ (จัดรูปหลังสูตร TE.ACAUD แบบเดียวกับบล็อกด้านบน · ตัวเลขที่คำนวณไม่เปลี่ยน) · ข้อความใหม่อยู่ใน .f33n */
+function __acaF33Box(host,cls,mark,th){ var h=G(host); if(!h) return; var o=h.querySelector('[data-f33="'+mark+'"]'); if(o) o.remove(); if(!th) return;
+  var d=document.createElement('div'); d.className=cls+' f33n'; d.setAttribute('data-f33',mark); var sp=document.createElement('span'); sp.textContent=th; d.appendChild(sp); h.appendChild(d); }
+function __acaSetDash(cell,th){ cell.textContent='— · '; var sp=document.createElement('span'); sp.textContent=th; cell.appendChild(sp); }
+function __acaLfSuggest(){ var e=G('lfSuggest'); if(!e) return; var l=window._lastLoad, cap=__acaNum('ratedCapKW'), n=__acaNum('numUnits');
+  e.textContent=(l&&isFinite(l.Q_total)&&l.Q_total>0&&cap>0&&n>0)?'= '+fN(l.Q_total,1)+' ÷ '+fN(cap*n,1)+' kW = '+fN(l.Q_total/(cap*n)*100,0)+' %':''; }
+function __acaF33Perf(){ var p=window._lastPerf; if(!p) return;
+  /* ข้อ 7: ไม่ได้กรอกกำลังพิกัด → สัดส่วนกำลังและ COP ที่ต่างจากพิกัดไม่ได้คำนวณ (เดิมแสดง 100.0% และ +0.0%) */
+  if(!(p.pwRated>0)) document.querySelectorAll('#PERF_TBL tr').forEach(function(tr){ var c=tr.children; if(c.length>1&&/^(Compressor Load Factor|COP Deviation)$/.test(c[0].textContent.trim())){ c[1].className=''; __acaSetDash(c[1],'ไม่ได้กรอกกำลังไฟฟ้าพิกัด'); } });
+  /* ข้อ 3: เกณฑ์ BEC กำหนดที่สภาวะพิกัด ค่าหน้างานไม่ได้ปรับสภาวะ */
+  var bec=/^bec_/.test(p.stdRef||'')&&p.benchEER>0&&p.capKW>0&&p.pw>0;
+  __acaF33Box('EER_BENCH','ecm amber','bec',bec?'⚠️ เกณฑ์ BEC กำหนดที่สภาวะพิกัด (น้ำเย็นออก 7.2 °C · น้ำออกจากระบบระบายความร้อน 32.2 °C) แต่ค่าที่วัดหน้างานไม่ได้ปรับเป็นสภาวะนี้ — ผลเทียบเกณฑ์ใช้คัดกรองเบื้องต้น ควรบันทึกอุณหภูมิน้ำเย็นและน้ำระบายความร้อนขณะวัดประกอบการตัดสิน':'');
+  __acaLfSuggest(); }
+function __acaF33Load(){ var l=window._lastLoad; if(!l) return;
+  /* ข้อ 5: ΔT น้ำเย็น ≤ 0 → อัตราไหลไม่ได้คำนวณ (เดิมแสดง 0.0 โดยไม่เตือน) */
+  var dcw=(l.dT_cw!=null)?l.dT_cw:(__acaNum('tCWin')-__acaNum('tCWout')); /* te-core รุ่นก่อนไม่ส่ง dT_cw → คิดจากช่อง */
+  if(!__acaProb([['tCWin','any'],['tCWout','any']]).length&&!(dcw>0)){ document.querySelectorAll('#LOAD_KPIS .kpi').forEach(function(k){ var t=k.querySelector('.klbl'); if(t&&t.textContent.trim()==='CW Flow'){
+      var v=k.querySelector('.kval'); if(v) v.textContent='—'; var s=k.querySelector('.kunit~div'); if(s) s.textContent='ΔT ≤ 0'; } }); l.m_cw=NaN;
+    __acaF33Box('LOAD_KPIS','warn-box','cw','⚠️ คำนวณอัตราไหลน้ำเย็นไม่ได้ — อุณหภูมิน้ำเย็นกลับต้องสูงกว่าน้ำเย็นจ่าย (ผลต่างที่กรอกไม่เป็นบวก)'); }
+  else __acaF33Box('LOAD_KPIS','warn-box','cw','');
+  /* ข้อ 8: ภาระรวม ≤ 0 → SHR คอยล์ไม่มีความหมาย (เดิมแสดงค่าแทน 0.70) */
+  if(!(l.Q_total_raw>0)){ var ks=document.querySelectorAll('#LOAD_KPIS .kpi'); if(ks[3]){ var v4=ks[3].querySelector('.kval'); if(v4) v4.textContent='—'; ks[3].className='kpi blue'; }
+    document.querySelectorAll('#PSYCHRO_TBL tr').forEach(function(tr){ var c=tr.children; if(c.length>1&&/^SHR คอยล์/.test(c[0].textContent.trim())){ c[1].className=''; __acaSetDash(c[1],'ภาระรวมไม่เป็นบวก'); } }); }
+  /* ข้อ 4: บอกฐานของภาระแฝงอากาศบริสุทธิ์ */
+  if(l.fa_at_res) document.querySelectorAll('#LOAD_TBL tr').forEach(function(tr){ var c=tr.children; if(c.length>1&&c[0].textContent.trim()==='Fresh Air (Latent)'){ var sp=document.createElement('span'); sp.className='f33n'; sp.appendChild(document.createTextNode(' '));
+      var sm=document.createElement('small'); sm.textContent='(คิดที่สภาวะห้องที่ได้ RA′)'; sp.appendChild(sm); c[0].appendChild(sp); } });
+  __acaLfSuggest(); }
+function __acaF33Ecm(){ var h=G('RES_ECM'); if(!h||h.querySelector('[data-aca-need]')) return;
+  /* ข้อ 6: ผลซ้อนของมาตรการ + ป้ายค่าแนวทาง */
+  __acaF33Box('RES_ECM','warn-box','stack','⚠️ ผลประหยัดของแต่ละมาตรการคิดแยกจากฐานเดียวกัน จึงนำมาบวกกันตรง ๆ ไม่ได้ (ทำหลายมาตรการพร้อมกันได้ผลรวมน้อยกว่าผลบวก) · อัตรา 3 % ต่อ 1 °C เป็นค่าแนวทางของเครื่องมือ ไม่มีเพดานในสูตร ผลของการปรับหลายองศาจึงเป็นค่าประมาณขั้นต้น'); }
 (function(){ var P=calcPerf, E=calcECM, L=calcCoolingLoad, N=calcNameplate;
-  calcPerf=function(){ var r=P.apply(this,arguments); try{ __acaTidyPerf(); __acaTidyCost(); }catch(e){} return r; };
+  calcPerf=function(){ var r=P.apply(this,arguments); try{ __acaTidyPerf(); __acaTidyCost(); __acaF33Perf(); }catch(e){} return r; };
   calcECM=function(){ var Q=__acaProb(ACA_REQ.ecm); if(GV('pumpFanKW')>0) Q=Q.concat(__acaProb([['vfdSavePct','any']]));
     if(Q.length){ __acaShowNeed('RES_ECM',Q); return; }
-    var r=E.apply(this,arguments); try{ __acaTidyECM(); }catch(e){} return r; };
+    var r=E.apply(this,arguments); try{ __acaTidyECM(); __acaF33Ecm(); }catch(e){} return r; };
   calcCoolingLoad=function(){ var Q=__acaProb(ACA_REQ.load);
     if(!Q.length&&parseFloat(__acaRaw('tWbOutdoor'))>parseFloat(__acaRaw('tOutdoor'))) Q.push({id:'tWbOutdoor',k:'wbdb'}); /* [แก้ไข 26 พ.ย. 2569] #1352 (WP-49G) WB > DB เป็นไปไม่ได้ → ไม่คำนวณ บอกชื่อช่อง */
     if(Q.length){ window._lastLoad=null; SD('RES_LOAD','none'); __acaShowNeed('LOAD_ERR',Q); return; }
     SD('LOAD_ERR','none');
-    var r=L.apply(this,arguments); try{ __acaTidyLoad(); __acaClean('RES_LOAD'); }catch(e){} return r; };
+    var r=L.apply(this,arguments); try{ __acaTidyLoad(); __acaF33Load(); __acaClean('RES_LOAD'); }catch(e){} return r; };
   calcNameplate=function(){ var Q=__acaProb(ACA_REQ.np);
     if(Q.length){ __acaShowNeed('RES_NP',Q); return; }
     var r=N.apply(this,arguments); try{ __acaClean('RES_NP'); }catch(e){} return r; };
@@ -962,7 +1005,7 @@ function makeReport(){
     rpt+='Latent   : '+fN(l.Q_l,1)+' kW\n';
     rpt+='Total    : '+fN(l.Q_total,1)+' kW = '+fN(l.Q_total/KW_PER_TON,1)+' RT\n';
     /* [แก้ไข 3 ธ.ค. 2569] SHR เดิม = SHR ของคอยล์ (รวมอากาศภายนอก) · เพิ่ม SHR ของห้อง (ไม่รวมอากาศภายนอก — เส้นภาระห้องบนแผนภูมิ) */
-    rpt+='SHR coil : '+fN(l.SHR,3)+' (incl. outdoor air)\n';
+    rpt+='SHR coil : '+(l.Q_total_raw>0?fN(l.SHR,3):'—')+' (incl. outdoor air)\n'; /* [ชุด 33 F4 ข้อ 8] */
     if(l.SHR_room!=null&&isFinite(l.SHR_room)) rpt+='SHR room : '+fN(l.SHR_room,3)+' (room sensible / room total)\n';
     rpt+='\n';
   }
@@ -971,7 +1014,8 @@ function makeReport(){
     rpt+='COP      : '+fN(p.cop,3)+'\n';
     rpt+='EER      : '+fN(p.eer,2)+' Btu/h/W\n';
     rpt+='kW/ton   : '+fN(p.kwton,3)+'\n';
-    rpt+='Power    : '+fN(p.pw,1)+' kW \u00d7 '+p.n+' units\n\n';
+    rpt+='Power    : '+fN(p.pw,1)+' kW \u00d7 '+p.n+' units\n';
+    rpt+='Basis    : '+(p.useMeas?'measured cooling '+fN(p.qMeas,1)+' kW / measured power':'rated capacity / power (approx.)')+(p.noJudge?' - not judged: measured power < 90 % of rated and cooling not measured':'')+(p.lfY>0&&p.lfY!==100?' | annual load factor '+fN(p.lfY,0)+' %':'')+'\n\n'; /* [ชุด 33 F4 ข้อ 1 · 2] */
   }
   rpt+='======================================================\n';
   rpt+='Air Conditioning Audit Tool v1.0\n';
@@ -1022,11 +1066,14 @@ function teSaveJSON(){ TE_JSON.save('Tool_AirCon_Audit', teExtra()); }
    (ไฟล์ที่มี occAct → ใช้ค่าที่บันทึก ไม่มีข้อความ) · คีย์เดิมทุกตัวไม่เปลี่ยน */
 function __acaWbNote(){ var n=G('tWbNote'); if(!n) return; if(window.__acaWbLeg){ n.textContent='ℹ️ ไฟล์งานรุ่นก่อนไม่มีช่องอุณหภูมิกระเปาะเปียกภายนอก — ใช้ค่าออกแบบ 26.4 °C (กรุงเทพ ระดับ 1 % · ASHRAE Handbook—Fundamentals 2017 บทที่ 14) · รุ่นก่อนสมมุติ RH ภายนอก 60 % ภาระแฝงจากอากาศบริสุทธิ์จึงต่างจากรุ่นก่อน · มีค่าวัดจริงให้แทนด้วยค่าวัด'; n.style.display='block'; } else { n.textContent=''; n.style.display='none'; } } /* [แก้ไข 26 พ.ย. 2569] #1353 (WP-49G) */
 function __acaOccNote(){ var n=G('occActNote'); if(!n) return; if(window.__acaOccLeg){ n.textContent='ℹ️ ไฟล์งานรุ่นก่อนไม่มีช่องประเภทกิจกรรม — ใช้ “งานสำนักงาน” (75 + 55 W/คน ตาม ASHRAE Handbook—Fundamentals 2017 ตาราง 18-1) · รุ่นก่อนคิดคงที่ 73 + 45 W/คน และอากาศบริสุทธิ์ด้วย 1.2 × 1.006 ผลภาระจึงต่างจากรุ่นก่อน'; n.style.display='block'; } else { n.textContent=''; n.style.display='none'; } }
+function __acaF33Note(){ var n=G('f33LegNote'); if(!n) return; if(window.__acaF33Leg){ n.textContent='ℹ️ ไฟล์งานรุ่นก่อนไม่มีช่อง “ความเย็นที่ผลิตขณะวัด” และ “ตัวคูณภาระเฉลี่ยทั้งปี” — ใช้ค่าเริ่มต้น (เว้นว่าง · 100 %)'; n.style.display='block'; } else { n.textContent=''; n.style.display='none'; } }
 function teLoadJSON(file){ if(!file) return; var fr=new FileReader(); fr.onload=function(){ var leg=false; try{ var d=JSON.parse(fr.result), inp=d&&(d.inputs||d); leg=!!(inp&&typeof inp==='object'&&!('occAct' in inp)); }catch(e){}
   window.__acaOccLeg=leg; if(leg&&G('occAct')) G('occAct').value='office'; __acaOccNote();
   var lw=false; try{ var d2=JSON.parse(fr.result), i2=d2&&(d2.inputs||d2); lw=!!(i2&&typeof i2==='object'&&!('tWbOutdoor' in i2)); }catch(e){} window.__acaWbLeg=lw; if(lw&&G('tWbOutdoor')) G('tWbOutdoor').value='26.4'; __acaWbNote(); /* [แก้ไข 26 พ.ย. 2569] #1353 */
+  /* [ชุด 34] ไฟล์งานรุ่นก่อนไม่มีช่อง coolMeasKW · loadFactorPct → ค่าเริ่มต้น (ว่าง · 100 %) และแจ้งใต้ช่อง */
+  var lf=false; try{ var d3=JSON.parse(fr.result), i3=d3&&(d3.inputs||d3); lf=!!(i3&&typeof i3==='object'&&!('loadFactorPct' in i3)); }catch(e){} window.__acaF33Leg=lf; if(lf){ if(G('coolMeasKW')) G('coolMeasKW').value=''; if(G('loadFactorPct')) G('loadFactorPct').value='100'; } __acaF33Note();
   TE_JSON.load(file, recalcAll, teRestoreExtra); }; fr.readAsText(file); }
-document.addEventListener('change',function(e){ if(e.target&&e.target.id==='occAct'&&window.__acaOccLeg){ window.__acaOccLeg=false; __acaOccNote(); } if(e.target&&e.target.id==='tWbOutdoor'&&window.__acaWbLeg){ window.__acaWbLeg=false; __acaWbNote(); } },true);
+document.addEventListener('change',function(e){ if(e.target&&(e.target.id==='loadFactorPct'||e.target.id==='coolMeasKW')&&window.__acaF33Leg){ window.__acaF33Leg=false; __acaF33Note(); } if(e.target&&e.target.id==='occAct'&&window.__acaOccLeg){ window.__acaOccLeg=false; __acaOccNote(); } if(e.target&&e.target.id==='tWbOutdoor'&&window.__acaWbLeg){ window.__acaWbLeg=false; __acaWbNote(); } },true);
 var TE_HINTS={
   projName:'ชื่ออาคาร/โรงงานและระบบที่ตรวจ — แสดงหัวรายงาน',
   auditor:'ชื่อผู้ตรวจวัด — แสดงในรายงาน',
@@ -1062,7 +1109,7 @@ var TE_HINTS={
 };
 function teInjectHints(){ Object.keys(TE_HINTS).forEach(function(id){ var e=G(id); if(!e) return; var n=e.nextElementSibling; if(n&&n.classList&&n.classList.contains('hint')) return; var d=document.createElement('div'); d.className='hint te'; d.textContent=TE_HINTS[id]; e.insertAdjacentElement('afterend',d); }); }
 /* [ระยะ 4 10 ก.ย. 2569] ป้ายชนิดค่า: ออกแบบ/วัดจริง/ตั้งค่า/คำนวณ — กันสับสนระหว่าง nameplate กับค่าที่วัดได้ */
-var FK_DESIGN=['acComp', 'seerPlate', 'acType', 'refrigerant', 'ratedCapKW', 'ratedPowerKW', 'numUnits', 'tCWin', 'tCWout', 'floorArea', 'roomHeight', 'numPeople', 'occAct', 'internalElec', 'envelopeGain', 'freshAir'], FK_MEAS=['actualPowerKW', 'tRoom', 'rhRoom', 'tSupply'], FK_SET=['tOutdoor', 'tWbOutdoor', 'projName', 'auditor', 'testDate', 'opHours', 'elecPrice', 'safetyFactor', 'stdRef', 'vfdSavePct'], FK_MEAS2=['pumpFanKW'], FK_CALC=[];
+var FK_DESIGN=['acComp', 'seerPlate', 'acType', 'refrigerant', 'ratedCapKW', 'ratedPowerKW', 'numUnits', 'tCWin', 'tCWout', 'floorArea', 'roomHeight', 'numPeople', 'occAct', 'internalElec', 'envelopeGain', 'freshAir'], FK_MEAS=['actualPowerKW', 'coolMeasKW', 'tRoom', 'rhRoom', 'tSupply'], FK_SET=['loadFactorPct', 'tOutdoor', 'tWbOutdoor', 'projName', 'auditor', 'testDate', 'opHours', 'elecPrice', 'safetyFactor', 'stdRef', 'vfdSavePct'], FK_MEAS2=['pumpFanKW'], FK_CALC=[];
 var FK_TXT={design:'ออกแบบ',meas:'วัดจริง',set:'ตั้งค่า',calc:'คำนวณ'};
 function fieldKind(id){if(FK_CALC.indexOf(id)>=0)return'calc';if(FK_MEAS.indexOf(id)>=0||FK_MEAS2.indexOf(id)>=0)return'meas';if(FK_DESIGN.indexOf(id)>=0)return'design';if(FK_SET.indexOf(id)>=0)return'set';return null;}
 function labelOfField(e){var l=null;if(e.id)l=document.querySelector('label[for="'+e.id+'"]');if(l)return l;var s=e.previousElementSibling;while(s&&s.tagName!=='LABEL'&&s.tagName!=='INPUT'&&s.tagName!=='SELECT'&&s.tagName!=='TEXTAREA')s=s.previousElementSibling;if(s&&s.tagName==='LABEL')return s;var p=e.parentElement;for(var k=0;k<3&&p&&!l;k++){l=p.querySelector('label');if(!l)p=p.parentElement;}return l;}
@@ -1476,5 +1523,6 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 })();
 if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"ติดตั้ง VFD บนพัดลม/ปั๊มของระบบ":"Install VFDs on the system fans/pumps"});
 </script>
+<script>/* [ชุด 33 F4 · 30 ธ.ค. 2569] คู่คำแปล EN ของข้อความใหม่ (ความเย็นที่วัด · ตัวคูณภาระ · สภาวะห้องที่ได้ · คำเตือน BEC/ΔT/ผลซ้อน) */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"COP เทียบพิกัด (ประมาณ)": "COP vs rated (approx.)", "COP (ความเย็นที่วัด ÷ kW ที่วัด)": "COP (measured cooling ÷ measured kW)", "ตัวคูณภาระ": "Load factor", "ℹ️ COP · EER · kW/ton คิดจากความเย็นที่ผลิตขณะวัด": "ℹ️ COP · EER · kW/ton use the cooling output during the measurement", "ของขนาดพิกัด": "of rated capacity", "÷ กำลังไฟฟ้าที่วัด": "÷ measured power", "⚠️ กรอกความเย็นที่ผลิตขณะวัดแล้ว แต่ยังไม่ได้กรอกกำลังไฟฟ้าที่วัด — จึงยังไม่ใช้ค่าความเย็นที่วัด COP ที่แสดงเป็นค่าเทียบพิกัด": "⚠️ The cooling output during the measurement is entered but the measured power is not — the measured cooling is not used yet; the COP shown is against rated capacity", "⚠️ กำลังไฟฟ้าที่วัด": "⚠️ Measured power", "ต่ำกว่า 90 % ของพิกัด": "is below 90 % of rated", "และไม่ได้กรอกความเย็นที่ผลิตขณะวัด — COP เทียบพิกัดจะสูงเกินจริงเมื่อเครื่องเดินภาระต่ำ จึงไม่ตัดสินผ่าน/ไม่ผ่านและไม่คิดผลประหยัดเทียบเกณฑ์ · กรอกความเย็นที่ผลิตขณะวัดเพื่อประเมิน": "and the cooling output during the measurement is not entered — COP against rated capacity is overstated at part load, so no pass/fail verdict and no saving against the criterion are given · enter the cooling output during the measurement to assess", "ℹ️ COP เทียบพิกัด (ประมาณ): ถือว่าขณะวัดเครื่องผลิตความเย็นเท่าขนาดพิกัด — กรอกความเย็นที่ผลิตขณะวัดเพื่อให้ได้ COP จริง": "ℹ️ COP vs rated (approx.): assumes the unit delivered its rated capacity during the measurement — enter the cooling output during the measurement to get the actual COP", "ยังไม่ประเมิน — กำลังไฟฟ้าที่วัดต่ำกว่า 90 % ของพิกัดและไม่ได้กรอกความเย็นที่ผลิตขณะวัด (ดูแท็บ Performance)": "Not assessed — measured power is below 90 % of rated and the cooling output during the measurement is not entered (see the Performance tab)", "· ภาระความร้อนแฝงของอากาศบริสุทธิ์คิดที่สภาวะห้องที่ได้ (RA′) · ภาระความร้อนสัมผัสและลมจ่ายไม่เปลี่ยน": "· the outdoor air latent load is calculated at the resulting room state (RA′) · the sensible load and supply air do not change", "· กรอกช่อง “ความเย็นที่ผลิตขณะวัด” ด้านล่างเพื่อใช้ค่าวัดจริง": "· fill in “Cooling output during the measurement” below to use the measured value", "ความเย็นที่ผลิตขณะวัด ต่อชุด (kW)": "Cooling output during the measurement, per unit (kW)", "ไม่บังคับ · ว่าง = COP เทียบพิกัด": "Optional · blank = COP vs rated", "วัดพร้อมกำลังไฟฟ้า · เครื่องทำน้ำเย็น: อัตราไหลน้ำเย็น (m³/h) × ผลต่างอุณหภูมิ (°C) × 1.163 = kW · เว้นว่าง = COP เทียบพิกัด (ประมาณ) และไม่ตัดสินเมื่อกำลังที่วัดต่ำกว่า 90 % ของพิกัด": "Measure together with the power · chillers: chilled water flow (m³/h) × temperature difference (°C) × 1.163 = kW · blank = COP vs rated (approx.), with no verdict when the measured power is below 90 % of rated", "ตัวคูณภาระเฉลี่ยทั้งปี (%)": "Annual average load factor (%)", "100 = ถือว่าใช้กำลังไฟฟ้าที่วัดตลอดชั่วโมงทำงาน · ค่าแนะนำ = ภาระออกแบบ ÷ กำลังติดตั้ง": "100 = the measured power is assumed for all operating hours · suggested value = design load ÷ installed capacity", "ℹ️ ไฟล์งานรุ่นก่อนไม่มีช่อง “ความเย็นที่ผลิตขณะวัด” และ “ตัวคูณภาระเฉลี่ยทั้งปี” — ใช้ค่าเริ่มต้น (เว้นว่าง · 100 %)": "ℹ️ This older job file has no “Cooling output during the measurement” and “Annual average load factor” fields — the defaults are used (blank · 100 %)", "ไม่ได้กรอกกำลังไฟฟ้าพิกัด": "rated power not entered", "⚠️ เกณฑ์ BEC กำหนดที่สภาวะพิกัด (น้ำเย็นออก 7.2 °C · น้ำออกจากระบบระบายความร้อน 32.2 °C) แต่ค่าที่วัดหน้างานไม่ได้ปรับเป็นสภาวะนี้ — ผลเทียบเกณฑ์ใช้คัดกรองเบื้องต้น ควรบันทึกอุณหภูมิน้ำเย็นและน้ำระบายความร้อนขณะวัดประกอบการตัดสิน": "⚠️ The BEC criterion is defined at rating conditions (leaving chilled water 7.2 °C · water leaving the heat rejection system 32.2 °C), but the field measurement is not corrected to these conditions — use the comparison for screening and record the chilled and condenser water temperatures during the measurement to support the verdict", "⚠️ คำนวณอัตราไหลน้ำเย็นไม่ได้ — อุณหภูมิน้ำเย็นกลับต้องสูงกว่าน้ำเย็นจ่าย (ผลต่างที่กรอกไม่เป็นบวก)": "⚠️ Chilled water flow cannot be calculated — the return temperature must be above the supply temperature (the entered difference is not positive)", "ภาระรวมไม่เป็นบวก": "total load is not positive", "(คิดที่สภาวะห้องที่ได้ RA′)": "(at the resulting room state RA′)", "⚠️ ผลประหยัดของแต่ละมาตรการคิดแยกจากฐานเดียวกัน จึงนำมาบวกกันตรง ๆ ไม่ได้ (ทำหลายมาตรการพร้อมกันได้ผลรวมน้อยกว่าผลบวก) · อัตรา 3 % ต่อ 1 °C เป็นค่าแนวทางของเครื่องมือ ไม่มีเพดานในสูตร ผลของการปรับหลายองศาจึงเป็นค่าประมาณขั้นต้น": "⚠️ Each saving is calculated separately on the same baseline, so the savings cannot simply be added (measures done together save less than the sum) · the 3 % per 1 °C rate is a tool guideline value with no cap in the formula, so the result for a multi-degree change is a first estimate"},[]);</script>
 </body>
 </html>

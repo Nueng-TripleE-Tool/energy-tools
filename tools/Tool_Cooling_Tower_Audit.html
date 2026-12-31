@@ -22,7 +22,7 @@ function block(ev){var t=ev.target;if(t&&t.closest&&t.closest('#teL0bar'))return
 function arm(){banner();kill();setInterval(function(){banner();kill();},1500);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',arm);else arm();
 })();</script>
-<script src="../lib/te-core.js?v=20261208f"></script>
+<script src="../lib/te-core.js?v=20261231f"></script>
 <style>
 :root{
   --bg:#f0f6fb;--bg2:#fff;--bg3:#e2eff8;--bg4:#f4f9fd;
@@ -225,7 +225,7 @@ body.print-all .content{overflow:visible;}
     <div class="src"><b>ข้อมูล:</b> ชื่อสถานประกอบการ + ระบบที่ตรวจ <b>ที่มา:</b> ใบสั่งงาน / สัญญาโครงการ</div>
     <label>Tag หอระบายความร้อน</label><input type="text" id="ctTag" value="CT-101">
     <div class="src"><b>ข้อมูล:</b> รหัสประจำเครื่อง <b>ที่มา:</b> ป้าย Tag ที่ตัวหอ หรือแบบ P&amp;ID ของโรงงาน</div>
-    <label>ผู้ตรวจสอบ</label><input type="text" id="auditor" value="อ.หนึ่ง กลับทวี">
+    <label>ผู้ตรวจสอบ</label><input type="text" id="auditor" value="" placeholder="ชื่อผู้ตรวจวัด">
     <label>วันที่ตรวจ</label><input type="text" id="testDate">
     <div class="src"><b>ข้อมูล:</b> ผู้ทำการตรวจวัดและวันที่เข้าหน้างานจริง (แสดงในรายงานสรุป)</div>
     <label>ประเภท Cooling Tower</label>
@@ -264,6 +264,11 @@ body.print-all .content{overflow:visible;}
     <label>T_db — Dry Bulb Temperature (&#176;C)</label>
     <input type="number" id="tDB" value="33.0" min="15" max="45" step="0.5">
     <div class="src"><b>ข้อมูล:</b> อุณหภูมิอากาศปกติ (กระเปาะแห้ง) ณ จุดเดียวกับ T_wb <b>ที่มา:</b> Thermometer / Weather Station — ใช้ประกอบรายงานสภาพแวดล้อม</div>
+    <div class="f33n"><!-- [ชุด 33 F4 ข้อ 2 · 30 ธ.ค. 2569] ความสูงจากระดับน้ำทะเล → ความดันบรรยากาศที่ใช้คิดเอนทาลปีอากาศ (เดิมตายตัว 101.325 kPa) -->
+    <label>ความสูงจากระดับน้ำทะเล (m)</label>
+    <input type="number" id="altitude" value="0" min="-500" max="5000" step="10">
+    <div class="src"><b>ข้อมูล:</b> ความสูงของที่ตั้งหอจากระดับน้ำทะเลปานกลาง ใช้คิดความดันบรรยากาศสำหรับเอนทาลปีของอากาศ (NTU และ L/G) <b>ที่มา:</b> แผนที่หรือ GPS ของโรงงาน — เว้นว่างหรือ 0 = ระดับน้ำทะเล (101.325 kPa)</div>
+    </div>
   </div>
 
   <div class="ss">
@@ -701,6 +706,9 @@ body.print-all .content{overflow:visible;}
       <div><label>Conductivity สูงสุด (&#181;S/cm)</label><input type="number" id="critCondMax" value="2000" step="100"><div class="hint">ทั่วไป 2,000–2,500</div></div>
       <div><label>pH ต่ำสุด–สูงสุด</label><div style="display:flex;gap:5px"><input type="number" id="critPhMin" value="7.0" step="0.1"><input type="number" id="critPhMax" value="8.5" step="0.1"></div><div class="hint">มาตรฐาน 7.0–8.5</div></div>
       <div><label>Hardness สูงสุด (mg/L)</label><input type="number" id="critHardMax" value="500" step="50"><div class="hint">ทั่วไป 500</div></div>
+      <!-- [ชุด 33 F4 ข้อ 7 · ข้อ 1 · 30 ธ.ค. 2569] COC เป้าหมายค่าเดียวทั้งสองแท็บ · รอบพัดลมหลังติด VFD -->
+      <div class="f33n"><label>COC เป้าหมาย</label><input type="number" id="critCocTarget" value="" step="0.5" min="1.1" placeholder="อัตโนมัติจากเกณฑ์ COC"><div class="hint">เว้นว่าง = max(COC ต่ำสุด + 1, COC สูงสุด − 1) · ใช้ทั้งแท็บ Water Balance และ ECM</div></div>
+      <div class="f33n"><label>รอบพัดลมหลังติด VFD (% ของรอบเดิม)</label><input type="number" id="vfdSpeedPct" value="90" step="1" min="30" max="100"><div class="hint">ผลประหยัด = 1 − (รอบ/100)³ ÷ 0.97 · 0.97 = ประสิทธิภาพ VFD (ค่าแนวทางของเครื่องมือ)</div></div>
     </div>
     <div style="display:flex;gap:8px;margin-top:9px">
       <button class="btn-sm" onclick="resetCriteria()">&#8635; คืนค่าเกณฑ์มาตรฐาน</button>
@@ -830,7 +838,11 @@ function G(id){ return document.getElementById(id); }
 function GV(id){ var el=G(id); return el?(parseFloat(el.value)||0):0; }
 // อ่านค่าเกณฑ์การประเมิน — ช่องว่าง/ไม่มี = ใช้ค่า default
 function CRV(id,def){ var el=G(id); if(!el||el.value==='') return def; var v=parseFloat(el.value); return isNaN(v)?def:v; }
-var CRIT_DEFAULTS={critEffMin:'',critApproachWarn:8,critKwRT:0.08,critCocMin:3,critCocMax:6,critCondMax:2000,critPhMin:7.0,critPhMax:8.5,critHardMax:500};
+var CRIT_DEFAULTS={critCocTarget:'',vfdSpeedPct:90,critEffMin:'',critApproachWarn:8,critKwRT:0.08,critCocMin:3,critCocMax:6,critCondMax:2000,critPhMin:7.0,critPhMax:8.5,critHardMax:500};
+/* [ชุด 33 F4 ข้อ 7 · 30 ธ.ค. 2569] COC เป้าหมายค่าเดียว ใช้ทั้งแท็บ Water Balance และ Field Audit & ECM
+   ช่อง critCocTarget · เว้นว่าง = max(COC ต่ำสุด + 1, COC สูงสุด − 1) (วิธีเดิมของแท็บ Water Balance · วิธีของการ์ด) · ค่า ≤ 1 ใช้ไม่ได้ (หารด้วยศูนย์) ผู้เรียกต้องตรวจ */
+function ctwCocTarget(){ var v=GVn('critCocTarget'), a=CRV('critCocMin',3), b=CRV('critCocMax',6); return isNaN(v)?{v:Math.max(a+1,b-1),auto:true}:{v:v,auto:false}; }
+var CTW_VFD_EFF=0.97; /* [ชุด 33 F4 ข้อ 1] ประสิทธิภาพ VFD ที่ใช้คิดผลประหยัด — ค่าแนวทางของเครื่องมือ ไม่มีเอกสารต้นทาง */
 function resetCriteria(){ for(var id in CRIT_DEFAULTS){ if(G(id)) G(id).value=CRIT_DEFAULTS[id]; } }
 function SI(id,h){ var el=G(id); if(el) el.innerHTML=h; }
 function SD(id,d){ var el=G(id); if(el) el.style.display=d; }
@@ -846,15 +858,15 @@ var CTW_FL={tHot:'T_hot — น้ำร้อนขาเข้า (°C)',tCold
   qAir:'Q_air — อัตราไหลอากาศ',rhoAir:'ρ_air — ความหนาแน่นอากาศ (kg/m³)',lgRatio:'L/G Ratio (kg/kg)',fanPowerActual:'④ กำลังไฟฟ้าพัดลมจริง รวมทุกชุด (kW)',
   fanPowerRated:'③ พิกัดมอเตอร์พัดลม รวมทุกชุด (kW)',pumpPower:'⑤ กำลังปั๊มน้ำหล่อเย็น รวมทุกตัว (kW)',opHours:'ชั่วโมงทำงาน/ปี (h/y)',
   condCirc:'Conductivity น้ำหมุนเวียน (µS/cm)',condMakeup:'Conductivity น้ำ Makeup (µS/cm)',pH:'pH น้ำหมุนเวียน',hardness:'Total Hardness (mg/L as CaCO₃)',
-  elecPrice:'ราคาไฟฟ้า (บาท/kWh)',waterPrice:'ราคาน้ำ Makeup (บาท/m³)'};
-var CTW_MSG={empty:'ยังไม่ได้กรอก',pos:'ต้องมากกว่า 0'};
+  elecPrice:'ราคาไฟฟ้า (บาท/kWh)',waterPrice:'ราคาน้ำ Makeup (บาท/m³)',altitude:'ความสูงจากระดับน้ำทะเล (m)',vfdSpeedPct:'รอบพัดลมหลังติด VFD (% ของรอบเดิม)',critCocTarget:'COC เป้าหมาย'}; /* [ชุด 33 F4 · 30 ธ.ค. 2569] ช่องใหม่ 3 ช่อง */
+var CTW_MSG={empty:'ยังไม่ได้กรอก',pos:'ต้องมากกว่า 0',alt:'ต้องอยู่ในช่วง −500 ถึง 5,000 m (เว้นว่าง = 0 m)',spd:'ต้องมากกว่า 0 และไม่เกิน 100'}; /* [ชุด 33 F4] alt · spd */
 /* ช่องจำเป็นของแต่ละส่วน: [id,'any'|'pos'] */
 var CTW_REQ={basic:[['tHot','any'],['tCold','any'],['tWB','any'],['qWater','any']],
-  perf:[['tHot','any'],['tCold','any'],['tWB','any'],['qWater','any'],['lgRatio','pos']],
-  lg:[['qWater','any'],['tHot','any'],['tCold','any'],['tWB','any'],['qAir','any'],['rhoAir','pos']],
+  perf:[['tHot','any'],['tCold','any'],['tWB','any'],['qWater','any'],['lgRatio','pos'],['altitude','alt']],
+  lg:[['qWater','any'],['tHot','any'],['tCold','any'],['tWB','any'],['qAir','any'],['rhoAir','pos'],['altitude','alt']],
   water:[['qWater','any'],['tHot','any'],['tCold','any'],['condCirc','any'],['condMakeup','pos']],
   ecm:[['tHot','any'],['tCold','any'],['tWB','any']]};
-function ctwProb(L){ var P=[]; L.forEach(function(q){ var v=GVn(q[0]); if(isNaN(v)) P.push({id:q[0],k:'empty'}); else if(q[1]==='pos'&&!(v>0)) P.push({id:q[0],k:'pos'}); }); return P; }
+function ctwProb(L){ var P=[]; L.forEach(function(q){ var v=GVn(q[0]); if(q[1]==='alt'){ if(!isNaN(v)&&!(v>=-500&&v<=5000)) P.push({id:q[0],k:'alt'}); return; } /* [ชุด 33 F4 ข้อ 2] ความสูง: เว้นว่างได้ (= 0 m) · กรอกแล้วต้องอยู่ในช่วง */ if(isNaN(v)) P.push({id:q[0],k:'empty'}); else if(q[1]==='pos'&&!(v>0)) P.push({id:q[0],k:'pos'}); }); return P; }
 function ctwEsc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 function ctwFld(id){ return '<b>'+ctwEsc(CTW_FL[id]||id)+'</b>'; }
 /* กล่องแจ้งช่องจำเป็น (ส่วนหลักไม่คำนวณ) — ทุกวลีเป็น text node แยก ให้คู่คำแปล EN จับได้ */
@@ -885,16 +897,51 @@ function stepsBlock(title, rows, extraHtml){
 
 // Saturation enthalpy of moist air at T (°C) — ASHRAE psychrometric eq.
 // h_sat(T) kJ/kg dry air | [ระยะ 4 10 ก.ย. 2569] เปลี่ยน Antoine เป็น TE_PSY (Hyland–Wexler) — Pws/Ws/Hda จาก engine กลาง ใช้ได้ทั้งช่วง 0–100 °C, คงชื่อ/หน่วยเดิม
-function hSat(T){
-  var Wsat = TE_PSY.Ws(T, 101.325);           // saturation humidity ratio (kg/kg dry air)
+/* [ชุด 33 F4 ข้อ 2 · 30 ธ.ค. 2569] ความดันบรรยากาศตามความสูงจากระดับน้ำทะเล (ช่อง altitude · เว้นว่าง = 0 m) ด้วยสมการบรรยากาศมาตรฐาน TE_PSY.Palt
+   = 101.325·(1 − 2.25577×10⁻⁵·z)^5.2559 kPa · z = 0 ได้ 101.325 kPa เท่าเดิมทุกหลัก (เดิมตายตัว 101.325 kPa ทุกความสูง) */
+function ctwPatm(){ var z=GVn('altitude'); return TE_PSY.Palt(isNaN(z)?0:z); }
+function hSat(T,P){
+  if(P===undefined) P=ctwPatm();
+  var Wsat = TE_PSY.Ws(T, P);                 // saturation humidity ratio (kg/kg dry air)
   return TE_PSY.Hda(T, Wsat);                  // h_sat = 1.006·T + W·(2501 + 1.86·T)
+}
+/* [ชุด 33 F4 ข้อ 3 · 30 ธ.ค. 2569] มวลอากาศแห้ง: L/G และ Merkel อิงมวลอากาศแห้ง แต่ช่อง ρ_air เป็นความหนาแน่นอากาศชื้นขาออก → ṁ_da = Q_air·ρ_air ÷ (1 + W_out)
+   W_out: มี T_wb,out → อิ่มตัวที่ T_wb,out · ไม่มี → อากาศออกอิ่มตัวที่เอนทาลปีจากสมดุลพลังงาน h_out = h_in + (ṁ_w/ṁ_da)·Cp_w·Range (วนจนลู่เข้า)
+   อากาศออกร้อนกว่าน้ำร้อนไม่ได้ → จำกัดที่อิ่มตัว ณ T_hot (กรณีนั้น L/G เกินค่าสูงสุดทางทฤษฎีและถูกแจ้งว่าใช้ไม่ได้อยู่แล้ว) */
+function ctwTofHsat(h,P){ var lo=-20,hi=95,i,m; if(!(h>hSat(lo,P))||!(h<hSat(hi,P))) return NaN; for(i=0;i<60;i++){ m=(lo+hi)/2; if(hSat(m,P)<h) lo=m; else hi=m; } return (lo+hi)/2; }
+function ctwWout(mW,mDa,range,h1,tWBout,tHot,P){
+  if(!(mDa>0)) return null;
+  if(tWBout!==null) return {W:TE_PSY.Ws(tWBout,P),T:tWBout,src:'wbo',cap:false,h:hSat(tWBout,P)};
+  var h=h1+(mW/mDa)*Cp_w*range, T=ctwTofHsat(h,P), cap=false;
+  if(isNaN(T)||T>tHot){ T=tHot; cap=true; }
+  return {W:TE_PSY.Ws(T,P),T:T,src:'bal',cap:cap,h:h};
+}
+function ctwDryAir(mWet,mW,range,h1,tWBout,tHot,P){
+  if(!(mWet>0)) return null;
+  var W=0,o=null,i;
+  for(i=1;i<=80;i++){ o=ctwWout(mW,mWet/(1+W),range,h1,tWBout,tHot,P); if(Math.abs(o.W-W)<1e-13){ W=o.W; break; } W=o.W; }
+  o.m=mWet/(1+W); o.it=i; return o;
+}
+/* [ชุด 33 F4 ข้อ 4 · 30 ธ.ค. 2569] น้ำระเหยจากสมดุลพลังงานและความชื้นของอากาศ (ใช้เทียบ ไม่แทนค่าหลัก) เมื่อมี T_wb,out:
+   ṁ_da = ṁ_w·Cp_w·Range/(h₂ − h₁) · E = ṁ_da·(W₂ − W₁) → E [m³/h] = Q_w·Cp_w·Range·(W₂ − W₁)/(h₂ − h₁)
+   h₁ = h_sat(T_wb) แบบเดียวกับแท็บ L/G · W₁ จาก T_db/T_wb · อากาศออกอิ่มตัวที่ T_wb,out */
+function ctwEvapBal(qW,range){
+  var two=GVn('tWBout'), tdb=GVn('tDB'), twb=GVn('tWB'), o={E:NaN,why:''};
+  if(isNaN(two)){ o.why='nowbo'; return o; }
+  if(isNaN(tdb)||isNaN(twb)){ o.why='nodb'; return o; }
+  var P=ctwPatm(), h1=hSat(twb,P), h2=hSat(two,P), W1=TE_PSY.W_wb(tdb,twb,P), W2=TE_PSY.Ws(two,P);
+  o.P=P;o.h1=h1;o.h2=h2;o.W1=W1;o.W2=W2;o.two=two;o.tdb=tdb;o.twb=twb;
+  if(!(range>0)||!(h2>h1)||!(W1>=0)||!(tdb>=twb)||!(W2>W1)){ o.why='bad'; return o; }
+  o.E=qW*Cp_w*range*(W2-W1)/(h2-h1);
+  return o;
 }
 // [แก้ไข 3 ต.ค. 2569 audit] L/G สูงสุดทางทฤษฎี (หอ counterflow): เส้นปฏิบัติการ h_a(T) = h_in + (L/G)·Cp_w·(T − T_cold) ต้องไม่แตะเส้นอิ่มตัว
 //   → L/G_max = min_{T_cold<T≤T_hot} [h_sat(T) − h_in] / [Cp_w·(T − T_cold)]  (จุดสัมผัส/pinch อาจอยู่กลางช่วงเพราะ h_sat โค้งหงาย)
-function lgMaxTheory(tCold, tHot, tWB){
-  var h_in = hSat(tWB), best = Infinity, n = 200;
+function lgMaxTheory(tCold, tHot, tWB, P){
+  if(P===undefined) P=ctwPatm(); /* [ชุด 33 F4 ข้อ 2] */
+  var h_in = hSat(tWB,P), best = Infinity, n = 200;
   if(!(tHot > tCold)) return NaN;
-  for(var i=1;i<=n;i++){ var T = tCold + (tHot-tCold)*i/n; var v = (hSat(T)-h_in)/(4.186*(T-tCold)); if(v<best) best=v; }
+  for(var i=1;i<=n;i++){ var T = tCold + (tHot-tCold)*i/n; var v = (hSat(T,P)-h_in)/(4.186*(T-tCold)); if(v<best) best=v; }
   return best;
 }
 // Enthalpy of inlet air at wet-bulb temperature (fully saturated assumption)
@@ -1079,7 +1126,8 @@ function calcBasic(){
   var tHot=GV('tHot'), tCold=GV('tCold'), tWB=GV('tWB'), tDB=GV('tDB');
   var range    = tHot - tCold;
   var approach = tCold - tWB;
-  var eff      = (range+approach)>0 ? range/(range+approach)*100 : 0;
+  var rangeBad = !(range>0); /* [ชุด 33 F8] Range ≤ 0 = ใช้ไม่ได้: ประสิทธิภาพและภาระความร้อนแสดง — และไม่ตัดสิน (เดิมแสดงค่าติดลบ) */
+  var eff      = rangeBad ? NaN : ((range+approach)>0 ? range/(range+approach)*100 : 0);
   var ctType   = G('ctType')?G('ctType').value:'induced_counter';
   var db       = CT_TYPE_DB[ctType]||CT_TYPE_DB.induced_counter;
 
@@ -1090,16 +1138,17 @@ function calcBasic(){
   h+=kpiBox('amber','Approach',fN(approach,1),'°C','T_cold - T_wb');
   h+='<div class="kpi '+effCls+'"><div class="klbl">CT Efficiency</div><div class="kval">'+fN(eff,1)+'</div><div class="kunit">%</div><div style="font-size:9px;color:var(--text3);margin-top:1px">Range/(R+Approach)</div></div>';
   h+=kpiBox('blue','T_wb',fN(tWB,1),'°C','Design Limit');
-  h+=kpiBox('teal','Cooling Load',fN(GV('qWater')*rho_w/3600*Cp_w*range/1000,1),'MW','Q=m·Cp·ΔT');
+  h+=kpiBox('teal','Cooling Load',fN(rangeBad?NaN:GV('qWater')*rho_w/3600*Cp_w*range/1000,1),'MW','Q=m·Cp·ΔT');
   h+='</div>';
 
   var appWarn=CRV('critApproachWarn',8), effMin=CRV('critEffMin',db.eff_range[0]);
   if(approach<2) h+='<div class="warn-box">&#9888; Approach = '+fN(approach,1)+'°C ต่ำมาก — อาจเกิน Design Condition หรือ Tower Oversized</div>';
   if(approach>appWarn) h+='<div class="warn-box">&#9888; Approach = '+fN(approach,1)+'°C สูงเกินเกณฑ์ ('+fN(appWarn,1)+'°C) — ตรวจสอบ Fill, Fan, Flow Rate</div>';
-  if(eff<effMin) h+='<div class="warn-box">&#9888; Efficiency = '+fN(eff,1)+'% ต่ำกว่าเกณฑ์ ('+fN(effMin,0)+'%) — ตรวจ Fill Fouling/Broken</div>';
+  if(rangeBad) h+='<div class="err-box f33n">&#9940; <b>Range ≤ 0</b> <span>— T_hot ต้องสูงกว่า T_cold · ประสิทธิภาพและภาระความร้อนไม่มีความหมาย จึงไม่แสดงค่าและไม่ตัดสิน · ตรวจค่าวัดอุณหภูมิน้ำ</span></div>';
+  else if(eff<effMin) h+='<div class="warn-box">&#9888; Efficiency = '+fN(eff,1)+'% ต่ำกว่าเกณฑ์ ('+fN(effMin,0)+'%) — ตรวจ Fill Fouling/Broken</div>';
   else h+='<div class="ok-box">&#10003; Efficiency = '+fN(eff,1)+'% ผ่านเกณฑ์ ('+fN(effMin,0)+'%) สำหรับ '+db.name+'</div>';
 
-  var mw0=GV('qWater')*rho_w/3600, Q0=mw0*Cp_w*range;
+  var mw0=GV('qWater')*rho_w/3600, Q0=rangeBad?NaN:mw0*Cp_w*range;
   h+=stepsBlock('พื้นฐาน (Range / Approach / Efficiency)',[
     {f:'Range = T_hot − T_cold', s:fN(tHot,1)+' − '+fN(tCold,1), r:fN(range,1)+' °C'},
     {f:'Approach = T_cold − T_wb', s:fN(tCold,1)+' − '+fN(tWB,1), r:fN(approach,1)+' °C'},
@@ -1221,54 +1270,56 @@ function calcPerf(){
 
     var range    = tHot - tCold;
     var approach = tCold - tWB;
-    var eff      = (range+approach)>0 ? range/(range+approach)*100 : 0;
+    var eff      = !(range>0) ? NaN : ((range+approach)>0 ? range/(range+approach)*100 : 0); /* [ชุด 33 F15 · 31 ธ.ค. 2569] Range ≤ 0 = ใช้ไม่ได้: ประสิทธิภาพ ความสามารถทำความเย็น และ kW/RT แสดง — ไม่ตัดสิน (เดิมแสดงค่าติดลบ) ทั้งกล่องตัวเลข ตาราง เกณฑ์ รายงานข้อความ และรายการคำนวณ */
     var appWarn  = CRV('critApproachWarn',8);
     var effMin   = CRV('critEffMin',db.eff_range[0]);
     var kwRTtgt  = CRV('critKwRT',0.08);
+    var P_atm = ctwPatm(), altZ = GVn('altitude'), rangeBad = !(range>0); /* [ชุด 33 F4 ข้อ 2 · ข้อ 6] ความดันตามความสูง · Range ≤ 0 = NTU ไม่มีนิยาม */
 
     // Mass flow of water (kg/s)
     var mw = qWater * rho_w / 3600; // kg/s
 
     // Cooling capacity
-    var Q_kW = mw * Cp_w * range; // kW
+    var Q_kW = !(range>0) ? NaN : mw * Cp_w * range; // kW · [ชุด 33 F15] Range ≤ 0 → ไม่มีความหมาย
 
-    // NTU by Chebyshev 4-point integration (Merkel method)
+    // NTU (Merkel): อินทิเกรตเชิงตัวเลข 8 ช่วงเท่ากัน ช่วงละ 2 จุดที่ 1/4 และ 3/4 ของช่วง (เท่ากับกฎจุดกึ่งกลาง 16 ช่วง) [ชุด 33 F4 ข้อ 9: เดิมคอมเมนต์เขียน Chebyshev 4-point ซึ่งไม่ตรงกับที่คิดจริง]
     // NTU = integral from tCold to tHot of Cw·dT/(h_sat(T) - h_air)
     // h_air at inlet = h_sat(tWB) approximately
-    var h_air_in  = hSat(tWB);
+    var h_air_in  = hSat(tWB,P_atm);
     // Air enthalpy rise using L/G ratio (more reliable than raw qAir)
     // L = water mass flow (kg/s), G = air mass flow (kg/s), L/G = lg
     // h_air_out = h_air_in + (L/G) * Cp_w * Range  [kJ/kg dry air]
     var mAir = mw / lg;  // kg/s air, from L/G ratio
     var h_air_out = h_air_in + lg * Cp_w * range;
     // [แก้ไข 3 ต.ค. 2569 audit] ตรวจ L/G เทียบค่าสูงสุดทางทฤษฎี — ถ้าเกิน เส้นปฏิบัติการตัดเส้นอิ่มตัว: NTU ไม่มีนิยาม (เดิม clamp เงียบ ๆ แล้วรายงาน NTU)
-    var lgMax = lgMaxTheory(tCold, tHot, tWB);
+    var lgMax = lgMaxTheory(tCold, tHot, tWB, P_atm);
     var lgInvalid = isFinite(lgMax) && lg >= lgMax;
     // Safety clamp: air enthalpy must stay below saturation at hot water temp
     /* [แก้ไข 15 พ.ย. 2569] ผลตรวจรอบ 3 ข้อ B5 — จำค่าก่อนจำกัด เพื่อแจ้งในตารางผลเมื่อ h_air,out ถูกจำกัดที่ 0.97·h_sat(T_hot) */
-    var h_air_out_raw = h_air_out, hClampLim = hSat(tHot) * 0.97, hClamped = h_air_out > hClampLim;
+    var h_air_out_raw = h_air_out, hClampLim = hSat(tHot,P_atm) * 0.97, hClamped = h_air_out > hClampLim;
     h_air_out = Math.min(h_air_out, hClampLim);
+    var hFloored = h_air_out < h_air_in + 3, hLimited = hClamped || hFloored; /* [ชุด 33 F4 ข้อ 5] NTU ที่คิดจาก h_air,out ที่ถูกจำกัด = ค่าประมาณ ติดป้ายที่ NTU */
     h_air_out = Math.max(h_air_out, h_air_in + 3);
 
-    // NTU by Chebyshev 4-point (Merkel): ∫(Cw·dT)/(h_sat - h_air)
+    // NTU (Merkel) = ∫ Cp_w·dT/(h_sat − h_air) · 8 ช่วง × 2 จุด
     var ntu = 0;
     var steps = 8; // more steps for accuracy
     var dT_step = range / steps;
     var ntuSlices = []; // เก็บรายละเอียดแต่ละช่วงไว้แสดงใน "รายการคำนวณ"
-    for(var i=0;i<steps;i++){
+    for(var i=0;i<steps&&!rangeBad;i++){ /* [ชุด 33 F4 ข้อ 6] Range ≤ 0 → ไม่อินทิเกรต */
       var T1 = tCold + (i + 0.25)*dT_step;
       var T2 = tCold + (i + 0.75)*dT_step;
       // Air enthalpy at those water temperatures (linear interpolation)
       var h_a1 = h_air_in + (T1 - tCold)/range * (h_air_out - h_air_in);
       var h_a2 = h_air_in + (T2 - tCold)/range * (h_air_out - h_air_in);
       // Driving force (must be positive)
-      var df1 = Math.max(hSat(T1) - h_a1, 0.5);
-      var df2 = Math.max(hSat(T2) - h_a2, 0.5);
+      var df1 = Math.max(hSat(T1,P_atm) - h_a1, 0.5);
+      var df2 = Math.max(hSat(T2,P_atm) - h_a2, 0.5);
       var dNTU = dT_step * Cp_w * (0.5/df1 + 0.5/df2);
       ntu += dNTU;
-      ntuSlices.push({Ta:tCold+i*dT_step, Tb:tCold+(i+1)*dT_step, hs:(hSat(T1)+hSat(T2))/2, ha:(h_a1+h_a2)/2, df:(df1+df2)/2, dNTU:dNTU});
+      ntuSlices.push({Ta:tCold+i*dT_step, Tb:tCold+(i+1)*dT_step, hs:(hSat(T1,P_atm)+hSat(T2,P_atm))/2, ha:(h_a1+h_a2)/2, df:(df1+df2)/2, dNTU:dNTU});
     }
-    ntu = Math.max(ntu, 0.01); // always positive
+    ntu = rangeBad ? NaN : Math.max(ntu, 0.01); // [ชุด 33 F4 ข้อ 6] Range ≤ 0 → NTU ไม่มีนิยาม แสดง "—" และแจ้งว่าใช้ไม่ได้ (เดิมแสดง 0.010)
 
     // KaV/L (dimensionless Merkel number)
     var kav_L = ntu;
@@ -1278,7 +1329,7 @@ function calcPerf(){
 
     // Energy per ton (kW/ton) — fan+pump
     var totalPower_kW = fanAct + pumpPow;
-    var kw_per_ton = Q_RT > 0 ? totalPower_kW / Q_RT : 0;
+    var kw_per_ton = !(range>0) ? NaN : (Q_RT > 0 ? totalPower_kW / Q_RT : 0); /* [ชุด 33 F15] */
 
     // Specific heat rejection rate (kJ/h per m² of plan area — conceptual)
     // Fan efficiency
@@ -1286,7 +1337,7 @@ function calcPerf(){
 
     var r = {range,approach,eff,ntu,kav_L,Q_kW,Q_RT,mw,qWater,
              fanAct,fanRated,fanEffLoad,pumpPow,totalPower_kW,kw_per_ton,
-             tHot,tCold,tWB,tDB,h_air_in,h_air_out,db,opHrs,lg,lgMax,lgInvalid};
+             tHot,tCold,tWB,tDB,h_air_in,h_air_out,db,opHrs,lg,lgMax,lgInvalid,hLimited,rangeBad,P_atm};
     window._lastPerf = r;
 
     // KPIs
@@ -1295,34 +1346,38 @@ function calcPerf(){
     var h='<div class="kpi-grid">';
     h+=kpiBox('red','Range',fN(range,1),'°C');
     h+=kpiBox('amber','Approach',fN(approach,1),'°C');
-    h+=kpiBox(effCls,'CT Efficiency',fN(eff,1),'%');
-    h+=kpiBox(lgInvalid?'red':ntuCls,'NTU (Merkel)',fN(ntu,3),'KaV/L',lgInvalid?'⚠ ไม่ถูกต้อง: L/G > L/G_max':''); // [แก้ไข 3 ต.ค. 2569 audit]
-    h+=kpiBox('blue','Cooling Capacity',fN(Q_kW,0),'kW');
-    h+=kpiBox('purple','Capacity',fN(Q_RT,0),'RT');
+    h+=kpiBox(rangeBad?'red':effCls,'CT Efficiency',fN(eff,1),'%',rangeBad?'⚠ ใช้ไม่ได้: Range ≤ 0':''); /* [ชุด 33 F15] */
+    h+=kpiBox((rangeBad||lgInvalid)?'red':ntuCls,'NTU (Merkel)',fN(ntu,3),'KaV/L',rangeBad?'⚠ ใช้ไม่ได้: Range ≤ 0':lgInvalid?'⚠ ไม่ถูกต้อง: L/G > L/G_max':hLimited?'<span class="f33n">⚠ ค่าประมาณ: h_air,out ถูกจำกัด</span>':''); // [แก้ไข 3 ต.ค. 2569 audit]
+    h+=kpiBox(rangeBad?'red':'blue','Cooling Capacity',fN(Q_kW,0),'kW',rangeBad?'⚠ ใช้ไม่ได้: Range ≤ 0':'');
+    h+=kpiBox(rangeBad?'red':'purple','Capacity',fN(Q_RT,0),'RT',rangeBad?'⚠ ใช้ไม่ได้: Range ≤ 0':'');
     h+='</div>';
     // [แก้ไข 3 ต.ค. 2569 audit] กล่องเตือน L/G เกินค่าสูงสุดทางทฤษฎี
     if(lgInvalid) h+='<div class="err-box">&#9940; <b>L/G = '+fN(lg,2)+' เกินค่าสูงสุดทางทฤษฎี '+fN(lgMax,2)+'</b> (เส้นปฏิบัติการของอากาศตัดเส้นอิ่มตัว — เป็นไปไม่ได้ทางฟิสิกส์)<br>NTU ที่แสดง ('+fN(ntu,3)+') มาจากการจำกัด h_air,out ≤ 0.97·h_sat(T_hot) จึง<b>ใช้รายงานไม่ได้</b> — ตรวจ Q_air (หน่วย/จำนวน cell/พัดลมหยุด), Q_water, T_wb หรือกรอก L/G ที่ถูกต้อง</div>';
+    /* [ชุด 33 F4 ข้อ 6 · ข้อ 5] */
+    if(rangeBad) h+='<div class="err-box f33n">&#9940; <b>Range ≤ 0</b> <span>— T_hot ต้องสูงกว่า T_cold · ประสิทธิภาพ ความสามารถทำความเย็น kW/RT NTU และ L/G สูงสุดทางทฤษฎีไม่มีความหมาย จึงไม่แสดงค่าและไม่ตัดสิน · ตรวจค่าวัดอุณหภูมิน้ำ</span></div>';
+    else if(!lgInvalid&&hLimited) h+='<div class="warn-box f33n">&#9888; <span>NTU ที่แสดงเป็นค่าประมาณ — h_air,out จากสมดุลพลังงาน</span> '+fN(h_air_out_raw,1)+' kJ/kg <span>ถูกจำกัดเป็น</span> '+fN(h_air_out,1)+' kJ/kg (<span>'+(hClamped?'ไม่เกิน 0.97·h_sat(T_hot)':'ไม่ต่ำกว่า h_air,in + 3 kJ/kg')+'</span> · <span>วิธีของการ์ด</span>)</div>';
     SI('PERF_KPIS',h);
 
     // Performance table
     var pt='';
     pt+='<tr><td>Cooling Range</td><td class="hl">'+fN(range,2)+' °C</td></tr>';
     pt+='<tr><td>Approach Temperature</td><td class="'+( approach<=appWarn-3?'good':approach<=appWarn?'warn':'bad')+'">'+fN(approach,2)+' °C (เกณฑ์ ≤ '+fN(appWarn,1)+')</td></tr>';
-    pt+='<tr><td>CT Efficiency</td><td class="'+(eff>=effMin?'good':'warn')+'">'+fN(eff,1)+'% (เกณฑ์ ≥ '+fN(effMin,0)+'%)</td></tr>';
-    pt+='<tr><td>Merkel Number (NTU)</td><td class="'+(lgInvalid?'bad':ntu>=db.ntu_range[0]?'good':'warn')+'">'+fN(ntu,3)+(lgInvalid?' ⚠ ใช้ไม่ได้ (L/G > L/G_max)':'')+'</td></tr>';
-    pt+='<tr><td>Cooling Capacity</td><td class="hl">'+fN(Q_kW,0)+' kW = '+fN(Q_RT,0)+' RT</td></tr>';
+    pt+=rangeBad?'<tr><td>CT Efficiency</td><td class="bad">— ⚠ ใช้ไม่ได้ (Range ≤ 0)</td></tr>':'<tr><td>CT Efficiency</td><td class="'+(eff>=effMin?'good':'warn')+'">'+fN(eff,1)+'% (เกณฑ์ ≥ '+fN(effMin,0)+'%)</td></tr>'; /* [ชุด 33 F15] */
+    pt+='<tr><td>Merkel Number (NTU)</td><td class="'+((rangeBad||lgInvalid)?'bad':ntu>=db.ntu_range[0]?'good':'warn')+'">'+fN(ntu,3)+(rangeBad?' ⚠ ใช้ไม่ได้ (Range ≤ 0)':lgInvalid?' ⚠ ใช้ไม่ได้ (L/G > L/G_max)':hLimited?'<span class="f33n"> ⚠ ค่าประมาณ (h_air,out ถูกจำกัด)</span>':'')+'</td></tr>';
+    pt+=rangeBad?'<tr><td>Cooling Capacity</td><td class="bad">— ⚠ ใช้ไม่ได้ (Range ≤ 0)</td></tr>':'<tr><td>Cooling Capacity</td><td class="hl">'+fN(Q_kW,0)+' kW = '+fN(Q_RT,0)+' RT</td></tr>';
     pt+='<tr><td>Water Flow Rate</td><td>'+fN(qWater,0)+' m³/h = '+fN(mw,2)+' kg/s</td></tr>';
     pt+='<tr><td>L/G Ratio</td><td class="'+(lgInvalid?'bad':'')+'">'+fN(lg,2)+' (target 0.75–1.50 · สูงสุดทางทฤษฎี '+fN(lgMax,2)+')</td></tr>';
     pt+='<tr><td>Enthalpy Air In</td><td>'+fN(h_air_in,1)+' kJ/kg</td></tr>';
     pt+='<tr><td>Enthalpy Air Out</td><td class="'+(hClamped?'bad':'')+'">'+fN(h_air_out,1)+' kJ/kg'+(hClamped?' ⚠ ถูกจำกัดที่ 0.97·h_sat(T_hot) — ค่าจากสมดุลพลังงาน '+fN(h_air_out_raw,1)+' kJ/kg เกินเส้นอิ่มตัว':'')+'</td></tr>'; /* [แก้ไข 15 พ.ย. 2569] B5 */
+    pt+='<tr class="f33n"><td>ความดันบรรยากาศที่ใช้คิดเอนทาลปีอากาศ</td><td>'+fN(P_atm,2)+' kPa (<span>ความสูง</span> '+fN(isNaN(altZ)?0:altZ,0)+' m)</td></tr>'; /* [ชุด 33 F4 ข้อ 2] */
     SI('PERF_TBL',pt);
 
     // Benchmark
     var bt='';
-    bt+='<tr><td>Efficiency Target (เกณฑ์ที่ใช้)</td><td class="'+(eff>=effMin?'good':'bad')+'">≥ '+fN(effMin,0)+'% (ช่วงแนวทางของเครื่องมือ '+db.eff_range[0]+'–'+db.eff_range[1]+'%)</td></tr>';
-    bt+='<tr><td>Actual Efficiency</td><td class="'+(eff>=effMin?'good':'bad')+'">'+fN(eff,1)+'% '+(eff>=effMin?'&#10003;':'&#9888;')+'</td></tr>';
+    bt+='<tr><td>Efficiency Target (เกณฑ์ที่ใช้)</td><td class="'+(rangeBad?'':eff>=effMin?'good':'bad')+'">≥ '+fN(effMin,0)+'% (ช่วงแนวทางของเครื่องมือ '+db.eff_range[0]+'–'+db.eff_range[1]+'%)</td></tr>';
+    bt+=rangeBad?'<tr><td>Actual Efficiency</td><td class="bad">— ⚠ ใช้ไม่ได้ (Range ≤ 0)</td></tr>':'<tr><td>Actual Efficiency</td><td class="'+(eff>=effMin?'good':'bad')+'">'+fN(eff,1)+'% '+(eff>=effMin?'&#10003;':'&#9888;')+'</td></tr>'; /* [ชุด 33 F15] ไม่ตัดสิน */
     bt+='<tr><td>NTU Target (ค่าแนวทางของเครื่องมือ)</td><td>'+db.ntu_range[0]+'–'+db.ntu_range[1]+'</td></tr>';
-    bt+='<tr><td>Actual NTU</td><td class="'+(ntu>=db.ntu_range[0]?'good':'warn')+'">'+fN(ntu,3)+'</td></tr>';
+    bt+='<tr><td>Actual NTU</td><td class="'+(rangeBad?'':ntu>=db.ntu_range[0]?'good':'warn')+'">'+fN(ntu,3)+'</td></tr>';
     bt+='<tr><td>Approach vs Min</td><td class="'+(approach<=db.approach_min+3?'good':approach<=db.approach_min+6?'warn':'bad')+'">'+fN(approach,1)+'°C (min '+db.approach_min+'°C)</td></tr>';
     if(isNaN(fanEffLoad)) bt+='<tr><td>Fan Load Factor</td><td>— · <span>ขาดค่า:</span> '+ctwMissIds(['fanPowerActual','fanPowerRated']).map(ctwFld).join(' · ')+'</td></tr>'; /* [แก้ไข 26 พ.ย. 2569] #1534 */
     else bt+='<tr><td>Fan Load Factor</td><td class="'+(fanEffLoad>95?'warn':fanEffLoad>80?'good':'warn')+'">'+fN(fanEffLoad,0)+'%</td></tr>';
@@ -1333,10 +1388,10 @@ function calcPerf(){
     fh+=kpiBox('blue','Fan Power',fN(fanAct,1),'kW','Actual');
     fh+=kpiBox('amber','Pump Power',fN(pumpPow,1),'kW','');
     fh+=kpiBox('teal','Total Power',fN(totalPower_kW,1),'kW','Fan+Pump');
-    fh+=kpiBox('purple','kW/RT',fN(kw_per_ton,3),'kW/RT','(เกณฑ์ <'+fN(kwRTtgt,2)+')');
+    fh+=kpiBox(rangeBad?'red':'purple','kW/RT',fN(kw_per_ton,3),'kW/RT',rangeBad?'⚠ ใช้ไม่ได้: Range ≤ 0':'(เกณฑ์ <'+fN(kwRTtgt,2)+')'); /* [ชุด 33 F15] */
     fh+='</div>';
     fh+='<div class="info-box">&#8505;&#65039; <b>Energy Consumption:</b> '+fN(totalPower_kW,1)+' kW × '+fN(opHrs,0)+' h/y = <b>'+fN(totalPower_kW*opHrs/1000,0)+' MWh/y</b><br>';
-    fh+='kW/RT = '+fN(kw_per_ton,3)+' (เกณฑ์ &lt; '+fN(kwRTtgt,2)+' kW/RT'+(kw_per_ton<=kwRTtgt?' — &#10003; ผ่านเกณฑ์':' — &#9888; เกินเกณฑ์')+')</div>';
+    fh+='kW/RT = '+fN(kw_per_ton,3)+' (เกณฑ์ &lt; '+fN(kwRTtgt,2)+' kW/RT'+(rangeBad?' ⚠ ใช้ไม่ได้ (Range ≤ 0)':kw_per_ton<=kwRTtgt?' — &#10003; ผ่านเกณฑ์':' — &#9888; เกินเกณฑ์')+')</div>';
     if(fanAct > fanRated * 0.95) fh+='<div class="warn-box">&#9888; Fan Power ใกล้ Rated ('+fN(fanEffLoad,0)+'%) — ตรวจ Blade Pitch และ Motor Overload</div>';
     /* [แก้ไข 26 พ.ย. 2569] #1534 กำลังพัดลม/ปั๊มว่าง → แทนกล่องพลังงานด้วยรายการช่องที่ขาด · ชั่วโมงว่าง → MWh/y "—" + บอกช่อง */
     var _pm=ctwMissIds(['fanPowerActual','pumpPower']);
@@ -1490,21 +1545,26 @@ function calcLG(opt){
 
     // ── 1) Mass flows (kg/s) ──────────────────────────────
     var mW = qW * rho_w / 3600;              // kg/s water
-    var qAir_m3s, qAir_m3h, mAir;
-    if(unit==='kgs'){ mAir = qAirRaw; qAir_m3s = rhoAir>0?qAirRaw/rhoAir:0; }
-    else if(unit==='m3h'){ qAir_m3h = qAirRaw; qAir_m3s = qAirRaw/3600; mAir = qAir_m3s*rhoAir; }
-    else { qAir_m3s = qAirRaw; mAir = qAirRaw*rhoAir; }   // default m3s
+    /* [ชุด 33 F4 ข้อ 2 · ข้อ 3] ความดันตามความสูง · มวลอากาศแห้ง ṁ_da = Q_air·ρ_air ÷ (1 + W_out) (ดู ctwDryAir) · หน่วย kg/s ถือเป็นมวลอากาศแห้ง
+       เดิม ṁ_air = Q_air·ρ_air (มวลอากาศชื้น) ทำให้ L/G จาก Flow ต่ำไปราว 3 % */
+    var P_atm = ctwPatm(), h1 = hSat(tWB, P_atm);   // inlet air enthalpy kJ/kg
+    var qAir_m3s, qAir_m3h, mAir, mAirWet = null, dry;
+    if(unit==='kgs'){ mAir = qAirRaw; dry = ctwWout(mW, mAir, range, h1, tWBout, tHot, P_atm); qAir_m3s = (rhoAir>0&&dry)?qAirRaw*(1+dry.W)/rhoAir:0; }
+    else {
+      if(unit==='m3h'){ qAir_m3h = qAirRaw; qAir_m3s = qAirRaw/3600; } else qAir_m3s = qAirRaw;   // default m3s
+      mAirWet = qAir_m3s*rhoAir; dry = ctwDryAir(mAirWet, mW, range, h1, tWBout, tHot, P_atm); mAir = dry?dry.m:0;
+    }
     if(qAir_m3h===undefined) qAir_m3h = qAir_m3s*3600;
     var lg_meas = mAir>0 ? mW/mAir : 0;
 
     // ── 2) Thermodynamic back-calc (Merkel operating line) ─
     // L/G = (h_air_out − h_air_in)/(Cp_w · Range)
-    var h1 = hSat(tWB);                       // inlet air enthalpy kJ/kg
+    // h1 = h_sat(T_wb) คิดไว้ด้านบนแล้ว (ใช้หา W_out ด้วย)
     var lg_thermo = null, h2 = null;
-    if(tWBout!==null){ h2 = hSat(tWBout); lg_thermo = (h2-h1)/(Cp_w*range); }
+    if(tWBout!==null){ h2 = hSat(tWBout,P_atm); lg_thermo = (h2-h1)/(Cp_w*range); }
     // Theoretical band: if exit air saturates at T_hot (upper bound)
     // [แก้ไข 3 ต.ค. 2569 audit] ค่าสูงสุดทางทฤษฎีใช้จุดสัมผัส (pinch) กับเส้นอิ่มตัว ค่าเดียวทั้งแท็บ (เดิม (0.97·h_sat(T_hot) − h₁)/(Cp·R) ต่ำกว่าจริง)
-    var lg_maxT = lgMaxTheory(tCold, tHot, tWB);
+    var lg_maxT = lgMaxTheory(tCold, tHot, tWB, P_atm);
     var lg_bound = lg_maxT;
 
     // ── KPIs ──────────────────────────────────────────────
@@ -1512,7 +1572,7 @@ function calcLG(opt){
     var h='<div class="kpi-grid">';
     h+=kpiBox(lg_meas>=lg_maxT?'red':band(lg_meas),'L/G (วัดจาก Flow)',fN(lg_meas,2),'kg/kg',lg_meas>=lg_maxT?'⚠ เกิน L/G_max '+fN(lg_maxT,2):'m\u0307_w / m\u0307_air');
     h+=kpiBox('teal','m\u0307_water',fN(mW,1),'kg/s',fN(qW,0)+' m³/h');
-    h+=kpiBox('blue','m\u0307_air',fN(mAir,1),'kg/s',fN(qAir_m3s,1)+' m³/s');
+    h+=kpiBox('blue','m\u0307_air',fN(mAir,1),'kg/s','<span class="f33n">อากาศแห้ง · </span>'+fN(qAir_m3s,1)+' m³/s');
     if(lg_thermo!==null) h+=kpiBox(band(lg_thermo),'L/G (Merkel)',fN(lg_thermo,2),'kg/kg','จาก T_wb,out');
     else h+=kpiBox('amber','L/G สูงสุด(ทฤษฎี)',fN(lg_bound,2),'kg/kg','เส้นปฏิบัติการแตะเส้นอิ่มตัว'); // [แก้ไข 3 ต.ค. 2569 audit]
     h+='</div>';
@@ -1520,8 +1580,12 @@ function calcLG(opt){
     // ── Detail table ──────────────────────────────────────
     var t='<div class="card" style="margin-bottom:0"><div class="ctitle" style="font-size:14px">&#128202; รายละเอียดการคำนวณ</div><table class="tbl"><tbody>';
     t+='<tr><td>น้ำหมุนเวียน Q_water</td><td class="hl">'+fN(qW,0)+' m³/h = '+fN(mW,2)+' kg/s</td></tr>';
-    t+='<tr><td>อากาศ Q_air ('+unit+')</td><td>'+fN(qAirRaw,1)+' '+(unit==='kgs'?'kg/s':unit==='m3h'?'m³/h':'m³/s')+' &#8594; '+fN(mAir,2)+' kg/s</td></tr>';
+    t+='<tr><td>อากาศ Q_air ('+unit+')</td><td>'+fN(qAirRaw,1)+' '+(unit==='kgs'?'kg/s':unit==='m3h'?'m³/h':'m³/s')+' &#8594; '+fN(mAir,2)+' kg/s<span class="f33n"> อากาศแห้ง</span></td></tr>';
     t+='<tr><td>ρ_air ที่ใช้แปลง</td><td>'+fN(rhoAir,2)+' kg/m³</td></tr>';
+    /* [ชุด 33 F4 ข้อ 3] แสดงค่าที่ใช้แปลงเป็นมวลอากาศแห้ง */
+    if(mAirWet!==null) t+='<tr class="f33n"><td>มวลอากาศชื้น = Q_air × ρ_air</td><td>'+fN(mAirWet,2)+' kg/s</td></tr>';
+    if(dry) t+='<tr class="f33n"><td>อัตราส่วนความชื้นของอากาศออก W_out</td><td>'+fN(dry.W,4)+' kg/kg · <span>'+(dry.src==='wbo'?'อากาศออกอิ่มตัวที่ T_wb,out':'อากาศออกอิ่มตัว จากสมดุลพลังงาน')+'</span> '+fN(dry.T,1)+' °C'+(dry.cap?' <span>(จำกัดที่ T_hot)</span>':'')+'</td></tr>';
+    t+='<tr class="f33n"><td>ความดันบรรยากาศที่ใช้คิดเอนทาลปีอากาศ</td><td>'+fN(P_atm,2)+' kPa</td></tr>';
     t+='<tr><td class="hl">L/G เชิงมวล (จาก Flow)</td><td class="'+(band(lg_meas)==='green'?'good':band(lg_meas)==='amber'?'warn':'bad')+'">'+fN(lg_meas,2)+' kg/kg</td></tr>';
     t+='<tr><td>h_air,in @T_wb='+fN(tWB,1)+'°C</td><td>'+fN(h1,1)+' kJ/kg</td></tr>';
     if(lg_thermo!==null){
@@ -1551,11 +1615,11 @@ function calcLG(opt){
         if(near(c_m3h_m3s,lgRep)) cand.push('Q_water['+fN(qW,0)+' m³/h] &#247; Q_air['+fN(qAir_m3s,1)+' m³/s] = <b>'+fN(c_m3h_m3s,1)+'</b> &#8592; น่าจะใช่');
         else cand.push('Q_water[m³/h] &#247; Q_air[m³/s] = '+fN(c_m3h_m3s,1));
         cand.push('Q_water[m³/h] &#247; Q_air[m³/min] = '+fN(c_m3h_m3min,1));
-        var f = (1000/3600)/rhoAir;  // ตัวคูณแปลง (m³/h÷m³/s) → L/G เชิงมวล
+        var f = (1000/3600)*(1+(dry?dry.W:0))/rhoAir;  // ตัวคูณแปลง (m³/h÷m³/s) → L/G เชิงมวลอากาศแห้ง [ชุด 33 F4 ข้อ 3]
         d='<div class="err-box" style="line-height:1.9">&#9940; <b>L/G ที่แจ้ง = '+fN(lgRep,1)+' เป็นไปไม่ได้เชิงมวล</b> (สูงสุดทางทฤษฎี &#8776; '+fN(lg_bound,2)+')<br>'
          +'หอจริงต้องสมดุลพลังงาน: ความร้อนจากน้ำ = ความร้อนที่อากาศรับ &#8594; L/G &#8804; ~2.5<br>'
          +'<b>สาเหตุที่เป็นไปได้สูงสุด — หารปริมาตรผิดหน่วย:</b><br>&nbsp;&nbsp;• '+cand.join('<br>&nbsp;&nbsp;• ')+'<br>'
-         +'<b>กฎแปลงเร็ว:</b> ถ้าตัวเลขนั้นมาจาก Q_water[m³/h] &#247; Q_air[m³/s] &#8594; L/G เชิงมวลจริง &#8776; ค่านั้น &#215; 1000/(3600&#215;&#961;) = &#215; '+fN(f,3)+' &#8594; '+fN(lgRep*f,2)+' kg/kg<br>'
+         +'<b>กฎแปลงเร็ว:</b> ถ้าตัวเลขนั้นมาจาก Q_water[m³/h] &#247; Q_air[m³/s] &#8594; L/G เชิงมวลจริง &#8776; ค่านั้น &#215; 1000&#215;(1+W_out)/(3600&#215;&#961;) = &#215; '+fN(f,3)+' &#8594; '+fN(lgRep*f,2)+' kg/kg<br>'
          +'<b>&#9989; ค่าที่ถูกต้องเชิงมวล (จาก Flow ที่กรอก) = '+fN(lg_meas,2)+' kg/kg</b><br>'
          +'แนะนำ: ขอ Q_air เป็น kg/s หรือ m³/s ที่ปากพัดลม (&#215;จำนวน cell) แล้วคำนวณ L/G = m\u0307_w/m\u0307_air ใหม่</div>';
       }
@@ -1565,9 +1629,10 @@ function calcLG(opt){
     var unitLbl = unit==='kgs'?'kg/s':unit==='m3h'?'m³/h':'m³/s';
     var lgSteps=[
       {f:'ṁ_w = Q_water×ρ_w/3600', s:fN(qW,0)+'×1,000/3600', r:fN(mW,2)+' kg/s'},
+      {f:'W_out = W_sat(T อากาศออก)', s:dry?('@ '+fN(dry.T,1)+' °C · '+(dry.src==='wbo'?'T_wb,out':'สมดุลพลังงาน อากาศออกอิ่มตัว')):'', r:dry?fN(dry.W,4)+' kg/kg':'—'}, /* [ชุด 33 F4 ข้อ 3] */
       (unit==='kgs'
-        ? {f:'ṁ_air = Q_air (กรอกเป็นมวลแล้ว)', s:fN(qAirRaw,1)+' kg/s', r:fN(mAir,2)+' kg/s'}
-        : {f:'ṁ_air = Q_air'+(unit==='m3h'?'/3600':'')+' × ρ_air', s:fN(qAirRaw,1)+' '+unitLbl+(unit==='m3h'?' /3600':'')+' × '+fN(rhoAir,2), r:fN(mAir,2)+' kg/s'}),
+        ? {f:'ṁ_air = Q_air (กรอกเป็นมวลอากาศแห้ง)', s:fN(qAirRaw,1)+' kg/s', r:fN(mAir,2)+' kg/s'}
+        : {f:'ṁ_air (อากาศแห้ง) = Q_air'+(unit==='m3h'?'/3600':'')+' × ρ_air ÷ (1 + W_out)', s:fN(qAirRaw,1)+' '+unitLbl+(unit==='m3h'?' /3600':'')+' × '+fN(rhoAir,2)+' ÷ (1 + '+(dry?fN(dry.W,4):'—')+')', r:fN(mAir,2)+' kg/s'}),
       {f:'L/G = ṁ_w ÷ ṁ_air', s:fN(mW,2)+' ÷ '+fN(mAir,2), r:fN(lg_meas,2)+' kg/kg'},
       {f:'h₁ = h_sat(T_wb,in)', s:'@ '+fN(tWB,1)+' °C', r:fN(h1,1)+' kJ/kg'}
     ];
@@ -1575,7 +1640,7 @@ function calcLG(opt){
       lgSteps.push({f:'h₂ = h_sat(T_wb,out)', s:'@ '+fN(tWBout,1)+' °C', r:fN(h2,1)+' kJ/kg'});
       lgSteps.push({f:'L/G (Merkel) = (h₂−h₁)/(Cp_w×Range)', s:'('+fN(h2,1)+'−'+fN(h1,1)+')/(4.186×'+fN(range,1)+')', r:fN(lg_thermo,2)+' kg/kg'});
     } else {
-      lgSteps.push({f:'L/G สูงสุดทฤษฎี = min[(h_sat(T)−h₁)/(Cp_w×(T−T_cold))], T_cold<T≤T_hot', s:'สแกน 200 จุด · ที่ T_hot = ('+fN(hSat(tHot),1)+'−'+fN(h1,1)+')/(4.186×'+fN(range,1)+') = '+fN((hSat(tHot)-h1)/(Cp_w*range),2), r:fN(lg_bound,2)+' kg/kg'}); // [แก้ไข 3 ต.ค. 2569 audit]
+      lgSteps.push({f:'L/G สูงสุดทฤษฎี = min[(h_sat(T)−h₁)/(Cp_w×(T−T_cold))], T_cold<T≤T_hot', s:'สแกน 200 จุด · ที่ T_hot = ('+fN(hSat(tHot,P_atm),1)+'−'+fN(h1,1)+')/(4.186×'+fN(range,1)+') = '+fN((hSat(tHot,P_atm)-h1)/(Cp_w*range),2), r:fN(lg_bound,2)+' kg/kg'}); // [แก้ไข 3 ต.ค. 2569 audit]
     }
     var lgStepsHtml = stepsBlock('L/G Ratio (Air–Water Mass Balance)', lgSteps);
 
@@ -1608,6 +1673,8 @@ function calcWater(){
   if(G('WATER_ERR')&&G('WATER_ERR').querySelector('[data-ctw-need]')){ SI('WATER_ERR',''); SD('WATER_ERR','none'); }
   try {
     var qW=GV('qWater'), range=GV('tHot')-GV('tCold');
+    if(!(range>0)){ window._lastWater=null; SD('RES_WATER','none'); throw new Error('Range ≤ 0 — ตรวจ T_hot/T_cold'); } /* [ชุด 33 F8] Range ≤ 0 = ใช้ไม่ได้: ไม่คิดสมดุลน้ำ (เดิมน้ำระเหยและน้ำเติมติดลบ) */
+    var _we=G('WATER_ERR'); if(_we&&/Range ≤ 0/.test(_we.textContent)){ SI('WATER_ERR',''); SD('WATER_ERR','none'); } /* [ชุด 33 F8] ค่ากลับมาใช้ได้ = ลบคำเตือน Range */
     var condC=GV('condCirc'), condM=GV('condMakeup');
     var pH=GVn('pH'), hard=GVn('hardness'); /* [แก้ไข 26 พ.ย. 2569] #1537 ว่าง = NaN → แถวเคมีน้ำแสดง "—" + ยังไม่ได้กรอก (เดิม pH 0 · Hardness 0 ผ่านเกณฑ์) */
     var ctType=G('ctType')?G('ctType').value:'induced_counter';
@@ -1622,6 +1689,7 @@ function calcWater(){
 
     // Evaporation loss (Perry's formula): E = 0.00085 × 1.8 × Range × Q_circ
     var E_m3h = 0.00085 * 1.8 * range * qW;
+    var eb = ctwEvapBal(qW, range); /* [ชุด 33 F4 ข้อ 4] ค่าเทียบจากสมดุลความชื้นของอากาศ (เมื่อมี T_wb,out) — ค่าหลักยังเป็นสูตรเชิงประสบการณ์ */
 
     // Drift loss
     var D_m3h = db.drift_pct/100 * qW;
@@ -1643,19 +1711,19 @@ function calcWater(){
     var cost_yr = M_yr * waterPrice;
 
     // COC optimization: if increase COC from current to 5
-    var coc_opt = Math.max(cocMin+1, cocMax-1);
-    var B_opt = E_m3h/(coc_opt-1);
+    var _ct = ctwCocTarget(), coc_opt = _ct.v, tgtOk = coc_opt > 1; /* [ชุด 33 F4 ข้อ 7] COC เป้าหมายค่าเดียวกับแท็บ ECM · ≤ 1 = ใช้ไม่ได้ ไม่คิดผลประหยัด */
+    var B_opt = tgtOk ? E_m3h/(coc_opt-1) : NaN;
     var M_opt = E_m3h + D_m3h + B_opt;
     var M_yr_opt = M_opt * opHrs;
     // [แก้ไข 3 ต.ค. 2569 audit] ถ้า COC ปัจจุบัน ≥ เป้าหมาย → ไม่มีผลประหยัด (เดิมแสดงค่าติดลบเป็น "ประหยัดค่าน้ำ −283,269 บาท/y")
-    var cocAbove = coc >= coc_opt;
+    var cocAbove = tgtOk && coc >= coc_opt;
     var save_m3_yr = cocAbove ? 0 : M_yr - M_yr_opt;
     var save_cost_yr = save_m3_yr * waterPrice;
 
     var r = {qW,range,coc,E_m3h,D_m3h,B_m3h,M_m3h,
              E_pct,D_pct,B_pct,M_pct,M_yr,cost_yr,
              coc_opt,M_opt,M_yr_opt,save_m3_yr,save_cost_yr,
-             pH,hard,condC,condM,opHrs};
+             pH,hard,condC,condM,opHrs,E_bal:eb.E,tgtOk:tgtOk,tgtAuto:_ct.auto};
     window._lastWater = r;
 
     var cocCls = coc>=cocMin+1&&coc<=cocMax?'green':coc>=cocMin?'teal':'amber';
@@ -1667,6 +1735,10 @@ function calcWater(){
     h+=kpiBox('teal','Makeup Total',fN(M_m3h,2),'m³/h',''+fN(M_pct,2)+'%');
     h+=kpiBox('purple','Makeup/Year',fN(M_yr,0),'m³/y','cost '+fN(cost_yr,0)+' ฿');
     h+='</div>';
+    /* [ชุด 33 F4 ข้อ 4] ป้ายสูตรเชิงประสบการณ์ + ค่าเทียบ */
+    h+='<div class="info-box f33n" style="margin-top:8px">&#8505;&#65039; <span>น้ำระเหย (Evaporation) คิดด้วยสูตรเชิงประสบการณ์ 0.00085 × 1.8 × Range × Q (Perry ตามที่การ์ดอ้าง) ไม่ขึ้นกับสภาพอากาศ</span> · '
+      +(isNaN(eb.E)?'<span>'+{nowbo:'กรอก T_wb,out เพื่อเทียบกับค่าจากสมดุลความชื้นของอากาศ',nodb:'กรอก T_db และ T_wb เพื่อเทียบกับค่าจากสมดุลความชื้นของอากาศ',bad:'เทียบกับสมดุลความชื้นของอากาศไม่ได้ — ตรวจ T_wb,out · T_db · T_wb'}[eb.why]+'</span>'
+        :'<span>ค่าเทียบจากสมดุลพลังงานและความชื้นของอากาศ (อากาศออกอิ่มตัวที่ T_wb,out):</span> <b>'+fN(eb.E,2)+' m³/h</b> (<span>สูตรเชิงประสบการณ์ต่าง</span> '+(E_m3h>=eb.E?'+':'')+fN((E_m3h-eb.E)/eb.E*100,1)+'%)')+'</div>';
     SI('WATER_KPIS',h);
 
     // Water balance table
@@ -1674,7 +1746,7 @@ function calcWater(){
     wt+='<tr><td>Circulation Rate</td><td class="hl">'+fN(qW,0)+' m³/h</td></tr>';
     wt+='<tr><td>Range</td><td>'+fN(range,1)+' °C</td></tr>';
     wt+='<tr><td>Evaporation Loss (E)</td><td class="warn">'+fN(E_m3h,2)+' m³/h ('+fN(E_pct,2)+'%)</td></tr>';
-    wt+='<tr><td>Drift Loss (D)</td><td>'+fN(D_m3h,4)+' m³/h ('+fN(D_pct,4)+'%)</td></tr>';
+    wt+='<tr><td>Drift Loss (D)<span class="f33n"> <small>(ค่าแนวทางของเครื่องมือ)</small></span></td><td>'+fN(D_m3h,4)+' m³/h ('+fN(D_pct,4)+'%)</td></tr>';
     wt+='<tr><td>Blowdown (B)</td><td>'+fN(B_m3h,2)+' m³/h ('+fN(B_pct,2)+'%)</td></tr>';
     wt+='<tr><td class="hl">Makeup Required (M)</td><td class="hl">'+fN(M_m3h,2)+' m³/h</td></tr>';
     wt+='<tr><td>Annual Makeup</td><td class="hl">'+fN(M_yr,0)+' m³/y</td></tr>';
@@ -1692,8 +1764,8 @@ function calcWater(){
     if(isNaN(hard)) ct2+='<tr><td>Total Hardness</td><td>'+_na+' (<span>เกณฑ์</span> &lt; '+fN(hardMax,0)+')</td></tr>'; else
     ct2+='<tr><td>Total Hardness</td><td class="'+(hard>hardMax*1.6?'bad':hard>hardMax?'warn':'good')+'">'+fN(hard,0)+' mg/L CaCO₃ (เกณฑ์ < '+fN(hardMax,0)+')</td></tr>';
     var lsiApprox = pH - (6.5 + Math.log10(hard>0?hard:1)*0.15);
-    if(isNaN(lsiApprox)||isNaN(hard)) ct2+='<tr><td>ดัชนีตะกรันอย่างง่าย (ไม่ใช่ Langelier LSI — ต้องใช้ Ca, alkalinity, TDS, T)</td><td>— · <span>ขาดค่า:</span> '+ctwMissIds(['pH','hardness']).map(ctwFld).join(' · ')+'</td></tr>'; else
-    ct2+='<tr><td>ดัชนีตะกรันอย่างง่าย (ไม่ใช่ Langelier LSI — ต้องใช้ Ca, alkalinity, TDS, T) <!-- [แก้ไข 3 ต.ค. 2569 audit] --></td><td class="'+(Math.abs(lsiApprox)<0.5?'good':Math.abs(lsiApprox)<1?'warn':'bad')+'">'+fN(lsiApprox,2)+' (target -0.5 to +0.5)</td></tr>';
+    if(isNaN(lsiApprox)||isNaN(hard)) ct2+='<tr><td>ดัชนีตะกรันอย่างง่าย (ไม่ใช่ Langelier LSI — ต้องใช้ Ca, alkalinity, TDS, T)<span class="f33n"> <small>(ค่าแนวทางของเครื่องมือ)</small></span></td><td>— · <span>ขาดค่า:</span> '+ctwMissIds(['pH','hardness']).map(ctwFld).join(' · ')+'</td></tr>'; else
+    ct2+='<tr><td>ดัชนีตะกรันอย่างง่าย (ไม่ใช่ Langelier LSI — ต้องใช้ Ca, alkalinity, TDS, T)<span class="f33n"> <small>(ค่าแนวทางของเครื่องมือ)</small></span> <!-- [แก้ไข 3 ต.ค. 2569 audit] --></td><td class="'+(Math.abs(lsiApprox)<0.5?'good':Math.abs(lsiApprox)<1?'warn':'bad')+'">'+fN(lsiApprox,2)+' (target -0.5 to +0.5)</td></tr>';
     SI('CHEM_TBL',ct2);
 
     // COC optimization cost
@@ -1704,6 +1776,9 @@ function calcWater(){
     cost_h+=kpiBox('purple','ประหยัดค่าน้ำ',fN(save_cost_yr,0),'บาท/y','');
     cost_h+='</div>';
     var _wm=ctwMissIds(['opHours','waterPrice']); if(_wm.length) cost_h+=ctwMissHtml('คิดน้ำเติม/ค่าน้ำต่อปีและผลประหยัดไม่ได้ — ขาดค่า:',_wm); /* [แก้ไข 26 พ.ย. 2569] #1538 */
+    /* [ชุด 33 F4 ข้อ 7] บอกที่มาของ COC เป้าหมาย */
+    cost_h+='<div class="hint f33n"><span>COC เป้าหมาย</span> '+coc_opt+' — <span>'+(_ct.auto?'อัตโนมัติจากเกณฑ์ COC: max(ต่ำสุด + 1, สูงสุด − 1) · วิธีของการ์ด':'ค่าที่กรอกในช่อง COC เป้าหมาย')+'</span> · <span>ใช้ค่าเดียวกันในแท็บ Field Audit &amp; ECM (แก้ได้ในกล่องเกณฑ์การประเมิน)</span></div>';
+    if(!tgtOk) cost_h+='<div class="warn-box f33n">&#9888; <span>COC เป้าหมายต้องมากกว่า 1 — ไม่คิดผลประหยัด ตรวจช่อง COC เป้าหมายและเกณฑ์ COC ในแท็บ Field Audit</span></div>';
     if(cocAbove) cost_h+='<div class="ok-box">&#10003; COC ปัจจุบัน '+fN(coc,2)+' สูงกว่า/เท่ากับเป้าหมาย '+coc_opt+' แล้ว — ไม่มีผลประหยัดจากการเพิ่ม COC (ตรวจความเสี่ยงตะกรัน/LSI แทน)</div>'; /* [แก้ไข 3 ต.ค. 2569 audit] · [แก้ไข 17 พ.ย. 2569] ย้ายป้ายจากข้อความบนจอมาไว้ในคอมเมนต์ */
     if(save_cost_yr>0) cost_h+='<div class="ecm"><div class="ecm-t">&#128166; เพิ่ม COC จาก '+fN(coc,1)+' → '+coc_opt+'</div><div class="ecm-b">ปรับ Blowdown Controller ให้ตัดที่ Conductivity '+fN(condM*coc_opt,0)+' µS/cm<br>ประหยัดน้ำ '+fN(save_m3_yr,0)+' m³/y = <b>'+fN(save_cost_yr,0)+' บาท/y</b></div></div>';
     SI('WATER_COST',cost_h);
@@ -1717,7 +1792,7 @@ function calcWater(){
       {f:'M = E + D + B', s:fN(E_m3h,2)+'+'+fN(D_m3h,4)+'+'+fN(B_m3h,2), r:fN(M_m3h,2)+' m³/h'},
       {f:'Makeup รายปี = M×ชั่วโมงทำงาน', s:fN(M_m3h,2)+'×'+fN(opHrs,0), r:fN(M_yr,0)+' m³/y'},
       {f:'ค่าน้ำรายปี = M_yr×ราคาน้ำ', s:fN(M_yr,0)+'×'+fN(waterPrice,0), r:fN(cost_yr,0)+' บาท/y'},
-      {f:'B ที่ COC='+coc_opt+' = E ÷ ('+coc_opt+'−1)', s:fN(E_m3h,2)+' ÷ '+fN(coc_opt-1,0), r:fN(B_opt,2)+' m³/h'}, // [แก้ไข 3 ต.ค. 2569 audit] เดิมฝัง "÷ 4"
+      {f:'B ที่ COC='+coc_opt+' = E ÷ ('+coc_opt+'−1)', s:fN(E_m3h,2)+' ÷ '+fN(coc_opt-1,(coc_opt%1)?2:0), r:fN(B_opt,2)+' m³/h'}, // [แก้ไข 3 ต.ค. 2569 audit] เดิมฝัง "÷ 4"
       {f:'ประหยัดน้ำ = (M − M_opt)×ชม.', s:'('+fN(M_m3h,2)+'−'+fN(M_opt,2)+')×'+fN(opHrs,0), r:fN(save_m3_yr,0)+' m³/y = '+fN(save_cost_yr,0)+' บาท/y'}
     ]));
 
@@ -1770,6 +1845,7 @@ function calcECM(){
   var _P=ctwProb(CTW_REQ.ecm); if(_P.length){ SI('RES_ECM',ctwNeedHtml(_P)); SD('RES_ECM','block'); return; }
   var tHot=GV('tHot'), tCold=GV('tCold'), tWB=GV('tWB');
   var range=tHot-tCold, approach=tCold-tWB;
+  if(!(range>0)){ SI('RES_ECM','<div class="err-box">&#9940; <b>Range ≤ 0</b> <span>— T_hot ต้องสูงกว่า T_cold · ยังประเมินมาตรการไม่ได้ · ตรวจค่าวัดอุณหภูมิน้ำ</span></div>'); SD('RES_ECM','block'); if(window.__ctwCalc) window.__ctwCalc.ecm=null; return; } /* [ชุด 33 F8] Range ≤ 0 = ใช้ไม่ได้: ไม่ประเมินมาตรการจากประสิทธิภาพติดลบ */
   var eff=(range+approach)>0?range/(range+approach)*100:0;
   var fanAct=GVn('fanPowerActual'), fanRated=GVn('fanPowerRated');
   var qW=GVn('qWater'), opHrs=GVn('opHours'), elecPrice=GVn('elecPrice');
@@ -1783,17 +1859,26 @@ function calcECM(){
   if(eff < effMin-5){
     var eff_improvement = (effMin-eff);
     ecms.push({t:'&#128139; ทำความสะอาดหรือเปลี่ยน Fill',cls:'amber',
-      b:'Efficiency = '+fN(eff,1)+'% ต่ำกว่าเกณฑ์ ('+fN(effMin,0)+'%)<br>Fill อาจ Fouled, Scale หรือ Broken<br>Clean Fill: +'+fN(eff_improvement*0.5,1)+'% eff | Replace Fill: +'+fN(eff_improvement,1)+'% eff'});
+      b:'Efficiency = '+fN(eff,1)+'% ต่ำกว่าเกณฑ์ ('+fN(effMin,0)+'%)<br>Fill อาจ Fouled, Scale หรือ Broken<br>Clean Fill: +'+fN(eff_improvement*0.5,1)+'% eff | Replace Fill: +'+fN(eff_improvement,1)+'% eff<span class="f33n"><br><small>(ค่าแนวทางของเครื่องมือ)</small> <span>ล้าง = ครึ่งหนึ่งของส่วนที่ต่ำกว่าเกณฑ์ · เปลี่ยน = ถึงเกณฑ์</span></span>'});
   }
 
   // 2. VFD on Fan Motor
   if(isNaN(fanAct)) ecms.push({t:'&#9889; ติดตั้ง VFD พัดลม Cooling Tower',cls:'amber',b:'<span>ประเมินมาตรการนี้ไม่ได้ — ขาดค่า:</span> '+ctwFld('fanPowerActual')}); /* [แก้ไข 26 พ.ย. 2569] #1539 */
+  /* [ชุด 33 F4 ข้อ 1 · 30 ธ.ค. 2569] ผลประหยัด VFD = 1 − (N/100)³ ÷ η_VFD · N = รอบหลังปรับ (% ของรอบเดิม · ช่อง vfdSpeedPct ค่าเริ่มต้น 90) · η_VFD = 0.97 (ค่าแนวทางของเครื่องมือ)
+     เดิมใช้ 25 % คงที่ แต่ข้อความบอก "ลด Speed 10% → ประหยัด ~27%" · N = 90 → 1 − 0.729/0.97 = 24.8 % ข้อความและตัวเลขใช้ค่าเดียวกัน · ผล ≤ 0 (รอบใกล้ 100 %) = ไม่มีผลประหยัด */
   if(fanAct > 10){
-    var fanVFDsave_kW = fanAct * 0.25; // ~25% saving at 90% speed (cube law)
-    var fanVFDsave_yr = fanVFDsave_kW * opHrs * elecPrice;
-    ecms.push({t:'&#9889; ติดตั้ง VFD พัดลม Cooling Tower',cls:'ecm',
-      b:'ประหยัดพลังงาน ~25–35% ตามกฎ Affinity (P ∝ N³)<br>ลด Speed 10% → ประหยัด ~27%<br>ประหยัดได้ ~'+fN(fanVFDsave_kW,1)+' kW = <b>'+fN(fanVFDsave_yr,0)+' บาท/ปี</b>'
-        +(isNaN(fanVFDsave_yr)?'<br><span>คิดเป็นบาท/ปีไม่ได้ — ขาดค่า:</span> '+ctwMissIds(['opHours','elecPrice']).map(ctwFld).join(' · '):'')}); /* [แก้ไข 26 พ.ย. 2569] #1539 */
+    var vfdN = GVn('vfdSpeedPct'), vfdOk = vfdN > 0 && vfdN <= 100, vfdT='&#9889; ติดตั้ง VFD พัดลม Cooling Tower';
+    if(!vfdOk) ecms.push({t:vfdT,cls:'amber',b:'<span>ประเมินมาตรการนี้ไม่ได้ — ช่องที่ต้องกรอก:</span> '+ctwFld('vfdSpeedPct')+' (<span>'+CTW_MSG[isNaN(vfdN)?'empty':'spd']+'</span>)'});
+    else {
+      var vfdFrac = 1 - Math.pow(vfdN/100,3)/CTW_VFD_EFF, vfdNs = fN(vfdN,(vfdN%1)?1:0);
+      var fanVFDsave_kW = fanAct * vfdFrac;
+      var fanVFDsave_yr = fanVFDsave_kW * opHrs * elecPrice;
+      var vfdHead = '<span>กฎ Affinity (P ∝ N³) · รอบหลังปรับ</span> '+vfdNs+'% <span>ของรอบเดิม</span> · η_VFD '+fN(CTW_VFD_EFF,2)+' <small>(ค่าแนวทางของเครื่องมือ)</small><br><span>ผลประหยัด = 1 − (N/100)³ ÷ η_VFD</span> = 1 − ('+vfdNs+'/100)³ ÷ '+fN(CTW_VFD_EFF,2)+' = '+fN(vfdFrac*100,1)+'%';
+      if(!(vfdFrac > 0)) ecms.push({t:vfdT,cls:'amber',b:vfdHead+'<br><span>ไม่มีผลประหยัดที่รอบนี้ — ความสูญเสียใน VFD มากกว่ากำลังที่ลดได้</span>'});
+      else ecms.push({t:vfdT,cls:'ecm',
+        b:vfdHead+'<br>ประหยัดได้ ~'+fN(fanVFDsave_kW,1)+' kW = <b>'+fN(fanVFDsave_yr,0)+' บาท/ปี</b>'
+          +(isNaN(fanVFDsave_yr)?'<br><span>คิดเป็นบาท/ปีไม่ได้ — ขาดค่า:</span> '+ctwMissIds(['opHours','elecPrice']).map(ctwFld).join(' · '):'')});
+    }
   }
 
   // 3. Approach high
@@ -1808,13 +1893,19 @@ function calcECM(){
   if(isNaN(cM)||isNaN(cC)||!(cM>0)){ var _cp=ctwProb([['condCirc','any'],['condMakeup','pos']]);
     ecms.push({t:'&#128166; เพิ่ม Cycle of Concentration (COC)',cls:'amber',b:'<span>ประเมินมาตรการนี้ไม่ได้ — ช่องที่ต้องกรอก:</span> '+_cp.map(function(p){return ctwFld(p.id)+' (<span>'+CTW_MSG[p.k]+'</span>)';}).join(' · ')}); }
   if(coc > 1 && coc < cocMin){
-    var C1=coc, C2=1.5*coc;
-    var cocSavePct=(1-(C2/(C2-1))/(C1/(C1-1)))*100;
+    /* [ชุด 33 F4 ข้อ 7 · 30 ธ.ค. 2569] COC เป้าหมายค่าเดียวกับแท็บ Water Balance (ctwCocTarget) และ COC ปัจจุบันไม่ต่ำกว่า 1.1 แบบเดียวกัน
+       เดิมใช้ C₂ = 1.5 × COC ปัจจุบัน ทำให้รายงานฉบับเดียวมีผลประหยัดน้ำสองค่า */
+    var C1=Math.max(1.1,coc), cocT=ctwCocTarget(), C2=cocT.v, cocHead='COC ปัจจุบัน = '+fN(coc,1)+' ต่ำกว่าเกณฑ์ ('+fN(cocMin,1)+')', cocTt='&#128166; เพิ่ม Cycle of Concentration (COC)';
     var E_h=0.00085*1.8*range*qW, wPrice=GVn('waterPrice'); /* [แก้ไข 26 พ.ย. 2569] #1539 */
-    var cocSave_m3=(E_h*C1/(C1-1)-E_h*C2/(C2-1))*opHrs;
-    ecms.push({t:'&#128166; เพิ่ม Cycle of Concentration (COC)',cls:'ecm',
-      b:'COC ปัจจุบัน = '+fN(coc,1)+' ต่ำกว่าเกณฑ์ ('+fN(cocMin,1)+')<br>ปรับ Conductivity Controller → Blowdown น้อยลง<br>เพิ่ม COC '+fN(C1,2)+' → '+fN(C2,2)+' (×1.5): ประหยัดน้ำ Makeup ~'+fN(cocSavePct,0)+'% = '+fN(cocSave_m3,0)+' m³/ปี'+(wPrice>0?' = <b>'+fN(cocSave_m3*wPrice,0)+' บาท/ปี</b>':'')+'<br><span style="font-size:11px">สูตร: 1 − [C₂/(C₂−1)]/[C₁/(C₁−1)] · E (Perry) = '+fN(E_h,2)+' m³/h</span>'
-        +(ctwMissIds(['qWater','opHours','waterPrice']).length?'<br><span>คิดปริมาณ/ค่าน้ำที่ประหยัดไม่ครบ — ขาดค่า:</span> '+ctwMissIds(['qWater','opHours','waterPrice']).map(ctwFld).join(' · '):'')}); /* [แก้ไข 26 พ.ย. 2569] #1539 */
+    if(!(C2>1)) ecms.push({t:cocTt,cls:'amber',b:cocHead+'<br><span>ประเมินผลประหยัดไม่ได้ — COC เป้าหมายต้องมากกว่า 1</span>'});
+    else if(!(C2>C1)) ecms.push({t:cocTt,cls:'amber',b:cocHead+'<br><span>COC เป้าหมาย</span> '+C2+' <span>ไม่สูงกว่า COC ปัจจุบัน — ไม่มีผลประหยัด ตรวจช่อง COC เป้าหมาย</span>'});
+    else {
+      var cocSavePct=(1-(C2/(C2-1))/(C1/(C1-1)))*100;
+      var cocSave_m3=(E_h*C1/(C1-1)-E_h*C2/(C2-1))*opHrs;
+      ecms.push({t:cocTt,cls:'ecm',
+        b:cocHead+'<br>ปรับ Conductivity Controller → Blowdown น้อยลง<br>เพิ่ม COC '+fN(C1,2)+' → '+fN(C2,2)+' (COC เป้าหมาย): ประหยัดน้ำ Makeup ~'+fN(cocSavePct,0)+'% = '+fN(cocSave_m3,0)+' m³/ปี'+(wPrice>0?' = <b>'+fN(cocSave_m3*wPrice,0)+' บาท/ปี</b>':'')+'<br><span style="font-size:11px">สูตร: 1 − [C₂/(C₂−1)]/[C₁/(C₁−1)] · E (Perry) = '+fN(E_h,2)+' m³/h</span>'
+          +(ctwMissIds(['qWater','opHours','waterPrice']).length?'<br><span>คิดปริมาณ/ค่าน้ำที่ประหยัดไม่ครบ — ขาดค่า:</span> '+ctwMissIds(['qWater','opHours','waterPrice']).map(ctwFld).join(' · '):'')});
+    }
   }
 
   // 5. Nozzle inspection
@@ -1893,7 +1984,8 @@ function makeReport(){
   rpt+='T_hot  : '+_rv('tHot')+'°C\n';
   rpt+='T_cold : '+_rv('tCold')+'°C\n';
   rpt+='T_wb   : '+_rv('tWB')+'°C\n';
-  if(p.range) rpt+='\n-- PERFORMANCE --\nRange      : '+fN(p.range,2)+'°C\nApproach   : '+fN(p.approach,2)+'°C\nEfficiency : '+fN(p.eff,1)+'%\nNTU        : '+(p.lgInvalid?'ใช้ไม่ได้ (L/G '+fN(p.lg,2)+' > L/G_max '+fN(p.lgMax,2)+')':fN(p.ntu,3))+'\nCapacity   : '+fN(p.Q_kW,0)+' kW = '+fN(p.Q_RT,0)+' RT\nFan+Pump   : '+fN(p.totalPower_kW,1)+' kW = '+fN(p.totalPower_kW*p.opHrs/1000,0)+' MWh/y\n'; // [แก้ไข 3 ต.ค. 2569 audit]
+  var _z=GVn('altitude'); if(!isNaN(_z)&&_z!==0) rpt+='Altitude: '+_z+' m (P = '+fN(ctwPatm(),2)+' kPa)\n'; /* [ชุด 33 F4 ข้อ 2] */
+  if(p.range) rpt+='\n-- PERFORMANCE --\nRange      : '+fN(p.range,2)+'°C\nApproach   : '+fN(p.approach,2)+'°C\nEfficiency : '+(p.rangeBad?'ใช้ไม่ได้ (Range ≤ 0)':fN(p.eff,1)+'%')+'\nNTU        : '+(p.rangeBad?'ใช้ไม่ได้ (Range ≤ 0)':p.lgInvalid?'ใช้ไม่ได้ (L/G '+fN(p.lg,2)+' > L/G_max '+fN(p.lgMax,2)+')':fN(p.ntu,3)+(p.hLimited?' (ค่าประมาณ: h_air,out ถูกจำกัด)':''))+'\nCapacity   : '+(p.rangeBad?'ใช้ไม่ได้ (Range ≤ 0)':fN(p.Q_kW,0)+' kW = '+fN(p.Q_RT,0)+' RT')+'\nFan+Pump   : '+fN(p.totalPower_kW,1)+' kW = '+fN(p.totalPower_kW*p.opHrs/1000,0)+' MWh/y\n'; // [แก้ไข 3 ต.ค. 2569 audit]
   if(w.M_m3h) rpt+='\n-- WATER BALANCE --\nEvaporation : '+fN(w.E_m3h,2)+' m³/h\nBlowdown    : '+fN(w.B_m3h,2)+' m³/h\nDrift       : '+fN(w.D_m3h,4)+' m³/h\nMakeup      : '+fN(w.M_m3h,2)+' m³/h\nCOC         : '+fN(w.coc,2)+'\nAnnual Makeup: '+fN(w.M_yr,0)+' m³/y\n';
   rpt+='\n======================================================\n';
   rpt+='Cooling Tower Audit Tool v1.0\n';
@@ -1917,7 +2009,7 @@ function fillAssumedAir(){
   if(G('qAirUnit')) G('qAirUnit').value = 'kgs';
   G('lgRatio').value = lg.toFixed(2);
   lgRatioManual(); // [แก้ไข 10 ก.ย. 2569] ค่าจาก L/G Typical ถือเป็นค่าที่แจ้ง ไม่ใช่ค่า auto จาก Flow
-  SI('assumedAirOut','ใช้ L/G typical = <b>'+fN(lg,2)+'</b> ('+db.name+') &#8594; m&#775;_air = '+fN(mW,1)+' &#247; '+fN(lg,2)+' = <b>'+fN(mAir,1)+' kg/s</b> (เติมหน่วย kg/s ให้แล้ว) — <span style="color:var(--amber)">ระบุในรายงานว่าเป็นค่าสมมุติ ไม่ใช่ค่าวัด</span>');
+  SI('assumedAirOut','ใช้ L/G typical = <b>'+fN(lg,2)+'</b> ('+db.name+')<span class="f33n"> <small>(ค่าแนวทางของเครื่องมือ)</small></span> &#8594; m&#775;_air = '+fN(mW,1)+' &#247; '+fN(lg,2)+' = <b>'+fN(mAir,1)+' kg/s</b> (เติมหน่วย kg/s ให้แล้ว) —<span class="f33n"> <span>ถือเป็นมวลอากาศแห้ง</span> —</span> <span style="color:var(--amber)">ระบุในรายงานว่าเป็นค่าสมมุติ ไม่ใช่ค่าวัด</span>');
 }
 
 // ═══════════════════════════════════════════════════════
@@ -1962,7 +2054,7 @@ function estimateCap(){
 function exportJSON(){
   var data = {
     _tool:  'Cooling Tower Audit Tool — Triple E Technology',
-    _ver:   '1.4', // [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A2] 1.3 → 1.4 เพิ่มคีย์ inputs.pr_* (การ์ดคาดการณ์ T_cold · ไฟล์เดิมไม่มีคีย์ = คืนค่าตั้งต้น) // [แก้ไข 27 พ.ย. 2569] ชุด 31 WP-61A ข้อ 3 1.2 → 1.3 เพิ่มคีย์ inputs.estRange (Range สำรองของตัวช่วยประมาณ Design Capacity · ไฟล์เดิมไม่มีคีย์นี้ = คงค่าตั้งต้น 5) · [แก้ไข 25 พ.ย. 2569] #920 1.1 → 1.2 เพิ่มคีย์ lgState (คีย์เดิมไม่เปลี่ยน)
+_ver: '1.4', // [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A2] 1.3 → 1.4 เพิ่มคีย์ inputs.pr_* (การ์ดคาดการณ์ T_cold · ไฟล์เดิมไม่มีคีย์ = คืนค่าตั้งต้น) // [แก้ไข 27 พ.ย. 2569] ชุด 31 WP-61A ข้อ 3 1.2 → 1.3 เพิ่มคีย์ inputs.estRange (Range สำรองของตัวช่วยประมาณ Design Capacity · ไฟล์เดิมไม่มีคีย์นี้ = คงค่าตั้งต้น 5) · [แก้ไข 25 พ.ย. 2569] #920 1.1 → 1.2 เพิ่มคีย์ lgState (คีย์เดิมไม่เปลี่ยน)
     _saved: new Date().toISOString(),
     inputs: {},      // ค่าทุกช่องใน sidebar + เกณฑ์การประเมิน (key = id ของช่อง)
     meas:   [],      // ค่าที่วัดในตาราง "บันทึกค่าที่วัดได้ภาคสนาม" (เรียงตามแถว)
@@ -2006,6 +2098,9 @@ function importJSON(fileInput){
         var el = G(id);
         if(el && (el.tagName==='INPUT' || el.tagName==='SELECT')) el.value = data.inputs[id];
       }
+      /* [ชุด 33 F4 · 30 ธ.ค. 2569] ไฟล์งานรุ่นก่อน 1.4 ไม่มีช่องใหม่ → ใช้ค่าเริ่มต้น (ไม่คงค่าที่ค้างบนจอ) และแจ้งผู้ใช้ */
+      var _nf={altitude:'0',vfdSpeedPct:'90',critCocTarget:''}, _legF=[];
+      for(var _nid in _nf){ if(!(_nid in data.inputs)){ if(G(_nid)) G(_nid).value=_nf[_nid]; _legF.push(_nid); } }
       // 2) ตารางบันทึกค่าภาคสนาม (ค่าที่วัด + เกณฑ์ควบคุม)
       if(Array.isArray(data.meas)){
         var mEls = document.querySelectorAll('#MEAS_TBL input.meas-val');
@@ -2040,7 +2135,8 @@ function importJSON(fileInput){
       try{ calcWater(); }catch(e){}
       try{ calcECM(); }catch(e){}    // [แก้ไข 10 ก.ย. 2569]
       alertBox('&#10003; โหลดข้อมูลจากไฟล์ "'+file.name+'" สำเร็จ (บันทึกเมื่อ '+(data._saved?data._saved.substring(0,10):'-')+') และคำนวณผลใหม่แล้ว'
-        +(_lgS?'':'<br><span>ไฟล์รุ่นก่อนไม่ได้เก็บสถานะ L/G จึงไม่ตรวจ L/G ให้อัตโนมัติ (ค่า L/G Ratio และ NTU เท่าตอนบันทึก) · ถ้าเคยกดตรวจ L/G ก่อนบันทึก ค่าในช่อง L/G Ratio อาจเป็นค่าจาก Flow ไม่ใช่ค่าที่แจ้ง · กดตรวจ L/G อีกครั้งได้ในแท็บ L/G</span>'),'ok'); // [แก้ไข 25 พ.ย. 2569] #921
+        +(_lgS?'':'<br><span>ไฟล์รุ่นก่อนไม่ได้เก็บสถานะ L/G จึงไม่ตรวจ L/G ให้อัตโนมัติ (ค่า L/G Ratio และ NTU เท่าตอนบันทึก) · ถ้าเคยกดตรวจ L/G ก่อนบันทึก ค่าในช่อง L/G Ratio อาจเป็นค่าจาก Flow ไม่ใช่ค่าที่แจ้ง · กดตรวจ L/G อีกครั้งได้ในแท็บ L/G</span>')
+        +(_legF.length?'<br><span>ไฟล์รุ่นก่อนไม่มีช่อง ความสูงจากระดับน้ำทะเล · รอบพัดลมหลังติด VFD · COC เป้าหมาย จึงใช้ค่าเริ่มต้น (0 m · 90 % · อัตโนมัติจากเกณฑ์ COC)</span>'+((_lgS&&_lgS.auto==='1')?'<br><span>ค่า L/G Ratio ในไฟล์คิดจากมวลอากาศชื้น (รุ่นก่อน) — กดตรวจ L/G อีกครั้งเพื่อใช้ฐานมวลอากาศแห้ง</span>':''):''),'ok'); // [แก้ไข 25 พ.ย. 2569] #921
     }catch(err){
       alertBox('&#9940; โหลดไฟล์ไม่สำเร็จ: '+err.message,'err');
     }
@@ -2120,7 +2216,7 @@ var TE_HINTS={
 };
 function teInjectHints(){Object.keys(TE_HINTS).forEach(function(id){var e=G(id);if(!e||(e.nextElementSibling&&e.nextElementSibling.classList.contains('hint')&&e.nextElementSibling.classList.contains('te')))return;var d=document.createElement('div');d.className='hint te';d.textContent=TE_HINTS[id];e.insertAdjacentElement('afterend',d);});}
 /* [ระยะ 4 10 ก.ย. 2569] ป้ายชนิดค่า: ออกแบบ/วัดจริง/ตั้งค่า/คำนวณ — กันสับสนระหว่าง nameplate กับค่าที่วัดได้ */
-var FK_DESIGN=['ctType', 'fillType', 'numFan', 'fanPowerPerUnit', 'fanPowerRated', 'designCapRT', 'designCapUnit', 'fillArea', 'waterLoading', 'estRange', 'designTHot', 'designTCold', 'designTWB', 'lgRatio', 'pr_chws'], FK_MEAS=['tHot', 'tCold', 'tWB', 'tDB', 'qWater', 'qAir', 'qAirUnit', 'tWBout', 'fanPowerActual', 'pumpPower', 'condCirc', 'condMakeup', 'pH', 'hardness', 'pr_dAir', 'pr_chkW'], FK_SET=['projName', 'pr_n', 'pr_vsdLoss', 'pr_chM', 'pr_chPct', 'pr_dTe', 'pr_dTc', 'pr_chHrs', 'pr_ef', 'ctTag', 'auditor', 'testDate', 'rhoAir', 'opHours', 'elecPrice', 'waterPrice', 'critEffMin', 'critApproachWarn', 'critKwRT', 'critCocMin', 'critCocMax', 'critCondMax', 'critPhMin', 'critPhMax', 'critHardMax'], FK_CALC=[];
+var FK_DESIGN=['ctType', 'fillType', 'numFan', 'fanPowerPerUnit', 'fanPowerRated', 'designCapRT', 'designCapUnit', 'fillArea', 'waterLoading', 'estRange', 'designTHot', 'designTCold', 'designTWB', 'lgRatio', 'pr_chws'], FK_MEAS=['tHot', 'tCold', 'tWB', 'tDB', 'qWater', 'qAir', 'qAirUnit', 'tWBout', 'fanPowerActual', 'pumpPower', 'condCirc', 'condMakeup', 'pH', 'hardness', 'pr_dAir', 'pr_chkW'], FK_SET=['projName', 'pr_n', 'pr_vsdLoss', 'pr_chM', 'pr_chPct', 'pr_dTe', 'pr_dTc', 'pr_chHrs', 'pr_ef', 'ctTag', 'auditor', 'testDate', 'rhoAir', 'opHours', 'elecPrice', 'waterPrice', 'critEffMin', 'critApproachWarn', 'critKwRT', 'critCocMin', 'critCocMax', 'critCondMax', 'critPhMin', 'critPhMax', 'critHardMax', 'critCocTarget', 'vfdSpeedPct', 'altitude'], FK_CALC=[];
 var FK_TXT={design:'ออกแบบ',meas:'วัดจริง',set:'ตั้งค่า',calc:'คำนวณ'};
 function fieldKind(id){if(FK_CALC.indexOf(id)>=0)return'calc';if(FK_MEAS.indexOf(id)>=0)return'meas';if(FK_DESIGN.indexOf(id)>=0)return'design';if(FK_SET.indexOf(id)>=0)return'set';return null;}
 function labelOfField(e){var l=null;if(e.id)l=document.querySelector('label[for="'+e.id+'"]');if(l)return l;var s=e.previousElementSibling;while(s&&s.tagName!=='LABEL'&&s.tagName!=='INPUT'&&s.tagName!=='SELECT'&&s.tagName!=='TEXTAREA')s=s.previousElementSibling;if(s&&s.tagName==='LABEL')return s;var p=e.parentElement;for(var k=0;k<3&&p&&!l;k++){l=p.querySelector('label');if(!l)p=p.parentElement;}return l;}
@@ -2656,5 +2752,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 "📑 รายการคำนวณ — คาดการณ์ T_cold เมื่อปริมาณลมเปลี่ยน (Merkel + NTU = c·(L/G)^−n) (คลิกเปิดดู)":"📑 Calculation sheet — predicted T_cold when air flow changes (Merkel + NTU = c·(L/G)^−n) (click to open)"
 },[[/^(\s*)ลม ([+−-]?\d[\d,]*\.?\d*) %(\s*)$/,"$1air $2 %$3"],[/^(\s*)Range (\d[\d,]*\.?\d*) °C คงที่ · แบ่งครึ่งช่วง · ตรวจ NTU = (\d[\d,]*\.?\d*)(\s*)$/,"$1range $2 °C constant · bisection · check NTU = $3$4"],[/T_ควบแน่น/g,"T_cond"],[/T_ระเหย/g,"T_evap"],[/^(\s*)— (\s*)$/,"$1— $2"]]);</script>
 
+<script>/* [ชุด 33 F8] EN — Range ≤ 0 ในแท็บ Overview และ ECM */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
+ "— T_hot ต้องสูงกว่า T_cold · ประสิทธิภาพและภาระความร้อนไม่มีความหมาย จึงไม่แสดงค่าและไม่ตัดสิน · ตรวจค่าวัดอุณหภูมิน้ำ":"— T_hot must be above T_cold · efficiency and heat load are meaningless, so no value or verdict is shown · check the water temperature readings",
+ "— T_hot ต้องสูงกว่า T_cold · ยังประเมินมาตรการไม่ได้ · ตรวจค่าวัดอุณหภูมิน้ำ":"— T_hot must be above T_cold · measures cannot be assessed yet · check the water temperature readings"});</script>
+<script>/* [ชุด 33 F4 · 30 ธ.ค. 2569] คู่คำแปล EN ของข้อความใหม่ (ความสูง · มวลอากาศแห้ง · ค่าเทียบน้ำระเหย · NTU ค่าประมาณ/ใช้ไม่ได้ · COC เป้าหมาย · VFD) */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"ความสูงจากระดับน้ำทะเล (m)": "Altitude above sea level (m)", "ความสูงของที่ตั้งหอจากระดับน้ำทะเลปานกลาง ใช้คิดความดันบรรยากาศสำหรับเอนทาลปีของอากาศ (NTU และ L/G)": "Site elevation above mean sea level, used for the atmospheric pressure in the air enthalpy (NTU and L/G)", "แผนที่หรือ GPS ของโรงงาน — เว้นว่างหรือ 0 = ระดับน้ำทะเล (101.325 kPa)": "Site map or GPS — blank or 0 = sea level (101.325 kPa)", "COC เป้าหมาย": "Target COC", "อัตโนมัติจากเกณฑ์ COC": "Auto from the COC limits", "เว้นว่าง = max(COC ต่ำสุด + 1, COC สูงสุด − 1) · ใช้ทั้งแท็บ Water Balance และ ECM": "Blank = max(COC min + 1, COC max − 1) · used in both the Water Balance and ECM tabs", "รอบพัดลมหลังติด VFD (% ของรอบเดิม)": "Fan speed after VFD (% of present speed)", "ผลประหยัด = 1 − (รอบ/100)³ ÷ 0.97 · 0.97 = ประสิทธิภาพ VFD (ค่าแนวทางของเครื่องมือ)": "Saving = 1 − (speed/100)³ ÷ 0.97 · 0.97 = VFD efficiency (tool guideline value)", "ต้องอยู่ในช่วง −500 ถึง 5,000 m (เว้นว่าง = 0 m)": "must be within −500 to 5,000 m (blank = 0 m)", "ต้องมากกว่า 0 และไม่เกิน 100": "must be above 0 and not more than 100", "⚠ ใช้ไม่ได้: Range ≤ 0": "⚠ Invalid: Range ≤ 0", "⚠ ค่าประมาณ: h_air,out ถูกจำกัด": "⚠ Approximate: h_air,out is limited", "— T_hot ต้องสูงกว่า T_cold · ประสิทธิภาพ ความสามารถทำความเย็น kW/RT NTU และ L/G สูงสุดทางทฤษฎีไม่มีความหมาย จึงไม่แสดงค่าและไม่ตัดสิน · ตรวจค่าวัดอุณหภูมิน้ำ": "— T_hot must be above T_cold · efficiency, cooling capacity, kW/RT, NTU and the theoretical maximum L/G are meaningless, so no value or verdict is shown · check the water temperature readings", "— T_hot ต้องสูงกว่า T_cold · NTU และ L/G สูงสุดทางทฤษฎีไม่มีนิยาม จึงไม่แสดงค่า · ตรวจค่าวัดอุณหภูมิน้ำ": "— T_hot must be above T_cold · NTU and the theoretical maximum L/G are undefined, so no value is shown · check the water temperature readings", "NTU ที่แสดงเป็นค่าประมาณ — h_air,out จากสมดุลพลังงาน": "The NTU shown is an approximation — h_air,out from the energy balance", "ถูกจำกัดเป็น": "is limited to", "ไม่เกิน 0.97·h_sat(T_hot)": "not above 0.97·h_sat(T_hot)", "ไม่ต่ำกว่า h_air,in + 3 kJ/kg": "not below h_air,in + 3 kJ/kg", "วิธีของการ์ด": "card method", "⚠ ค่าประมาณ (h_air,out ถูกจำกัด)": "⚠ approximate (h_air,out is limited)", "ความดันบรรยากาศที่ใช้คิดเอนทาลปีอากาศ": "Atmospheric pressure used for air enthalpy", "ความสูง": "altitude", "อากาศแห้ง ·": "dry air ·", "อากาศแห้ง": "dry air", "มวลอากาศชื้น = Q_air × ρ_air": "Moist air mass = Q_air × ρ_air", "อัตราส่วนความชื้นของอากาศออก W_out": "Outlet air humidity ratio W_out", "อากาศออกอิ่มตัวที่ T_wb,out": "outlet air saturated at T_wb,out", "อากาศออกอิ่มตัว จากสมดุลพลังงาน": "saturated outlet air from the energy balance", "(จำกัดที่ T_hot)": "(limited to T_hot)", "W_out = W_sat(T อากาศออก)": "W_out = W_sat(outlet air T)", "ṁ_air = Q_air (กรอกเป็นมวลอากาศแห้ง)": "ṁ_air = Q_air (entered as dry air mass)", "ṁ_air (อากาศแห้ง) = Q_air × ρ_air ÷ (1 + W_out)": "ṁ_air (dry air) = Q_air × ρ_air ÷ (1 + W_out)", "ṁ_air (อากาศแห้ง) = Q_air/3600 × ρ_air ÷ (1 + W_out)": "ṁ_air (dry air) = Q_air/3600 × ρ_air ÷ (1 + W_out)", "ถือเป็นมวลอากาศแห้ง": "taken as dry air mass", "น้ำระเหย (Evaporation) คิดด้วยสูตรเชิงประสบการณ์ 0.00085 × 1.8 × Range × Q (Perry ตามที่การ์ดอ้าง) ไม่ขึ้นกับสภาพอากาศ": "Evaporation uses the empirical formula 0.00085 × 1.8 × Range × Q (Perry, as cited by the card), which does not depend on the air condition", "กรอก T_wb,out เพื่อเทียบกับค่าจากสมดุลความชื้นของอากาศ": "enter T_wb,out to compare with the value from the air moisture balance", "กรอก T_db และ T_wb เพื่อเทียบกับค่าจากสมดุลความชื้นของอากาศ": "enter T_db and T_wb to compare with the value from the air moisture balance", "เทียบกับสมดุลความชื้นของอากาศไม่ได้ — ตรวจ T_wb,out · T_db · T_wb": "cannot compare with the air moisture balance — check T_wb,out · T_db · T_wb", "ค่าเทียบจากสมดุลพลังงานและความชื้นของอากาศ (อากาศออกอิ่มตัวที่ T_wb,out):": "Comparison value from the air energy and moisture balance (outlet air saturated at T_wb,out):", "สูตรเชิงประสบการณ์ต่าง": "empirical formula differs by", "อัตโนมัติจากเกณฑ์ COC: max(ต่ำสุด + 1, สูงสุด − 1) · วิธีของการ์ด": "auto from the COC limits: max(min + 1, max − 1) · card method", "ค่าที่กรอกในช่อง COC เป้าหมาย": "value entered in the Target COC field", "ใช้ค่าเดียวกันในแท็บ Field Audit & ECM (แก้ได้ในกล่องเกณฑ์การประเมิน)": "the same value is used in the Field Audit & ECM tab (edit it in the assessment criteria box)", "COC เป้าหมายต้องมากกว่า 1 — ไม่คิดผลประหยัด ตรวจช่อง COC เป้าหมายและเกณฑ์ COC ในแท็บ Field Audit": "The target COC must be above 1 — no saving is calculated; check the Target COC field and the COC limits in the Field Audit tab", "ล้าง = ครึ่งหนึ่งของส่วนที่ต่ำกว่าเกณฑ์ · เปลี่ยน = ถึงเกณฑ์": "clean = half of the shortfall against the limit · replace = up to the limit", "กฎ Affinity (P ∝ N³) · รอบหลังปรับ": "Affinity law (P ∝ N³) · speed after the change", "ของรอบเดิม": "of the present speed", "ผลประหยัด = 1 − (N/100)³ ÷ η_VFD": "Saving = 1 − (N/100)³ ÷ η_VFD", "ไม่มีผลประหยัดที่รอบนี้ — ความสูญเสียใน VFD มากกว่ากำลังที่ลดได้": "No saving at this speed — the VFD loss exceeds the power reduction", "ประเมินผลประหยัดไม่ได้ — COC เป้าหมายต้องมากกว่า 1": "The saving cannot be assessed — the target COC must be above 1", "ไม่สูงกว่า COC ปัจจุบัน — ไม่มีผลประหยัด ตรวจช่อง COC เป้าหมาย": "is not above the current COC — no saving; check the Target COC field", "ไฟล์รุ่นก่อนไม่มีช่อง ความสูงจากระดับน้ำทะเล · รอบพัดลมหลังติด VFD · COC เป้าหมาย จึงใช้ค่าเริ่มต้น (0 m · 90 % · อัตโนมัติจากเกณฑ์ COC)": "This older file has no Altitude · Fan speed after VFD · Target COC fields, so the defaults are used (0 m · 90 % · auto from the COC limits)", "ค่า L/G Ratio ในไฟล์คิดจากมวลอากาศชื้น (รุ่นก่อน) — กดตรวจ L/G อีกครั้งเพื่อใช้ฐานมวลอากาศแห้ง": "The L/G ratio in the file was based on moist air mass (older version) — press the L/G check again to use the dry-air basis"},[[/ ⚠ ใช้ไม่ได้ \(Range ≤ 0\)/," ⚠ invalid (Range ≤ 0)"],[/· สมดุลพลังงาน อากาศออกอิ่มตัว/,"· energy balance, saturated outlet air"],[/^(\s*)ถ้าตัวเลขนั้นมาจาก Q_water\[m³\/h\] ÷ Q_air\[m³\/s\] → L\/G เชิงมวลจริง ≈ ค่านั้น × 1000×\(1\+W_out\)\/\(3600×ρ\) = × (-?\d[\d,]*\.?\d*) → (-?\d[\d,]*\.?\d*) kg\/kg(\s*)$/,"$1If that number came from Q_water[m³/h] ÷ Q_air[m³/s] → true mass-basis L/G ≈ that value × 1000×(1+W_out)/(3600×ρ) = × $2 → $3 kg/kg$4"],[/^(\s*)เพิ่ม COC (-?\d[\d,]*\.?\d*) → (-?\d[\d,]*\.?\d*) \(COC เป้าหมาย\): ประหยัดน้ำ Makeup ~(-?\d[\d,]*\.?\d*)% = (-?\d[\d,]*\.?\d*) m³\/ปี( =)?(\s*)$/,"$1Raise COC $2 → $3 (target COC): makeup-water saving ~$4% = $5 m³/yr$6$7"],[/ใช้ไม่ได้ \(Range ≤ 0\)/,"invalid (Range ≤ 0)"],[/\(ค่าประมาณ: h_air,out ถูกจำกัด\)/,"(approximate: h_air,out is limited)"]]);</script>
+<script>/* [ชุด 33 F15 · 31 ธ.ค. 2569] EN — Range ≤ 0 ในแท็บ Performance และรายงานข้อความ (หลายตำแหน่งในข้อความเดียว) */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({},[[/ใช้ไม่ได้ \(Range ≤ 0\)/g,"invalid (Range ≤ 0)"]]);</script>
 </body>
 </html>

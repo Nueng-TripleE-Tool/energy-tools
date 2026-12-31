@@ -22,7 +22,7 @@ function block(ev){var t=ev.target;if(t&&t.closest&&t.closest('#teL0bar'))return
 function arm(){banner();kill();setInterval(function(){banner();kill();},1500);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',arm);else arm();
 })();</script>
-<script src="../lib/te-core.js?v=20261208f"></script>
+<script src="../lib/te-core.js?v=20261231f"></script>
 <script>
 /* [ระยะ 4 10 ก.ย. 2569] TE_JSON — บันทึก/โหลดทุกช่องกรอก (input/select/textarea ที่มี id) + state เพิ่มเติม */
 var TE_JSON=(function(){
@@ -31,7 +31,7 @@ var TE_JSON=(function(){
   function apply(o,after){applyOnce(o);try{if(after)after();}catch(e){}applyOnce(o);try{if(after)after();}catch(e){}} // late-fix pass: ช่องที่ถูกสร้างระหว่างคำนวณ
   function save(name,extra){var d={meta:{tool:name||document.title,exportedAt:new Date().toISOString(),schema:1},inputs:collect(),extra:extra||null};
     var b=new Blob([JSON.stringify(d,null,1)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=(name||'tool')+'_'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},2000);}
-  function load(file,after,onExtra){if(!file)return;var r=new FileReader();r.onload=function(){try{var d=JSON.parse(r.result);if(onExtra&&d.extra)onExtra(d.extra);apply(d.inputs||d,after);}catch(e){alert('ไฟล์ JSON ไม่ถูกต้อง: '+e.message);}};r.readAsText(file);}
+function load(file,after,onExtra){if(!file)return;var r=new FileReader();r.onload=function(){try{var d=JSON.parse(r.result);try{if(window.teOldFile)window.teOldFile(d.inputs||d);}catch(e){}if(onExtra&&d.extra)onExtra(d.extra);apply(d.inputs||d,after);}catch(e){alert('ไฟล์ JSON ไม่ถูกต้อง: '+e.message);}};r.readAsText(file);}
   return{collect:collect,apply:apply,save:save,load:load};
 })();
 </script>
@@ -258,7 +258,7 @@ hr{border:none;border-top:1px solid var(--border);margin:12px 0;}
     <label>หมายเลขเครื่อง / Tag</label>
     <input type="text" id="machineTag" value="CAS-01"><div class="hint">รหัสเครื่อง/Tag ตามผังโรงงาน เช่น CAS-01, AC-02</div>
     <label>ผู้ตรวจสอบ</label>
-    <input type="text" id="auditorName" value="อ.หนึ่ง กลับทวี"><div class="hint">ชื่อผู้ตรวจวัด — ปรากฏในรายงาน</div>
+    <input type="text" id="auditorName" value="" placeholder="ชื่อผู้ตรวจวัด"><div class="hint">ชื่อผู้ตรวจวัด — ปรากฏในรายงาน</div>
     <label>วันที่ทดสอบ</label>
     <input type="text" id="testDate"><div class="hint">วันที่ตรวจวัด (วว/ดด/ปปปป) — เติมอัตโนมัติเป็นวันนี้</div>
   </div>
@@ -774,6 +774,7 @@ hr{border:none;border-top:1px solid var(--border);margin:12px 0;}
       <div>
         <label>Leak Rate ประมาณ (%) <span style="color:var(--green);font-size:10px">⚡ Auto จาก Leak Test</span></label>
         <input type="number" id="a_leak" value="" placeholder="จาก Pressure Drop Rate Test" oninput="runAudit()"><div class="hint">อัตรารั่ว % ของ FAD · เติมอัตโนมัติจาก pressure-drop test</div>
+        <label style="display:flex;align-items:center;gap:6px;margin-top:8px"><input type="checkbox" id="a_trimOff" style="width:auto;margin:0" onchange="document.getElementById('a_trimOffNote').hidden=true;runAudit()"><span>อากาศที่ลดได้ทำให้ปิดเครื่องอัดได้จริง</span></label><div class="hint">ไม่ติ๊ก (ค่าเริ่มต้น): เครื่องแบบ Load/Unload ยังเดินอยู่ มาตรการซ่อมรั่วคิดที่ kW_FL − kW_NL · ติ๊ก: คิดที่ kW_FL ใช้เมื่อลมที่ลดได้มากพอให้หยุดเครื่องได้ทั้งเครื่อง</div><div class="warn-box" id="a_trimOffNote" style="margin:4px 0" hidden>⚠️ <span>ไฟล์นี้บันทึกก่อนมีตัวเลือกนี้ จึงใช้ค่าเริ่มต้น (ไม่ติ๊ก)</span></div><!-- [ชุด 33 F3] -->
         <label>อุณหภูมิ Aftercooler Outlet (°C)</label>
         <input type="number" id="a_Tac" value="" placeholder="ควร &lt; 40°C" oninput="runAudit()"><div class="hint">อุณหภูมิอากาศออกจาก aftercooler °C · thermo/IR · ควร <40 °C (T_amb + 10 °C)</div>
       </div>
@@ -862,6 +863,8 @@ hr{border:none;border-top:1px solid var(--border);margin:12px 0;}
       <div style="text-align:center;padding:6px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text3)"><b>⏳ Deprioritize</b><div style="font-size:9px;margin-top:2px">Impact ต่ำ + Effort สูง</div></div>
     </div>
     <div id="ecm-list"></div>
+    <div class="warn-box" id="ecm-note7" style="margin-top:10px">⚠️ <span>ผลประหยัดของแต่ละมาตรการคิดจากฐานเดียวกัน ยังไม่หักผลซ้อน จึงไม่ควรนำมาบวกกัน</span></div>
+    <div class="hint" id="ecm-note8" style="margin-top:6px">ค่าแนวทางของเครื่องมือ (ไม่มีเลขข้ออ้างอิง): VSD ประหยัด 15 % ของ kW_FL × 0.6 ของเวลา · ปรับ Sequencing kW_NL × 0.3 × 0.3 · ลด T_intake × 0.6 ของเวลา · Heat Recovery 0.7 × 0.5 · ซ่อมรั่วได้ 70 % · เงินลงทุนของทุกมาตรการ</div><!-- [ชุด 33 F3] -->
     <div class="btn-row" style="margin-top:10px">
       <button class="btn" onclick="window.print()">🖨 Print Report</button>
     </div>
@@ -1440,7 +1443,7 @@ function calcSeq() {
     <div class="kpi-grid">
       <div class="kpi blue"><div class="kpi-lbl">Total Power (หลังลดรั่ว)</div><div class="kpi-val" style="color:var(--blue)">${sim.totalKW.toFixed(1)}</div><div class="kpi-unit">kW</div></div>
       <div class="kpi amber"><div class="kpi-lbl">ค่าไฟ/ปี (หลังลดรั่ว)</div><div class="kpi-val" style="color:var(--amber);font-size:22px">${(cost/1000).toFixed(0)}</div><div class="kpi-unit">พัน บาท/ปี</div></div>
-      <div class="kpi teal"><div class="kpi-lbl">SEC ระบบ</div><div class="kpi-val" style="color:var(--teal)">${spc_sys.toFixed(2)}</div><div class="kpi-unit">kW/(m³/min)</div></div>
+      <div class="kpi teal"><div class="kpi-lbl">SEC ระบบ</div><div class="kpi-val" style="color:var(--teal)">${(refOk?secAr:spc_sys).toFixed(2)}</div><div class="kpi-unit">${refOk ? `<span>kW/(m³/min) อ้างอิง</span> · <span>ตามสภาวะช่องดูด</span> ${spc_sys.toFixed(2)}` : `<span>kW/(m³/min) ตามสภาวะที่กรอก (สภาวะช่องดูดไม่ครบ จึงไม่ได้เทียบสภาวะอ้างอิง)</span>`}</div></div>
     </div>
     <div class="tbl-wrap" style="margin-top:8px">
       <table class="tbl"><thead><tr><th>Compressor</th><th>Type</th><th>Status</th><th>Power</th><th>% of FL</th></tr></thead>
@@ -1449,8 +1452,8 @@ function calcSeq() {
       Demand=${demand} m³/min · Leak=${leakPct}% · Effective=${effectiveDemand.toFixed(1)} m³/min
     </div>
     <!-- [แก้ไข 3 ต.ค. 2569 audit] แสดงกรณีปัจจุบัน (demand รวมรั่ว) เทียบกรณีหลังลดรั่ว -->
-    <div class="info-box" style="margin-top:6px;font-size:12px">กรณีปัจจุบัน (demand ${demand} m³/min รวมรั่ว): <b>${simNow.totalKW.toFixed(1)} kW</b> · SEC <b>${isFinite(spcNow)?spcNow.toFixed(2):'—'}</b> kW/(m³/min) · ค่าไฟ <b>${Math.round(simNow.totalKW*hours*rate/1000).toLocaleString()}</b> พัน บาท/ปี<br>
-    ลดรั่ว ${leakPct}% → ลดลง <b>${(simNow.totalKW-sim.totalKW).toFixed(1)} kW</b> ≈ <b>${Math.round((simNow.totalKW-sim.totalKW)*hours*rate/1000).toLocaleString()}</b> พัน บาท/ปี (${hours.toLocaleString()} h × ${rate} บาท/kWh)</div>
+    <div class="info-box" style="margin-top:6px;font-size:12px">กรณีปัจจุบัน (demand ${demand} m³/min รวมรั่ว): <b>${simNow.totalKW.toFixed(1)} kW</b> · SEC <b>${isFinite(spcNow)?(refOk?secBr:spcNow).toFixed(2):'—'}</b> kW/(m³/min) <span>${refOk?'อ้างอิง':'ตามที่กรอก'}</span> · ค่าไฟ <b>${Math.round(simNow.totalKW*hours*rate/1000).toLocaleString()}</b> พัน บาท/ปี<br>
+    ลดรั่ว ${leakPct}% → ลดลง <b>${(simNow.totalKW-sim.totalKW).toFixed(1)} kW</b> ≈ <b>${Math.round((simNow.totalKW-sim.totalKW)*hours*rate/1000).toLocaleString()}</b> พัน บาท/ปี (${hours.toLocaleString()} h × ${rate} บาท/kWh)<br><span style="color:var(--text3)">เครื่อง VSD ขณะภาระบางส่วนคิดกำลังไม่มีโหลด 0.3 เท่าของ kW No Load (ค่าแนวทางของเครื่องมือ)</span></div>
     ${demand > capTot ? `<div class="warn-box" style="margin-top:6px">⚠️ Demand ${demand} m³/min เกินกำลังผลิตรวม ${capTot.toFixed(1)} m³/min — ผลจำลองไม่ครอบคลุมส่วนเกิน ตรวจสอบค่า demand/FAD</div>` : ''}
     <div class="g2 ca-seqg" style="margin-top:14px;gap:12px">
       <div class="canvas-wrap">
@@ -1614,7 +1617,8 @@ function calcPipeDrop() {
 
   const dP_Pa = f * (L_total/D) * (rho_line * V_ms*V_ms / 2);
   const dP_bar = dP_Pa / 1e5;
-  const dP_pct = dP_bar / P_abs * 100;
+  /* [แก้ไข 30 ธ.ค. 2569 · v1.3 · ใบ F3 ชุด 33] ร้อยละคิดจากความดันเกจ ฐานเดียวกับ Pressure Map (เดิมหารความดันสัมบูรณ์) · P_line = 0 bar g คิดร้อยละไม่ได้ ไม่ตัดสินสถานะ */
+  const pctOk = Pline_g > 0, dP_pct = pctOk ? dP_bar / Pline_g * 100 : NaN;
 
   const regime = Re < 2300 ? 'Laminar' : Re < 4000 ? 'Transition' : 'Turbulent';
   const dpSt = dP_pct < 3 ? 'good' : dP_pct < 6 ? 'warn' : 'bad';
@@ -1622,11 +1626,11 @@ function calcPipeDrop() {
   document.getElementById('pipe-result').style.display='block';
   document.getElementById('pipe-result').innerHTML=`
     <div class="kpi-grid">
-      <div class="kpi ${dpSt==='good'?'green':dpSt==='warn'?'amber':'red'}">
+      <div class="kpi ${dpSt==='good'?'green':dpSt==='warn'?'amber':dpSt==='na'?'teal':'red'}">
         <div class="kpi-lbl">ΔP Total</div>
-        <div class="kpi-val" style="color:var(${dpSt==='good'?'--green':dpSt==='warn'?'--amber':'--red'})">${(dP_Pa/1000).toFixed(2)}</div>
+        <div class="kpi-val" style="color:var(${dpSt==='good'?'--green':dpSt==='warn'?'--amber':dpSt==='na'?'--teal':'--red'})">${(dP_Pa/1000).toFixed(2)}</div>
         <div class="kpi-unit">kPa / ${dP_bar.toFixed(4)} bar</div>
-        <div style="margin-top:4px"><span class="badge badge-${dpSt}">${dP_pct.toFixed(2)}% of line pressure</span></div>
+        <div style="margin-top:4px"><span class="badge badge-${dpSt}">${pctOk ? dP_pct.toFixed(2) + '% of line pressure (bar g)' : '—'}</span></div>
       </div>
       <div class="kpi blue"><div class="kpi-lbl">Velocity</div><div class="kpi-val" style="color:var(--blue)">${V_ms.toFixed(1)}</div><div class="kpi-unit">m/s</div><div style="margin-top:4px"><span class="badge badge-${V_ms<6?'good':V_ms<9?'warn':'bad'}">${V_ms<6?'OK':V_ms<9?'เร็ว':'เร็วเกิน'}</span></div></div>
       <div class="kpi teal"><div class="kpi-lbl">Reynolds No.</div><div class="kpi-val" style="color:var(--teal);font-size:20px">${Math.round(Re).toLocaleString()}</div><div class="kpi-unit">${regime}</div></div>
@@ -1635,7 +1639,7 @@ function calcPipeDrop() {
     <div style="font-size:11px;color:var(--text2);font-family:var(--mono);background:var(--bg4);border:1px solid var(--border);border-radius:7px;padding:10px;line-height:2;margin-top:8px">
       ρ_line=${rho_line.toFixed(3)} kg/m³ · μ=${(mu*1e6).toFixed(2)} μPa·s · L_total=${L_total}m · ε/D=${(eps/D).toFixed(6)}<br>
       Q = ${Q_min} Nm³/min × 1.293 ÷ ρ_line = <b>${(Q_act_m3s*60).toFixed(3)}</b> m³/min <span>ที่ความดันและอุณหภูมิในท่อ</span> (${P_abs.toFixed(3)} bar a · ${T} °C) · = ${(Q_min / toNm3(1, 1.01325, 20, 65)).toFixed(3)} <span>m³/min (อ้างอิง)</span><br>
-      ${dpSt==='bad'?'❌ ΔP > 6% — ต้องขยายขนาดท่อหรือลด Fitting':dpSt==='warn'?'⚠️ ΔP 3–6% — ควรตรวจสอบ Fitting':'✅ ΔP < 3% — อยู่ในเกณฑ์ดี'}<br><span style="color:var(--text3)">เกณฑ์สถานะ (ความเร็ว 6 / 9 m/s · ΔP 3 / 6 %) เป็นค่าแนวทางของเครื่องมือ</span>
+      ${dpSt==='na'?'<span>P_line = 0 bar g จึงคิดร้อยละและสถานะไม่ได้</span>':dpSt==='bad'?'❌ ΔP > 6% — ต้องขยายขนาดท่อหรือลด Fitting':dpSt==='warn'?'⚠️ ΔP 3–6% — ควรตรวจสอบ Fitting':'✅ ΔP < 3% — อยู่ในเกณฑ์ดี'}<br><span>ร้อยละความดันตกคิดจากความดันเกจ ฐานเดียวกับ Pressure Map</span><br><span style="color:var(--text3)">เกณฑ์สถานะ (ความเร็ว 6 / 9 m/s · ΔP 3 / 6 %) เป็นค่าแนวทางของเครื่องมือ</span>
     </div>`;
 }
 
@@ -2133,7 +2137,11 @@ function calcDPLeak() {
      Q_ref = V × (ΔP/t) × 293.15 ÷ [(T_line + 273.15) × p_อากาศแห้ง,อ้างอิง] · p_อากาศแห้ง,อ้างอิง = 1.01325 − 0.65 × p_ws(20 °C) ≈ 0.998 bar
      สมมุติความดันที่ลดเป็นของอากาศแห้ง · เดิม = V × (ΔP/t) ÷ P_atm (ปริมาตรที่ความดันบรรยากาศและอุณหภูมิในท่อ) สูงเกิน 3.5 % ที่ 35 °C · ชื่อตัวแปร Q_leak_free คงไว้ (ฐาน = m³/min อ้างอิง) */
   const pDryRef = 1.01325 - 0.65 * getPsat(20);         // bar
-  const Q_leak_free = V_sys * dP_rate * 293.15 / ((T_line + 273.15) * pDryRef); // m³/min (อ้างอิง)
+  /* [แก้ไข 30 ธ.ค. 2569 · v1.3 · ใบ F3 ชุด 33] ตัวคูณ 1.25 ของ CAC Fact Sheet #7 (เทียบการรั่วที่ความดันใช้งาน) ใช้กับการทดสอบที่ปล่อยให้ความดันลดถึงราวครึ่งหนึ่งของความดันใช้งาน
+     → คูณเมื่อ P₂ ≤ 0.6 × P₁ (วิธีของการ์ดสำหรับคำว่า "ราวครึ่งหนึ่ง") · ลดน้อยกว่านั้นไม่คูณ: ความดันเฉลี่ยระหว่างทดสอบใกล้ P₁ อยู่แล้ว (7.0 → 6.4 bar g ต่างราว 4 %) */
+  const cacHalf = P2_g <= 0.6 * P1_g, kCAC = cacHalf ? 1.25 : 1;
+  const Q_leak_base = V_sys * dP_rate * 293.15 / ((T_line + 273.15) * pDryRef); // m³/min (อ้างอิง) ก่อนตัวคูณ
+  const Q_leak_free = Q_leak_base * kCAC; // m³/min (อ้างอิง)
 
   const leak_pct  = FAD > 0 ? Q_leak_free / FAD * 100 : 0;
   const kW_lost   = Q_leak_free * SPC;
@@ -2175,14 +2183,15 @@ function calcDPLeak() {
       <b style="color:var(--blue)">การคำนวณ (วิธี Pressure Decay):</b><br>
       ΔP = P₁ − P₂ = ${P1_g} − ${P2_g} = <b>${dP.toFixed(2)} bar</b><br>
       dP/dt = ${dP.toFixed(2)}/${t_min} = <b>${dP_rate.toFixed(4)} bar/min</b><br>
-      Q_leak = V × (dP/dt) × 293.15 ÷ [(T + 273.15) × p_dry,ref] = ${V_sys} × ${dP_rate.toFixed(4)} × 293.15 ÷ (${(T_line+273.15).toFixed(2)} × ${pDryRef.toFixed(4)}) = <b>${Q_leak_free.toFixed(4)} m³/min (อ้างอิง)</b><br>
+      Q_leak = V × (dP/dt) × 293.15 ÷ [(T + 273.15) × p_dry,ref] = ${V_sys} × ${dP_rate.toFixed(4)} × 293.15 ÷ (${(T_line+273.15).toFixed(2)} × ${pDryRef.toFixed(4)})${cacHalf ? ' × 1.25' : ''} = <b>${Q_leak_free.toFixed(4)} m³/min (อ้างอิง)</b><br>
       Leak % = ${Q_leak_free.toFixed(4)} / ${FAD} × 100 = <b>${leak_pct.toFixed(1)}%</b>
     </div>
-    <div class="hint" style="margin-top:6px">อ้างอิง: Compressed Air Challenge / U.S. DOE, Improving Compressed Air System Performance — Fact Sheet #7 Compressed Air System Leaks (Rev. 1, พ.ค. 2026) หน้า F7-2 วิธี pressure decay (ปริมาตรระบบ × ความดันที่ลด ÷ ความดันบรรยากาศ ÷ เวลา) · แปลงเป็นปริมาตรที่สภาวะอ้างอิงด้วยกฎแก๊สอุดมคติ (อุณหภูมิอากาศในระบบ · ความดันอากาศแห้ง) ฐานเดียวกันทั้ง Compressed Air System และ Flow Converter · CAC คูณ 1.25 เพื่อเทียบที่ความดันใช้งานเมื่อปล่อยให้ความดันลดถึงราวครึ่งหนึ่ง — เครื่องมือไม่คูณ ผลจึงอยู่ด้านต่ำ</div><!-- [แก้ไข 18 พ.ย. 2569] #334 ฐานเดียวกับ Flow Converter -->
+    <div class="hint" style="margin-top:6px">อ้างอิง: Compressed Air Challenge / U.S. DOE, Improving Compressed Air System Performance — Fact Sheet #7 Compressed Air System Leaks (Rev. 1, พ.ค. 2026) หน้า F7-2 วิธี pressure decay (ปริมาตรระบบ × ความดันที่ลด ÷ ความดันบรรยากาศ ÷ เวลา) · แปลงเป็นปริมาตรที่สภาวะอ้างอิงด้วยกฎแก๊สอุดมคติ (อุณหภูมิอากาศในระบบ · ความดันอากาศแห้ง) ฐานเดียวกันทั้ง Compressed Air System และ Flow Converter</div><div class="hint" style="margin-top:4px"><span>${cacHalf ? 'คูณ 1.25 ตาม CAC Fact Sheet #7 เพื่อเทียบการรั่วที่ความดันใช้งาน: การทดสอบนี้ปล่อยให้ความดันลดถึงราวครึ่งหนึ่งของ P₁ (P₂ ≤ 0.6 × P₁)' : 'ไม่คูณ 1.25: ตัวคูณของ CAC Fact Sheet #7 ใช้กับการทดสอบที่ปล่อยให้ความดันลดถึงราวครึ่งหนึ่งของความดันใช้งาน (เครื่องมือใช้ P₂ ≤ 0.6 × P₁) การทดสอบนี้ความดันลดน้อยกว่านั้น ผลจึงเป็นอัตรารั่วเฉลี่ยระหว่างทดสอบ'}</span></div><!-- [แก้ไข 18 พ.ย. 2569] #334 ฐานเดียวกับ Flow Converter -->
     ${leak_pct >= 10 ? `<div class="warn-box" style="margin-top:8px">
       🔍 <b>แนะนำ Leak Survey:</b> ใช้ Ultrasonic Leak Detector<br>
       จุดที่ต้องตรวจ: Fitting, Union, Valve Stem, Quick-Coupler, Auto Drain, Filter Bowl<br>
-      Payback ซ่อม 70% ของจุดรั่ว ≈ <b>${isFinite(cost_save) ? (cost_save/1000).toFixed(1) : '—'} พัน บาท/ปี</b>
+      Payback ซ่อม 70% ของจุดรั่ว ≈ <b>${isFinite(cost_save) ? (cost_save/1000).toFixed(1) : '—'} พัน บาท/ปี</b><br>
+      ${adDP.trimOff ? `<span>ปิดเครื่องได้จริง: คิดที่ kW_FL</span><span> = ${adDP.kwFL} kW</span>` : `<span>เครื่องยังเดินอยู่: คิดที่กำลังส่วนเพิ่ม kW_FL − kW_NL</span><span> = ${adDP.kwFL} − ${adDP.kwNL} = ${kwIncDP} kW</span>`}<span> · </span><span>ค่า kW และตัวเลือกจากแท็บ Field Audit วิธีเดียวกับมาตรการซ่อมรอยรั่ว</span>
     </div>` : ''}`;
 
   // ✨ Auto-fill Audit Tab leak field
@@ -2335,8 +2344,11 @@ const ECM_LIBRARY = [
     id:'fix_leaks', title:'ซ่อมรอยรั่ว Leak Rate &gt;5%',
     icon:'🔧', effort:'low',
     condition: d => d.leak > 5,
-    kwh: d => d.kwFL * (d.leak/100) * 0.7 * d.hours, // [แก้ไข 3 ต.ค. 2569 audit] ชั่วโมงจริง
-    saving: d => d.kwFL * (d.leak/100) * 0.7 * d.hours * d.rate / 1000,
+    /* [แก้ไข 30 ธ.ค. 2569 · v1.3 · ใบ F3 ชุด 33] เครื่องแบบ Load/Unload ที่ยังเดินอยู่: อากาศที่ลดได้ลดกำลังเพียง kW_FL − kW_NL (กำลังส่วนเพิ่ม)
+       ติ๊ก "ปิดเครื่องได้จริง" (a_trimOff) = คิดที่ kW_FL แบบเดิม · เดิมคิดที่ kW_FL เสมอ */
+    kwInc: d => d.trimOff ? d.kwFL : Math.max(0, d.kwFL - d.kwNL),
+    kwh: d => (d.trimOff ? d.kwFL : Math.max(0, d.kwFL - d.kwNL)) * (d.leak/100) * 0.7 * d.hours,
+    saving: d => (d.trimOff ? d.kwFL : Math.max(0, d.kwFL - d.kwNL)) * (d.leak/100) * 0.7 * d.hours * d.rate / 1000,
     cost_kthb: 30, payback: 0.5,
     detail: 'Leak Rate ที่วัดได้ = ' + '—' + '% · เป้าหมาย &lt;5% · ซ่อม 70% ของจุดรั่วก่อน'
   },
@@ -2407,7 +2419,8 @@ function caAuditData(){
     loadSrc: (function(){ const v=num('a_loadPct'); return v===null ? 'default' : (v>=1 && v<=100) ? 'user' : 'bad'; })(),
     loadFrac: (function(){ const v=num('a_loadPct'); return v===null ? 0.5 : (v>=1 && v<=100) ? v/100 : NaN; })(),
     hrPrice: dv(num('a_hr_price'),0.55), hrEta: hrEta,
-    etaM: (function(){ const v=num('eta_motor'); return (v>0&&v<=1)?v:0.93; })()
+    etaM: (function(){ const v=num('eta_motor'); return (v>0&&v<=1)?v:0.93; })(),
+    trimOff: !!((document.getElementById('a_trimOff')||{}).checked)   /* [ชุด 33 F3] */
   };
   o.rp = caRP(o); // [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A1] ผลการ์ดลดความดันตามอัตราส่วนความดัน (ว่าง = on:false → มาตรการลด Set Pressure คิดแบบเดิม)
   return o;
@@ -2549,7 +2562,7 @@ function runAudit() {
 
   // Alerts
   let alerts = '';
-  if (data.spc && data.spc > 7.5) alerts += `<div style="background:var(--red-lt);border:1px solid #f5a0a0;border-radius:6px;padding:9px 12px;margin-bottom:7px;font-size:12px;color:var(--red)">❌ <b>SEC สูงมาก (${data.spc.toFixed(2)} kW/(m³/min))</b> — ตรวจ Air Filter, Airend, Inlet Temp, Pressure Set Point</div>`;
+  if (data.spc && data.spc > SBa[2]) alerts += /* [ชุด 33 F3] เดิม 7.5 ตายตัว → เพดานระดับ Acceptable ที่ปรับตามความดันจ่าย (caSecBand) */ `<div style="background:var(--red-lt);border:1px solid #f5a0a0;border-radius:6px;padding:9px 12px;margin-bottom:7px;font-size:12px;color:var(--red)">❌ <b>SEC สูงมาก (${data.spc.toFixed(2)} kW/(m³/min))</b> — ตรวจ Air Filter, Airend, Inlet Temp, Pressure Set Point</div>`;
   if (data.Tac !== null && data.Tac > 45) alerts += `<div style="background:var(--amber-lt);border:1px solid #f5c060;border-radius:6px;padding:9px 12px;margin-bottom:7px;font-size:12px;color:var(--amber)">⚠️ <b>T_aftercooler สูง (${data.Tac}°C)</b> — ควร &lt;40°C · ตรวจ Cooler, Cooling Water/Air</div>`;
   if (data.dp !== null && data.dp > 10) alerts += `<div style="background:var(--amber-lt);border:1px solid #f5c060;border-radius:6px;padding:9px 12px;margin-bottom:7px;font-size:12px;color:var(--amber)">⚠️ <b>Dew Point หลัง Dryer สูง (${data.dp}°C)</b> — PDP ควร +2 ถึง +10°C สำหรับ Refrigerant Dryer</div>`;
   if (loadFactor !== null && loadFactor > 95) alerts += `<div style="background:var(--amber-lt);border:1px solid #f5c060;border-radius:6px;padding:9px 12px;margin-bottom:7px;font-size:12px;color:var(--amber)">⚠️ <b>Load Factor สูง (${loadFactor.toFixed(0)}%)</b> — Motor ทำงานใกล้ Full Load ตลอดเวลา พิจารณาเพิ่ม Capacity</div>`;
@@ -2567,7 +2580,8 @@ function runAudit() {
     if (ecm.id === 'reduce_pressure' && !(data.loadFrac > 0) && !(data.rp && data.rp.ok && data.rp.basis === 'q')) return null; // [แก้ไข 25 พ.ย. 2569] #752 F3 สัดส่วนเวลา load ผิดช่วง → ไม่คำนวณ (แจ้งในกล่องแจ้งเตือนแล้ว) · [FREEFIX2 A1] ยกเว้นการ์ดลดความดันที่ใช้ปริมาณลมเป็นฐาน
     // Fix detail template that references data
     let detail = ecm.detail;
-    if (ecm.id === 'fix_leaks' && data.leak !== null) detail = `Leak Rate ที่วัดได้ = ${data.leak.toFixed(1)}% · เป้าหมาย &lt;5% · ซ่อม 70% ของจุดรั่วก่อน`;
+    if (ecm.id === 'fix_leaks' && data.leak !== null) detail = `Leak Rate ที่วัดได้ = ${data.leak.toFixed(1)}% · เป้าหมาย &lt;5% · ซ่อม 70% ของจุดรั่วก่อน`
+      + `<span> · </span>` + (data.trimOff ? `<span>ปิดเครื่องได้จริง: คิดที่ kW_FL</span><span> = ${data.kwFL} kW</span>` : `<span>เครื่องยังเดินอยู่: คิดที่กำลังส่วนเพิ่ม kW_FL − kW_NL</span><span> = ${data.kwFL} − ${data.kwNL} = ${ecm.kwInc(data)} kW</span>`); /* [ชุด 33 F3] */
     if (ecm.id === 'inlet_cooling') detail = `T_intake = ${data.Tin}°C ทุก 3°C ที่ลด → SEC ลง ~1% (กำลังอัด ∝ T_abs: ลด ${data.Tin}→32°C = ${(Math.max(0,(data.Tin-32)/(data.Tin+273.15))*100).toFixed(1)} %) · ติด Air Duct ดูดอากาศจากภายนอก`;
     // [แก้ไข 3 ต.ค. 2569 audit] แสดงสมมติฐานที่ใช้คำนวณ
     /* [แก้ไข 25 พ.ย. 2569] #752 F3 บรรทัดรายละเอียด: แสดงสัดส่วนเวลา load ที่ใช้จริง + ระบุว่าเป็นค่าที่กรอกหรือค่าแนวทาง · ข้อความแจ้งเมื่อไม่ได้กรอก · ที่มาของ 6 %/bar และ 0.5 */
@@ -2647,6 +2661,9 @@ function recalcAll(){
   T(()=>{ document.querySelectorAll('[id^=chkwrap-]').forEach(w=>{const cb=w.querySelector('input[type=checkbox]');if(cb)w.classList.toggle('done',cb.checked);}); });
   T(updateChkProgress); T(runAudit); T(tagFieldKinds);
 }
+/* [ชุด 33 F1] กล่อง Pressure Decay ใช้ kW_FL, kW_NL และตัวเลือกของแท็บ Field Audit → ค่าเหล่านี้เปลี่ยนให้คิดกล่องใหม่ (เฉพาะเมื่อกล่องแสดงผลอยู่) */
+['a_kwFL','a_kwNL','a_trimOff'].forEach(function(id){var e=document.getElementById(id);if(!e)return;var f=function(){var b=document.getElementById('dp-leak-result');if(b&&b.style.display==='block'&&b.querySelector('.kpi-grid'))try{calcDPLeak();}catch(x){}};e.addEventListener('input',f);e.addEventListener('change',f);});
+window.teOldFile=function(inp){var c=document.getElementById('a_trimOff'),n=document.getElementById('a_trimOffNote');if(!c||!n)return;var has=!!inp&&Object.prototype.hasOwnProperty.call(inp,'a_trimOff');if(!has)c.checked=false;n.hidden=has;}; /* [ชุด 33 F3] ไฟล์ก่อน v1.3 */
 function teSaveJSON(){TE_JSON.save('Tool_Compressed_Air_System',teExtra());}
 function teLoadJSON(file){TE_JSON.load(file,recalcAll,function(x){var e=document.getElementById('a_loadPct');if(e)e.value='';[['lt_fad','11.5'],['lt_mode','pct'],['lt_pct','50'],['lt_ton',''],['lt_toff',''],['lt_total','23'],['lt_kwL','75'],['lt_kwU','17'],['rp_P1',''],['rp_P2',''],['rp_Q',''],['rp_leak',''],['rp_Qu','ref'],['rp_stage','1'],['rp_sec','7.0'],['rp_k','1.4'],['rp_Pa','1.01325']].forEach(function(a){var q=document.getElementById(a[0]);if(q)q.value=a[1];}); /* [แก้ไข 19 ธ.ค. 2569 FREEFIX2 A1] ไฟล์เก่าไม่มีช่อง rp_* → คืนค่าตั้งต้น (ความดันเป้าหมายว่าง = ผลเดิม) */teRestoreExtra(x);});} /* [แก้ไข 25 พ.ย. 2569] #752 F3: ล้างช่องสัดส่วนเวลา load ก่อนใส่ค่าจากไฟล์ — ไฟล์เก่าไม่มีคีย์นี้จึงได้ 50 % (ค่าแนวทาง) พร้อมข้อความแจ้ง · ไฟล์ใหม่ใส่ค่าที่บันทึกไว้ */
 
@@ -2679,7 +2696,7 @@ function teBuildECM(){
     if(!(kthb>0))return;
     const capK=typeof ecm.cost_kthb==='function'?ecm.cost_kthb(d):ecm.cost_kthb;
     const m={id:'air-'+ecm.id.replace(/_/g,'-'),name:ecm.title.replace(/&gt;/g,'>').replace(/&lt;/g,'<')+((ecm.id==='reduce_pressure'&&d.rp&&d.rp.ok)?' '+d.rp.P1+' → '+d.rp.P2+' bar g':''),system:'air',group:'estimate',
-      capex:(typeof capK==='number'&&isFinite(capK))?Math.round(capK*1000):undefined,
+      capex:(typeof capK==='number'&&isFinite(capK)&&capK>0)?Math.round(capK*1000):undefined, /* [ชุด 33 ใบ F22 · 31 ธ.ค. 2569] เงินลงทุน 0 (ลด Set Pressure) ไม่ส่งคีย์ capex — schema TE_ECM ไม่รับ capex = 0 เดิม MG-ECM-01 และ MG-PLT-01 จึงปฏิเสธทั้งไฟล์ */
       mvOption:(MV[ecm.id]||{}).mv,keyParams:(MV[ecm.id]||{}).kp};
     if(ecm.id==='heat_recovery'){
       // [แก้ไข 3 ต.ค. 2569 audit] GJ = เชื้อเพลิงที่ลดได้ (kWh_th×3.6 MJ ÷ η หัวเผา) · ฿ = GJ×1000×ราคา ฿/MJ (ตรงกับ UI)
@@ -2693,11 +2710,11 @@ function teBuildECM(){
       m.savingTHB=Math.round(kWh*d.rate);
       const H=d.hours.toLocaleString()+' h';
       const B={reduce_pressure:(d.rp&&d.rp.ok)?caRPBasis(d):'ลด set pressure: kW_FL('+d.kwFL+')×6%/bar×ΔP '+Math.min(1,Math.max(0,d.Pdis-d.Pplant-0.3)).toFixed(2)+' bar×'+H+'×'+d.loadFrac.toFixed(2)+' · สัดส่วนเวลา load '+caLoadTxt(d)+' · P_dis '+d.Pdis+' / P_plant '+d.Pplant+' bar g · 6 %/bar และสัดส่วนเวลา load 0.5 = ค่าแนวทางของเครื่องมือ (มติผู้จัดทำ 25 พ.ย. 2569) · เทียบ DOE/CAC Sourcebook ราว 1 % ต่อ 2 psi (≈ 7 %/bar) ที่ full load', /* [แก้ไข 25 พ.ย. 2569] #752 F3 เดิม ×4%/bar … ×0.5 (สัดส่วนเวลา load) */
-        fix_leaks:'ซ่อมรั่ว 70% ของ leak '+(d.leak!=null?d.leak.toFixed(1):'—')+'% FAD',
+        fix_leaks:'ซ่อมรั่ว 70% ของ leak '+(d.leak!=null?d.leak.toFixed(1):'—')+'% FAD'+(d.trimOff?' · ปิดเครื่องได้จริง คิดที่ kW_FL('+d.kwFL+')':' · เครื่องยังเดินอยู่ คิดที่กำลังส่วนเพิ่ม kW_FL − kW_NL = '+d.kwFL+' − '+d.kwNL+' kW: ('+d.kwFL+' − '+d.kwNL+')×leak×0.7×'+H),
         vsd:'VSD: kW_FL('+d.kwFL+')×15%×'+H+'×0.6 · No-load/FL = '+(d.kwNL/d.kwFL*100).toFixed(0)+'%',
         inlet_cooling:'ลด T_intake '+d.Tin+'→32°C: kW_FL×(T_in−32)/(T_in+273.15)×'+H+'×0.6',
         optimize_seq:'ปรับ sequencing: kW_NL('+d.kwNL+')×0.3×'+H+'×0.3'}[ecm.id]||ecm.title;
-      if(ecm.id==='fix_leaks'&&hasPool){
+      if(ecm.id==='fix_leaks'&&hasPool&&d.trimOff){ /* [ชุด 33 F3] ส่งเป็นปริมาณอากาศ (คูณ SEC เฉลี่ยของ pool) เฉพาะเมื่อปิดเครื่องได้จริง · เครื่องยังเดินอยู่ส่งเป็น kWh ที่กำลังส่วนเพิ่ม */
         const Nm3=d.fad*(d.leak/100)*0.7*60*d.hours;
         Object.assign(m,{effect:'demand',carrier:'air',unit:'Nm3',savingQty:Math.round(Nm3),
           basis:B+': ΔV = FAD('+d.fad+' m³/min อ้างอิง)×'+(d.leak/100).toFixed(3)+'×0.7×60×'+H+' = '+Math.round(Nm3).toLocaleString()+' m³/ปี (อ้างอิง 20 °C, 65 % RH, 1.01325 bar) · kWh (เครื่องมือ) = kW_FL('+d.kwFL+')×leak×0.7×'+H+' = '+Math.round(kWh).toLocaleString()+' kWh/ปี'});
@@ -3212,7 +3229,8 @@ if(window.TE_I18N)TE_I18N.set({
 <script>/* [แก้ไข 16 พ.ย. 2569] ผลตรวจรอบ 4 ข้อ คู่มือช่วง 1 — คู่คำแปล EN */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({},[[/^(\s*)(-?\d[\d,]*\.?\d*)️⃣\s+หยุดผลิต\s+ปิดอุปกรณ์ใช้ลมทุกจุด\s+—\s+วาล์วท่อจ่ายยังเปิด\s+เพื่อทดสอบถัง\s+\+\s+ท่อทั้งระบบ(\s*)$/,"$1$2️⃣ Stop production and shut every air user — keep the header valves open so the receiver + piping are tested together$3"],[/^(\s*)(-?\d[\d,]*\.?\d*)️⃣\s+เดินเครื่องจนความดันถึง\s+P₁\s+\(bar\s+g\)\s+ปกติ\s+แล้วหยุด\s+Compressor\s+ทั้งหมด\s+→\s+บันทึกค่า(\s*)$/,"$1$2️⃣ Run up to normal P₁ (bar g), then stop all compressors → record the value$3"],[/^(\s*)ช่วงที่ความดันตกมากที่สุด:\s*$/,"$1Segment with the largest pressure drop: "],[/^(\s*)\((-?\d[\d,]*\.?\d*)\s+bar\)\s+→\s+ตรวจ\s+Valve\s+\/\s+Filter\s+\/\s+Dryer\s+\/\s+Fitting\s+ในช่วงนั้น(\s*)$/,"$1($2 bar) → check valves / filters / dryer / fittings in that segment$3"]]);</script>
 <script>/* [แก้ไข 17 พ.ย. 2569] คู่คำแปล EN ที่ตกหล่น — โหมด ?lang=en ยังแสดงภาษาไทยใน: แผนผังวิเคราะห์ปัญหา (Fault Diagnosis Tree) ทั้ง 8 อาการ · ผล Field Leak Test (ป้ายสถานะ ⚠/❌ และคำแนะนำ Leak Survey) · มาตรการซ่อมรอยรั่วใน ECM Priority Matrix — พบตอนทำคู่มือฉบับภาษาอังกฤษ · เพิ่มคำแปลอย่างเดียว ไม่แตะสูตร/รหัสช่อง */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"❌ ต้อง Leak Survey ด่วน": "❌ Leak survey needed urgently", "⚠ ยอมรับได้": "⚠ Acceptable", "แนะนำ Leak Survey:": "Leak survey recommended:", "จุดที่ต้องตรวจ: Fitting, Union, Valve Stem, Quick-Coupler, Auto Drain, Filter Bowl": "Points to check: fittings, unions, valve stems, quick couplers, auto drains, filter bowls", "Payback ซ่อม 70% ของจุดรั่ว ≈": "Return from repairing 70% of the leaks ≈", "🔧 ซ่อมรอยรั่ว Leak Rate >5%": "🔧 Repair air leaks — leak rate >5%", "ซ่อมรอยรั่ว Leak Rate >5%": "Repair air leaks — leak rate >5%", "SEC สูงกว่า Design": "SEC above design", "Air Filter อุดตัน — ΔP_intake สูง": "Air filter clogged — high ΔP_intake", "วัด ΔP ที่ Air Filter (ปกติ <50 mbar)": "Measure ΔP across the air filter (normally <50 mbar)", "เปลี่ยนไส้กรอง": "Replace the filter element", "Airend/Screw เสื่อมสภาพ — Volumetric Eff ลด": "Airend/screw worn — volumetric efficiency reduced", "วัด FAD จริงด้วย Pump-Up Test": "Measure the actual FAD with a pump-up test", "เทียบ FAD จริง vs Nameplate — ถ้าต่างกว่า 15% พิจารณา Overhaul": "Compare actual FAD vs nameplate — if the difference exceeds 15%, consider an overhaul", "T_intake สูงเกิน — ลดความหนาแน่นอากาศ": "T_intake too high — lower air density", "วัด T_intake — ควร < Tamb+5°C": "Measure T_intake — should be < Tamb+5°C", "ตรวจสอบ Aftercooler Bypass หรือ Hot air recirculation": "Check for aftercooler bypass or hot-air recirculation", "Pressure Set Point สูงเกินความต้องการ": "Pressure set point higher than required", "สำรวจ P_plant ที่จุดใช้งานต่างๆ": "Survey P_plant at the points of use", "พิจารณาลด Set Point ทีละ 0.5 bar": "Consider lowering the set point in 0.5 bar steps", "อุณหภูมิ Discharge สูง": "High discharge temperature", "Oil Cooler / Aftercooler อุดตัน": "Oil cooler / aftercooler clogged", "ทำความสะอาด Cooler Fin": "Clean the cooler fins", "ตรวจ Cooling Water Flow (ถ้าเป็น Water Cooled)": "Check the cooling water flow (if water-cooled)", "ระดับน้ำมันต่ำ / น้ำมันเสื่อมคุณภาพ": "Low oil level / degraded oil", "ตรวจ Oil Level ที่ Sight Glass": "Check the oil level at the sight glass", "เปลี่ยนถ่ายน้ำมันตาม Schedule": "Change the oil on schedule", "T_amb สูง / Ventilation ไม่พอ": "High T_amb / insufficient ventilation", "วัด T_amb รอบเครื่อง": "Measure T_amb around the machine", "ปรับปรุงระบบ Ventilation ห้อง Compressor": "Improve the compressor-room ventilation", "ความดันจ่ายต่ำกว่า Set Point": "Discharge pressure below set point", "Demand เกิน Capacity — FAD ไม่พอ": "Demand exceeds capacity — insufficient FAD", "Log ดู Load Profile": "Log the load profile", "เปิด Compressor สำรอง หรือเพิ่ม FAD": "Start the standby compressor or add FAD", "Leak Rate สูง — สูญเสียความดัน": "High leak rate — pressure loss", "ทำ Leak Survey ด้วย Ultrasonic Detector": "Do a leak survey with an ultrasonic detector", "ซ่อมรอยรั่วที่พบ": "Repair the leaks found", "Pressure Drop ในระบบท่อสูง": "High pressure drop in the piping", "วัด P ที่หลายจุด — หาว่า Drop มากที่ส่วนไหน": "Measure P at several points — find where the drop is largest", "ตรวจ Valve / Filter ที่อาจอุดตัน": "Check valves / filters that may be clogged", "Leak Rate สูง > 20%": "High leak rate > 20%", "Fitting / Union หลวมหรือชำรุด": "Loose or damaged fittings / unions", "ทำ Leak Survey ด้วย Ultrasonic Detector (ปิดเครื่อง Load ทั้งหมด)": "Do a leak survey with an ultrasonic detector (with all loads shut off)", "ใช้ Soapy Water ตรวจจุดสงสัย": "Use soapy water on suspect points", "Valve Packing / Stem Seal รั่ว": "Leaking valve packing / stem seals", "ตรวจ Valve ทั้งหมดในระบบ": "Check every valve in the system", "เปลี่ยน Seal / Packing ที่พบรั่ว": "Replace leaking seals / packing", "Quick-Coupler / Air Tool Connection รั่ว": "Leaking quick couplers / air-tool connections", "ตรวจ Quick-Coupler ทุกจุด": "Check every quick coupler", "เปลี่ยน Coupler ที่สึกหรอ": "Replace worn couplers", "เครื่อง Unload / Load-Unload ถี่": "Machine unloads often / frequent load-unload", "Receiver Tank เล็กเกินไป": "Receiver tank too small", "คำนวณ V_tank ที่เหมาะสม = (P_range × Q) / (n_cycles × ΔP)": "Calculate a suitable V_tank = (P_range × Q) / (n_cycles × ΔP)", "เพิ่มถังพักลม": "Add receiver capacity", "Demand Fluctuation — ใช้ลมเป็นช่วงๆ": "Demand fluctuation — intermittent air use", "Log ดู Demand Pattern": "Log the demand pattern", "พิจารณา VSD Compressor หรือปรับ Control Pressure Band": "Consider a VSD compressor or adjust the control pressure band", "Unload Power สูง (Fixed Speed)": "High unload power (fixed speed)", "วัด kW_unload — ควร < 25% kW_fullload": "Measure kW_unload — should be < 25% of kW_fullload", "พิจารณาเปลี่ยนเป็น VSD": "Consider changing to VSD", "ความชื้นใน Downstream สูง": "High downstream moisture", "Dryer ทำงานผิดปกติ / Refrigerant รั่ว (สำหรับ Refrigerated Dryer)": "Dryer malfunction / refrigerant leak (refrigerated dryer)", "วัด Dew Point หลัง Dryer (ควร +2 ถึง +10°C PDP)": "Measure the dew point after the dryer (should be +2 to +10°C PDP)", "ตรวจ Refrigerant Charge": "Check the refrigerant charge", "Auto Drain อุดตัน / ไม่ทำงาน": "Auto drain clogged / not working", "ตรวจ Auto Drain ทุกจุด (Aftercooler, Dryer, Filter, Header)": "Check every auto drain (aftercooler, dryer, filter, header)", "เปิด Manual Drain ดู": "Open the manual drain to check", "T_intake สูง → Moisture Load มาก": "High T_intake → large moisture load", "ติดตั้ง Pre-filter / Pre-cooler ก่อน Compressor": "Install a pre-filter / pre-cooler upstream of the compressor", "ลด T_intake": "Lower T_intake", "Vibration / เสียงผิดปกติ": "Vibration / abnormal noise", "Bearing เสื่อม / น้ำมันไม่พอ": "Worn bearings / insufficient oil", "วัด Vibration (ปกติ < 4.5 mm/s RMS)": "Measure vibration (normally < 4.5 mm/s RMS)", "ตรวจ Oil Level และ Oil Pressure": "Check the oil level and oil pressure", "ตรวจ Alignment": "Check the alignment", "ตรวจแรงดึง Belt": "Check the belt tension", "Liquid Carry-over / Oil Flooded ใน Cylinder": "Liquid carry-over / oil flooding in the cylinder", "ตรวจ Oil Separator ทำงานปกติ": "Check that the oil separator works normally", "ตรวจ Oil Return Line": "Check the oil return line", "น้ำมันปนในอากาศ": "Oil carry-over in air", "Oil Separator Element ชำรุด / ใกล้หมดอายุ": "Oil separator element damaged / near end of life", "วัด Oil Carryover (ISO 8573-1 Oil Aerosol)": "Measure oil carryover (ISO 8573-1 oil aerosol)", "เปลี่ยน Separator Element ตาม Interval": "Replace the separator element at the set interval", "ระดับน้ำมันสูงเกิน": "Oil level too high", "ตรวจ Oil Level ที่ Sight Glass — ห้ามเกิน Max": "Check the oil level at the sight glass — must not exceed Max", "ดูดน้ำมันส่วนเกินออก": "Drain off the excess oil"},[[/^(\s*)Leak\s+Rate\s+ที่วัดได้\s+=\s+(-?\d[\d,]*\.?\d*|—)%\s+·\s+เป้าหมาย\s+<5%\s+·\s+ซ่อม\s+70%\s+ของจุดรั่วก่อน\s+·\s+(-?\d[\d,]*\.?\d*)\s+kWh\/ปี\s+\((-?\d[\d,]*\.?\d*)\s+h\)(\s*)$/,"$1Measured leak rate = $2% · target <5% · repair 70% of the leaks first · $3 kWh/yr ($4 h)$5"],[/^(\s*)Leak\s+Rate\s+ที่วัดได้\s+=\s+(-?\d[\d,]*\.?\d*|—)%\s+·\s+เป้าหมาย\s+<5%\s+·\s+ซ่อม\s+70%\s+ของจุดรั่วก่อน(\s*)$/,"$1Measured leak rate = $2% · target <5% · repair 70% of the leaks first$3"]]);</script>
 <script>/* [แก้ไข 18 พ.ย. 2569] #330 โหมด en: ค่าตัวอย่างในช่องข้อความเป็นภาษาอังกฤษ (เฉพาะช่องที่ยังเป็นค่าตั้งต้น — ไม่แตะค่าที่ผู้ใช้กรอก/ไฟล์ที่โหลด) */ if(window.TE_I18N&&TE_I18N.vals){TE_I18N.vals({"อ.หนึ่ง กลับทวี": "Aj. Nueng Klubtavee", "โรงงาน A — ระบบอากาศอัด": "Plant A — compressed air system", "Compressor Outlet (หน้า Receiver)": "Compressor outlet (at receiver)", "Header กลางโรงงาน": "Plant main header", "จุดใช้งาน A (ไกลสุด)": "Point of use A (farthest)"});}</script>
-<script>/* [แก้ไข 18 พ.ย. 2569] #334 EN — หมายเหตุอ้างอิงวิธี pressure decay */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"อ้างอิง: Compressed Air Challenge / U.S. DOE, Improving Compressed Air System Performance — Fact Sheet #7 Compressed Air System Leaks (Rev. 1, พ.ค. 2026) หน้า F7-2 วิธี pressure decay (ปริมาตรระบบ × ความดันที่ลด ÷ ความดันบรรยากาศ ÷ เวลา) · แปลงเป็นปริมาตรที่สภาวะอ้างอิงด้วยกฎแก๊สอุดมคติ (อุณหภูมิอากาศในระบบ · ความดันอากาศแห้ง) ฐานเดียวกันทั้ง Compressed Air System และ Flow Converter · CAC คูณ 1.25 เพื่อเทียบที่ความดันใช้งานเมื่อปล่อยให้ความดันลดถึงราวครึ่งหนึ่ง — เครื่องมือไม่คูณ ผลจึงอยู่ด้านต่ำ":"Reference: Compressed Air Challenge / U.S. DOE, Improving Compressed Air System Performance — Fact Sheet #7 Compressed Air System Leaks (Rev. 1, May 2026), p. F7-2, pressure-decay method (system volume × pressure drop ÷ atmospheric pressure ÷ time) · converted to volume at the reference condition with the ideal-gas law (air temperature in the system · dry-air pressure), the same basis in Compressed Air System and Flow Converter · CAC multiplies by 1.25 to express leakage at normal operating pressure when pressure is allowed to fall to about one-half — the tool does not, so the result is on the low side"});</script>
+<script>/* [แก้ไข 18 พ.ย. 2569] #334 EN — หมายเหตุอ้างอิงวิธี pressure decay */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"อ้างอิง: Compressed Air Challenge / U.S. DOE, Improving Compressed Air System Performance — Fact Sheet #7 Compressed Air System Leaks (Rev. 1, พ.ค. 2026) หน้า F7-2 วิธี pressure decay (ปริมาตรระบบ × ความดันที่ลด ÷ ความดันบรรยากาศ ÷ เวลา) · แปลงเป็นปริมาตรที่สภาวะอ้างอิงด้วยกฎแก๊สอุดมคติ (อุณหภูมิอากาศในระบบ · ความดันอากาศแห้ง) ฐานเดียวกันทั้ง Compressed Air System และ Flow Converter":"Reference: Compressed Air Challenge / U.S. DOE, Improving Compressed Air System Performance — Fact Sheet #7 Compressed Air System Leaks (Rev. 1, May 2026), p. F7-2, pressure-decay method (system volume × pressure drop ÷ atmospheric pressure ÷ time) · converted to volume at the reference condition with the ideal-gas law (air temperature in the system · dry-air pressure), the same basis in Compressed Air System and Flow Converter"});</script>
+<script>/* [ชุด 33 F3 · 30 ธ.ค. 2569] EN — v1.3 */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"ค่า kW และตัวเลือกจากแท็บ Field Audit วิธีเดียวกับมาตรการซ่อมรอยรั่ว": "kW values and option from the Field Audit tab, same method as the leak-repair measure", "เครื่องยังเดินอยู่: คิดที่กำลังส่วนเพิ่ม kW_FL − kW_NL": "Machine keeps running: valued at the incremental power kW_FL − kW_NL", "ปิดเครื่องได้จริง: คิดที่ kW_FL": "A machine can be shut off: valued at kW_FL", "อากาศที่ลดได้ทำให้ปิดเครื่องอัดได้จริง": "The air reduction lets a compressor actually be shut off", "ไม่ติ๊ก (ค่าเริ่มต้น): เครื่องแบบ Load/Unload ยังเดินอยู่ มาตรการซ่อมรั่วคิดที่ kW_FL − kW_NL · ติ๊ก: คิดที่ kW_FL ใช้เมื่อลมที่ลดได้มากพอให้หยุดเครื่องได้ทั้งเครื่อง": "Unticked (default): the Load/Unload machine keeps running, so leak repair is valued at kW_FL − kW_NL · Ticked: valued at kW_FL; use it when the reduction is large enough to stop a whole machine", "ไฟล์นี้บันทึกก่อนมีตัวเลือกนี้ จึงใช้ค่าเริ่มต้น (ไม่ติ๊ก)": "This file was saved before this option existed, so the default (unticked) is used", "คูณ 1.25 ตาม CAC Fact Sheet #7 เพื่อเทียบการรั่วที่ความดันใช้งาน: การทดสอบนี้ปล่อยให้ความดันลดถึงราวครึ่งหนึ่งของ P₁ (P₂ ≤ 0.6 × P₁)": "Multiplied by 1.25 per CAC Fact Sheet #7 to express leakage at operating pressure: in this test the pressure fell to about one-half of P₁ (P₂ ≤ 0.6 × P₁)", "ไม่คูณ 1.25: ตัวคูณของ CAC Fact Sheet #7 ใช้กับการทดสอบที่ปล่อยให้ความดันลดถึงราวครึ่งหนึ่งของความดันใช้งาน (เครื่องมือใช้ P₂ ≤ 0.6 × P₁) การทดสอบนี้ความดันลดน้อยกว่านั้น ผลจึงเป็นอัตรารั่วเฉลี่ยระหว่างทดสอบ": "Not multiplied by 1.25: the CAC Fact Sheet #7 multiplier applies to a test in which the pressure is allowed to fall to about one-half of the operating pressure (the tool uses P₂ ≤ 0.6 × P₁); here the pressure fell less, so the result is the average leak rate during the test", "kW/(m³/min) อ้างอิง": "kW/(m³/min), reference", "ตามสภาวะช่องดูด": "at intake conditions", "kW/(m³/min) ตามสภาวะที่กรอก (สภาวะช่องดูดไม่ครบ จึงไม่ได้เทียบสภาวะอ้างอิง)": "kW/(m³/min) as entered (intake conditions incomplete, so not referred to reference conditions)", "อ้างอิง": "reference", "ตามที่กรอก": "as entered", "เครื่อง VSD ขณะภาระบางส่วนคิดกำลังไม่มีโหลด 0.3 เท่าของ kW No Load (ค่าแนวทางของเครื่องมือ)": "For a VSD machine at part load, no-load power is taken as 0.3 of kW No Load (tool guideline)", "ร้อยละความดันตกคิดจากความดันเกจ ฐานเดียวกับ Pressure Map": "The pressure-drop percentage is on gauge pressure, the same basis as the Pressure Map", "P_line = 0 bar g จึงคิดร้อยละและสถานะไม่ได้": "P_line = 0 bar g, so the percentage and status cannot be given", "ผลประหยัดของแต่ละมาตรการคิดจากฐานเดียวกัน ยังไม่หักผลซ้อน จึงไม่ควรนำมาบวกกัน": "Each measure is calculated from the same baseline with no overlap deducted, so the savings should not be added together", "ค่าแนวทางของเครื่องมือ (ไม่มีเลขข้ออ้างอิง): VSD ประหยัด 15 % ของ kW_FL × 0.6 ของเวลา · ปรับ Sequencing kW_NL × 0.3 × 0.3 · ลด T_intake × 0.6 ของเวลา · Heat Recovery 0.7 × 0.5 · ซ่อมรั่วได้ 70 % · เงินลงทุนของทุกมาตรการ": "Tool guideline values (no clause reference): VSD saves 15 % of kW_FL × 0.6 of the time · sequencing kW_NL × 0.3 × 0.3 · intake cooling × 0.6 of the time · heat recovery 0.7 × 0.5 · 70 % of leaks repairable · the investment of every measure"},[[/^(\s*)·\s+(-?\d[\d,]*\.?\d*)\s+kWh\/ปี\s+\((-?\d[\d,]*\.?\d*)\s+h\)(\s*)$/,"$1· $2 kWh/yr ($3 h)$4"]]);</script>
 <script>/* [แก้ไข 18 พ.ย. 2569] #335 EN */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"ช่วง SEC เดียวกันทั้ง Compressed Air System และ Flow Converter (ค่าแนวทางของเครื่องมือ ไม่ใช่เกณฑ์จากมาตรฐาน): สกรูฉีดน้ำมัน ความเร็วคงที่ ที่ 7 bar g — ดีมาก ≤ 6.0 · ดี 6.0–6.5 · ยอมรับได้ 6.5–7.5 · ต้องปรับปรุง > 7.5 kW/(m³/min) (ค่าที่เท่าขอบบนนับเป็นระดับที่ดีกว่า) ฐานกำลังไฟฟ้าเข้าทั้งชุด ÷ FAD อ้างอิง · ความดันอื่นปรับด้วยอัตราส่วนงานอัด isentropic (k = 1.4) · จุดยึด: Compressed Air Challenge / U.S. DOE Fact Sheet #8 Packaged Compressor Efficiency Ratings (Rev. 1, พ.ค. 2026) หน้า F8-1 — สกรูฉีดน้ำมันชั้นเดียวทั่วไป ≈ 22 bhp/100 acfm ที่ 100 psig = 5.8 kW/(m³/min) ที่เพลา ≈ 6.4 kW/(m³/min) กำลังไฟฟ้าเข้าทั้งชุด (สมมุติ η มอเตอร์ 0.95 + พัดลมระบายความร้อน ~4 %) จึงอยู่ในช่วง \"ดี\"":"Same SEC bands in Compressed Air System and Flow Converter (tool guideline values, not criteria from a standard): fixed-speed lubricant-injected screw at 7 bar g — excellent ≤ 6.0 · good 6.0–6.5 · acceptable 6.5–7.5 · needs improvement > 7.5 kW/(m³/min) (a value equal to an upper limit counts in the better band), package electrical input ÷ reference FAD · other pressures corrected with the isentropic compression-work ratio (k = 1.4) · anchor: Compressed Air Challenge / U.S. DOE Fact Sheet #8 Packaged Compressor Efficiency Ratings (Rev. 1, May 2026), p. F8-1 — a typical single-stage lubricant-injected screw ≈ 22 bhp/100 acfm at 100 psig = 5.8 kW/(m³/min) at the shaft ≈ 6.4 kW/(m³/min) package electrical input (assuming motor η 0.95 + cooling fan ~4 %), i.e. within the \"good\" band"});</script>
 <script>/* [แก้ไข 18 พ.ย. 2569] #335 EN */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"ค่าแนวทางของเครื่องมือ (ที่ 7 bar g · ช่วงเดียวกับ Flow Converter): ดีมาก ≤6.0 / ดี 6.0–6.5 / ยอมรับได้ 6.5–7.5 / ต้องปรับปรุง >7.5":"Tool guideline values (at 7 bar g · same bands as Flow Converter): excellent ≤6.0 / good 6.0–6.5 / acceptable 6.5–7.5 / needs improvement >7.5"});</script>
 <script>/* [แก้ไข 18 พ.ย. 2569] #381 EN — ปุ่มส่งออก TE_ECM ชี้ MG-ECM-01 (ถ้อยคำเดียวกับ #368) */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"ส่งออกมาตรการเป็นไฟล์ TE_ECM เพื่อนำเข้า MG-ECM-01 บัญชีมาตรการอนุรักษ์พลังงาน (ระดับ Pro) — Tool_ECM_Portfolio รุ่น Free ย้ายไปเป็น MG-ECM-01 แล้ว": "Export measures as a TE_ECM file for import into MG-ECM-01 ECM Portfolio (Pro tier) — the Free Tool_ECM_Portfolio has moved to MG-ECM-01", "📤 ส่งออก TE_ECM → MG-ECM-01 (Pro)": "📤 Export TE_ECM → MG-ECM-01 (Pro)"});</script>
