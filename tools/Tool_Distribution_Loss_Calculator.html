@@ -4171,11 +4171,11 @@ function teBuildECM(){
     var BA=(window._teResBA||{})[p]; /* [แก้ไข 19 ธ.ค. 2569 FREEFIX1] โหมดก่อน–หลัง: ฐาน = ฉนวนเดิมที่กรอก (ผลคำนวณรอบแรกของสูตรเดิม) แทนท่อเปลือย */
     var b=BA?BA.result:pipeHeatLoss({Do_pipe:i.Do,t_pipe:i.tp,k_pipe:i.kp,insulations:[],T_fluid:i.Tfluid,T_amb:i.Tamb,h_out:i.hout,eps_out:eb});
     var Qb=Math.abs(b.q_per_L)*i.L/1000, Qi=Math.abs(r.q_per_L)*i.L/1000;
-    if(p==='sh'&&window.__disShLine){var f9b=__disShLine(i,b),f9i=__disShLine(i,r);if(f9b.ok&&f9i.ok){Qb=f9b.Q;Qi=f9i.Q;}}   /* [ชุด 33 F9] ซูเปอร์ฮีต: Q รวมตามอุณหภูมิที่ลดตามความยาว (วิธีเดียวกับจอ) */
+    var f9o=false; if(p==='sh'&&window.__disShLine){var f9b=__disShLine(BA?Object.assign({},i,{tins:BA.inputs.tins,kins:BA.inputs.kins,eps:BA.eps0}):Object.assign({},i,{tins:0,eps:eb}),b),f9i=__disShLine(i,r);if(f9b.ok&&f9i.ok){Qb=f9b.Q;Qi=f9i.Q;f9o=!!f9b.all;}} /* [ชุด 36] ฝั่งเดิม: ช่วงอิ่มตัวใช้ฉนวนเดิมหรือผิวเปลือย (เดิมใช้ฉนวนใหม่) */   /* [ชุด 33 F9] ซูเปอร์ฮีต: Q รวมตามอุณหภูมิที่ลดตามความยาว (วิธีเดียวกับจอ) */
     var dQ=Qb-Qi; if(!(dQ>0))return;
     var dE=dQ*i.hr, Eb=Qb*i.hr, cost=costKWh(p), m={id:'ins-'+p, system:PIPE[p].sys, group:'estimate', mvOption:'A', keyParams:KP_INS,
       name:(BA&&BA.tins0>0?'เปลี่ยน/เพิ่มฉนวน'+PIPE[p].n+' '+BA.tins0+' → '+i.tins+' mm':'หุ้มฉนวน'+PIPE[p].n+' หนา '+i.tins+' mm')+' (ยาว '+i.L+' m)', savingTHB:isFinite(cost)?rn(dE*cost,0):undefined, heatSaving_GJ:rn(dE*0.0036,3)};
-var base=(BA?'q/L ฉนวนเดิม '+BA.tins0+' mm (ε='+BA.eps0+') ':'q/L ท่อเปลือย(ε='+eb+') ')+rn(Math.abs(b.q_per_L),1)+' W/m → หุ้มฉนวน '+rn(Math.abs(r.q_per_L),1)+' W/m (ASTM C680/ISO 12241)'+(p==='sh'?' · Q รวมคิดตามอุณหภูมิไอน้ำที่ลดตามความยาว':'')+' · ΔQ = '+rn(dQ,2)+' kW × '+i.hr+' h/ปี = '+rn(dE,0)+' kWh/ปี';
+var base=(BA?'q/L ฉนวนเดิม '+BA.tins0+' mm (ε='+BA.eps0+') ':'q/L ท่อเปลือย(ε='+eb+') ')+rn(Math.abs(b.q_per_L),1)+' W/m → หุ้มฉนวน '+rn(Math.abs(r.q_per_L),1)+' W/m (ASTM C680/ISO 12241)'+(p==='sh'?' · Q รวมคิดตามอุณหภูมิไอน้ำที่ลดตามความยาว'+(f9o?' · ⚠️ คอนเดนเสทฝั่งเดิมเกินไอน้ำที่กรอก ผลสูงเกินจริง ตรวจอัตราไหลและความยาว':''):'')+' · ΔQ = '+rn(dQ,2)+' kW × '+i.hr+' h/ปี = '+rn(dE,0)+' kWh/ปี';
     if(p==='ss'||p==='sh'){
       var Pb=(p==='ss')?+document.getElementById('ss_P').value:i.P, hfg=steamProp(Pb)[3];
       m.effect='demand';m.carrier='steam';m.unit='t';m.savingQty=rn(dE*3600/hfg/1000,2);m.baselineQty=rn(Eb*3600/hfg/1000,2);
@@ -5173,7 +5173,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
           window._teResBA[p]={result:before.result,inputs:before.inputs,tins0:t0,eps0:eps0};
           var i=after.inputs, chill=!!i.isChilled, cop=(i.cop>0?i.cop:3.5), qb=Math.abs(before.result.q_per_L), qa=Math.abs(after.result.q_per_L);
           /* [ชุด 34] ซูเปอร์ฮีต: Q รวมตามอุณหภูมิที่ลดตามความยาว (วิธีเดียวกับกล่องสรุป) · ท่อชนิดอื่น = q/L × L เหมือนเดิม */
-          var Qk=function(res,q){ if(p==='sh'&&window.__disShLine){ var s=__disShLine(i,res); if(s&&s.ok) return s.Q; } return q*i.L/1000; }, kb=Qk(before.result,qb), ka=Qk(after.result,qa);
+          var over=false, Qk=function(res,q,I){ if(p==='sh'&&window.__disShLine){ var s=__disShLine(I,res); if(s&&s.ok){ if(I!==i&&s.all) over=true; return s.Q; } } return q*i.L/1000; }, kb=Qk(before.result,qb,Object.assign({},i,{tins:t0,kins:before.inputs.kins,eps:eps0})), ka=Qk(after.result,qa,i); /* [ชุด 36] ช่วงอิ่มตัวของฝั่งเดิมใช้ฉนวนเดิม */
           function yr(k){ var E=k*i.hr; return {E:E, GJ:E*0.0036, Ee:chill?E/cop:E, B:(chill?E/cop:E)*i.cost}; }
           var A=yr(kb), B=yr(ka), cold=i.Tfluid<i.Tamb;
           var box=document.createElement('div'); box.className='results te-ba-out'; box.style.cssText='border:2px solid #2e7d32;margin-top:10px';
@@ -5186,7 +5186,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
             +row(L('พลังงานต่อปี (GJ/ปี)','Energy per year (GJ/yr)'),f(A.GJ,2),f(B.GJ,2),f(A.GJ-B.GJ,2))
             +(chill?row(L('ไฟฟ้าชิลเลอร์ (kWh<sub>e</sub>/ปี) ÷ COP ','Chiller electricity (kWh<sub>e</sub>/yr) ÷ COP ')+cop,f(A.Ee,0),f(B.Ee,0),f(A.Ee-B.Ee,0)):'')
             +row(L('ค่าใช้จ่ายต่อปี (฿/ปี)','Cost per year (THB/yr)'),f(A.B,0),f(B.B,0),f(A.B-B.B,0))
-            +'</table></div><div class="hint" style="margin-top:4px">'+L('คำนวณด้วยสูตรเดิมของโมดูล 2 ครั้ง (ฉนวนเดิม/ฉนวนใหม่) · พลังงาน = |q/L| × L × '+i.hr+' ชม./ปี · GJ = kWh × 0.0036 · ราคาตามช่องค่าพลังงานของโมดูล'+(t0===0?' · ท่อ/ดักท์เปลือยใช้ ε '+eps0:''),'Computed twice with the module’s own formula (existing/new insulation) · energy = |q/L| × L × '+i.hr+' h/yr · GJ = kWh × 0.0036 · price from the module’s energy cost field'+(t0===0?' · bare pipe/duct uses ε '+eps0:''))+'</div>';
+            +'</table></div>'+(over?'<div class="hint" style="margin-top:4px;color:#b42318">⚠️ '+L('คอนเดนเสทของฉนวนเดิมเกินไอน้ำที่กรอก ผลประหยัดจึงสูงเกินจริง ตรวจอัตราไหลและความยาวท่อ','Condensate with the existing insulation exceeds the steam flow entered, so savings are overstated: check flow and pipe length')+'</div>':'')+'<div class="hint" style="margin-top:4px">'+L('คำนวณด้วยสูตรเดิมของโมดูล 2 ครั้ง (ฉนวนเดิม/ฉนวนใหม่) · พลังงาน = |q/L| × L × '+i.hr+' ชม./ปี · GJ = kWh × 0.0036 · ราคาตามช่องค่าพลังงานของโมดูล'+(t0===0?' · ท่อ/ดักท์เปลือยใช้ ε '+eps0:''),'Computed twice with the module’s own formula (existing/new insulation) · energy = |q/L| × L × '+i.hr+' h/yr · GJ = kWh × 0.0036 · price from the module’s energy cost field'+(t0===0?' · bare pipe/duct uses ε '+eps0:''))+'</div>';
           if(res){ var old=res.querySelector('.te-ba-out'); if(old) old.remove(); res.insertBefore(box,res.firstChild); }
         } else delete window._teResBA[p];
       }catch(_){}
