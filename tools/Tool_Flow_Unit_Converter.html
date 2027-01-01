@@ -1565,7 +1565,7 @@ details.guide ol,details.guide ul{margin:.2rem 0 .2rem 1.1rem;padding:0}
 
 
 <line class="ln-grid" x1="64" y1="828" x2="1536" y2="828"/>
-<text class="t-note" x="64" y="856">ที่มา: สมดุลมวลน้ำบนฐานอากาศแห้ง W = 0.622·e/(p − e) (หลักวิทยาศาสตร์) | ประสิทธิภาพ water separator 85 % (ค่าแนวทางของเครื่องมือ) | Triple E</text>
+<text class="t-note" id="f8_src" x="64" y="856">ที่มา: สมดุลมวลน้ำบนฐานอากาศแห้ง W = 0.622·e/(p − e) (หลักวิทยาศาสตร์) | ประสิทธิภาพ water separator 85 % (ค่าแนวทางของเครื่องมือ) | Triple E</text>
 <text class="t-tag"  x="1536" y="856" text-anchor="end">TRIPLE E TECHNOLOGY</text>
 </svg>
 <figcaption><b>รูปที่ 8</b> &nbsp;สมดุลน้ำในระบบอากาศอัด — น้ำเข้ามาเท่าไร ถูกแยกออกที่ไหน</figcaption>
@@ -2508,6 +2508,17 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
 });
 const $ = id => document.getElementById(id);
 const num = id => parseFloat($(id).value) || 0;
+/* [fix-T ข้อ 13 · 1 ม.ค. 2570] ช่อง RH ว่าง = ยังไม่กรอก (NaN → ผลที่ใช้ค่านี้แสดง –) ไม่ใช่ 0 %RH · กรอก 0 = อากาศแห้งตามเดิม */
+const numRH = id => $(id).value.trim()==='' ? NaN : num(id);
+function rhAsk(box, list){
+  const el=$(box); if(!el) return; let n=$(box+'_rh');
+  const miss=list.filter(x=>$(x[0]) && !$(x[0]).disabled && $(x[0]).value.trim()==='');
+  if(!miss.length){ if(n) n.remove(); return; }
+  if(!n){ n=document.createElement('div'); n.id=box+'_rh'; n.style.cssText='margin:8px 0;background:#fff6e5;border:1px solid #f2c88a;border-radius:8px;padding:8px 12px;color:#7a4a00;font-size:13px;line-height:1.6'; el.parentNode.insertBefore(n,el); }
+  const en=!!(window.TE_I18N&&TE_I18N.lang==='en');
+  n.textContent=en ? '⚠ Relative humidity not entered: '+miss.map(x=>x[2]).join(', ')+' — results that need it show – (enter 0 for dry air or gas)' : '⚠ ยังไม่กรอกความชื้นสัมพัทธ์: '+miss.map(x=>x[1]).join(', ')+' — ผลที่ต้องใช้ค่านี้แสดงเป็น – (อากาศหรือก๊าซแห้งให้กรอก 0)';
+}
+document.addEventListener('te-lang',()=>setTimeout(()=>{ try{calcFlow();condCalc();wCalc();}catch(e){} },0));
 
 /* ═══════════════ PANEL 1 : FLOW CONVERTER ═══════════════ */
 function onGas(){
@@ -2569,12 +2580,13 @@ function calcFlow(){
   const M    = num('mw') || 28.9645;
   const Zact = num('zact') || 1;
   const meth = $('method').value;
+  rhAsk('kpis',[['rhAct','สภาวะตรวจวัดจริง','actual condition'],['rhFad','FAD','FAD'],['rhNor','Normal','Normal'],['rhStd','Standard','Standard']]);
 
   const S = {
-    act: stateOf(num('tAct'), num('pAct'), num('rhAct'), Zact, M),
-    fad: stateOf(num('tFad'), num('pFad'), num('rhFad'), 1,    M),
-    nor: stateOf(num('tNor'), num('pNor'), num('rhNor'), 1,    M),
-    std: stateOf(num('tStd'), num('pStd'), num('rhStd'), 1,    M)
+    act: stateOf(num('tAct'), num('pAct'), numRH('rhAct'), Zact, M),
+    fad: stateOf(num('tFad'), num('pFad'), numRH('rhFad'), 1,    M),
+    nor: stateOf(num('tNor'), num('pNor'), numRH('rhNor'), 1,    M),
+    std: stateOf(num('tStd'), num('pStd'), numRH('rhStd'), 1,    M)
   };
 
   /* molar flow of DRY gas, mol/s — the invariant */
@@ -3165,7 +3177,8 @@ const DRYERS = [
    ผู้ใช้พิมพ์ FAD เอง → ฐานกลับเป็น “สภาวะดูดเข้าจริง” (เหมือนเดิม) · ผู้ใช้เลือกฐานเอง → ใช้ตามที่เลือก (เก็บในไฟล์งาน extra.userEdited.cFadBase) */
 function flwCondBaseAuto(){
   const b=$('cFadBase'), c=$('cFad'); if(!b||!c||b.dataset.auto==='0') return;
-  if(c.dataset.auto==='1'){ if(b.value==='intake' && isFinite(flwFadToIntake(num('cTamb'),num('cRHamb'),parseFloat($('hPatm')?$('hPatm').value:1013.25)||1013.25))) b.value='flow'; }
+  if(!isFinite(numRH('cRHamb'))) return; /* [fix-T ข้อ 13] RH ว่าง = คงฐาน FAD เดิม ไม่สลับเป็นสภาวะดูดเข้า */
+  if(c.dataset.auto==='1'){ if(b.value==='intake' && isFinite(flwFadToIntake(num('cTamb'),numRH('cRHamb'),parseFloat($('hPatm')?$('hPatm').value:1013.25)||1013.25))) b.value='flow'; }
   else if(b.value==='flow') b.value='intake';
 }
 /* ตัวคูณ: ปริมาตรที่สภาวะดูดเข้าของแท็บ ÷ FAD ของแท็บแปลงหน่วยการไหล (มวลอากาศแห้งเท่ากัน) */
@@ -3180,6 +3193,8 @@ function flwFig8(o){
   const S=(id,t)=>{const e=document.getElementById(id); if(e && e.textContent!==t) e.textContent=t;};
   const n=v=>{const s=fmt(v,2); return s.indexOf('.')>=0 ? s.replace(/\.?0+$/,'') : s;};
   const ok=[o.Tamb,o.RHa,o.Vin,o.pg,o.Tac,o.PDP,o.wIn,o.ac,o.dr,o.rem,o.tot].every(isFinite) && o.wIn>0;
+  { const sv=$('cSep').value.trim(), d=sv==='85'; /* [fix-T ข้อ 13] ตามค่าที่กรอก · 85 = ค่าแนวทาง */
+    S('f8_src','ที่มา: สมดุลมวลน้ำบนฐานอากาศแห้ง W = 0.622·e/(p − e) (หลักวิทยาศาสตร์) | ประสิทธิภาพ water separator '+(sv===''?'–':sv)+' % '+(d?'(ค่าแนวทางของเครื่องมือ)':'(ค่าที่กรอก)')+' | Triple E'); }
   S('f8_in',fmtA(o.wIn)); S('f8_ac',fmtA(o.ac)); S('f8_dr',fmtA(o.dr)); S('f8_rem',fmtA(o.rem)+' kg/h');
   if(!ok){ ['f8_sub','f8_inL','f8_tac','f8_pdp','f8_sum'].forEach(k=>S(k,'–')); return; }
   const pd=(o.PDP>=0?'+':'')+n(o.PDP);
@@ -3190,9 +3205,10 @@ function flwFig8(o){
 function condCalc(){
   if(!$('cFad')) return;
   flwCondBaseAuto();
-  const FAD = num('cFad'), Tamb = num('cTamb'), RHa = num('cRHamb'),
+  const FAD = num('cFad'), Tamb = num('cTamb'), RHa = numRH('cRHamb'),
         pg = num('cPg'), Tac = num('cTac'), sep = num('cSep')/100,
         PDP = num('cPdp'), hrs = num('cHrs'), sp = num('cSp'), tar = num('cTar');
+  rhAsk('cKpi',[['cRHamb','อากาศดูดเข้า','intake air']]);
   const patm = parseFloat($('hPatm') ? $('hPatm').value : 1013.25) || 1013.25;
   const pabs = pg*1000 + patm, ratio = pabs/patm;
 
@@ -3201,7 +3217,7 @@ function condCalc(){
   const Tk = Tamb + 273.15;
   const cfF = fb === 'flow' ? flwFadToIntake(Tamb,RHa,patm) : NaN;      // [ชุด 33 F23]
   window.__flwCond = {fb:fb, cf:cfF};
-  const Vin = fb === '20c' ? FAD*Tk/293.15 : fb === 'nm3' ? FAD*Tk/273.15 : (fb === 'flow' && isFinite(cfF)) ? FAD*cfF : FAD;
+  const Vin = fb === '20c' ? FAD*Tk/293.15 : fb === 'nm3' ? FAD*Tk/273.15 : (fb === 'flow' && !isFinite(RHa)) ? NaN : (fb === 'flow' && isFinite(cfF)) ? FAD*cfF : FAD;
   const Nm3min = Vin*273.15/Tk;                            // Nm³/min ของลมอิสระ
 
   /* g ต่อนาที (คิดบนปริมาตรอากาศดูดเข้าจริง) */
@@ -3255,7 +3271,7 @@ function condCalc(){
     <b>ฐานปริมาตร:</b> ค่าที่ป้อน ${fmt(FAD,2)} m³/min (ฐาน ${$('cFadBase') ? $('cFadBase').selectedOptions[0].text : 'สภาวะดูดเข้า'})
     → ปริมาตรอากาศดูดเข้าที่ใช้คำนวณ ${fmt(Vin,3)} m³/min ที่ ${fmt(Tamb,1)} °C (= ${fmt(Nm3min,3)} Nm³/min)<br>
     ${fb!=='flow' ? '' : isFinite(cfF)
-      ? `<span id="cFadSrc_f33"><b>ฐาน FAD ของแท็บแปลงหน่วยการไหล:</b> ${fmt(num('tFad'),1)} °C · ${fmt(num('pFad'),3)} kPa abs · ${fmt(num('rhFad'),0)} %RH → <span>ตัวคูณเป็นปริมาตรที่สภาวะดูดเข้าของแท็บนี้ (มวลอากาศแห้งเท่ากัน)</span> = <b>${fmt(cfF,4)}</b></span><br>`
+      ? `<span id="cFadSrc_f33"><b>ฐาน FAD ของแท็บแปลงหน่วยการไหล:</b> ${fmt(num('tFad'),1)} °C · ${fmt(num('pFad'),3)} kPa abs · ${fmt(numRH('rhFad'),0)} %RH → <span>ตัวคูณเป็นปริมาตรที่สภาวะดูดเข้าของแท็บนี้ (มวลอากาศแห้งเท่ากัน)</span> = <b>${fmt(cfF,4)}</b></span><br>`
       : `<span id="cFadSrc_f33" style="color:#b45309"><span>⚠ ไม่มีค่าจากแท็บแปลงหน่วยการไหล — ถือว่าค่า FAD ที่ป้อนอยู่ที่สภาวะดูดเข้าจริง</span></span><br>`}
     <b>ที่มา:</b> <span>สมดุลมวลน้ำบนฐานอากาศแห้ง (หลักวิทยาศาสตร์: กฎแก๊สอุดมคติ + W = 0.622·e/(p − e)) — ไม่สมมติว่าอากาศอัดมีอุณหภูมิเท่าอากาศดูดเข้า</span>
     <br><b>เกณฑ์เลือกกับดักระบายน้ำ:</b> เลือกขนาดที่รองรับได้อย่างน้อย 1.5–2 เท่าของค่าคอนเดนเสทรวม เผื่อวันที่อากาศชื้นสูงสุด<br><span id="cPatm_f33"><b>ความดันบรรยากาศ:</b> <span>ใช้ช่อง “ความดันบรรยากาศอ้างอิง” ของแท็บความชื้น/จุดน้ำค้าง</span> = <b>${fmt(patm,2)}</b> mbar</span>`;
@@ -3585,7 +3601,8 @@ function wCalc(){
 function wCalcBody(){
   const PA0 = parseFloat($('wPatm').value)||1013.25;
   H_PATM = PA0;                                        // ให้เอนจินใช้ค่าเดียวกัน (เฉพาะระหว่างคิดแท็บนี้)
-  const Tamb = num('wTamb'), RHa = num('wRH');
+  const Tamb = num('wTamb'), RHa = numRH('wRH');
+  rhAsk('wIn',[['wRH','อากาศดูดเข้า','intake air']]);
   { const el=$('wFad'), F=window.FLOWSTATE, nb=$('wSrc_f33');      /* [ชุด 33 F20] ช่องอัตโนมัติ = ค่าที่แปลงจากแท็บแปลงหน่วยการไหล */
     const v = el.dataset.auto==='1' ? wIntakeFromFlow(Tamb,RHa,PA0) : NaN;
     if(isFinite(v)) el.value = v.toFixed(2);
@@ -5162,5 +5179,6 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 [/^(\s*)ρ\s+=\s+(-?\d[\d,]*\.?\d*)\s+kg\/m³\s+\(ผู้ใช้กำหนด\)\s+·\s+μ\s+=\s+(\S+)\s+Pa·s(\s*)$/,"$1ρ = $2 kg/m³ (user-defined) · μ = $3 Pa·s$4"]
 ]);</script>
 <script>/* [ชุด 33 F20] EN ของข้อความใหม่ */ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"ความดันบรรยากาศ:": "Atmospheric pressure:", "ใช้ช่อง “ความดันบรรยากาศอ้างอิง” ของแท็บความชื้น/จุดน้ำค้าง ร่วมกับหัวข้อลดความดันและแท็บคอนเดนเสท": "uses the “Reference atmospheric pressure” field of the Humidity / dew point tab, shared with the Pressure reduction section and the Condensate tab", "ใช้ช่อง “ความดันบรรยากาศอ้างอิง” ของแท็บความชื้น/จุดน้ำค้าง": "uses the “Reference atmospheric pressure” field of the Humidity / dew point tab", "ชั่วโมงทำงาน 6,000 ชม./ปี": "operating hours 6,000 h/yr", "ค่าไฟ 4.20 บาท/kWh": "electricity price 4.20 THB/kWh", "⚠ ช่องในหัวข้อที่ 1 ว่างหรือเป็น 0 — หัวข้อนี้ใช้ค่าสมมุติของเครื่องมือ:": "⚠ A field in section 1 is blank or 0 — this section uses the tool's assumed values:", "ปริมาณอากาศที่ดูดเข้า (ค่าอัตโนมัติ):": "Intake air volume (automatic value):", "แปลงจากแท็บแปลงหน่วยการไหลด้วยมวลอากาศแห้งเท่ากัน": "converted from the Flow conversion tab at equal dry-air mass", "ที่สภาวะดูดเข้าของแท็บนี้": "at the intake condition of this tab", "⚠ Actual ของแท็บแปลงหน่วยการไหลไม่ใช่สภาวะดูดเข้า (ความดันต่างจากความดันบรรยากาศของแท็บนี้เกิน 5 kPa — ค่าแนวทางของเครื่องมือ) จึงไม่นำอุณหภูมิและความชื้นของ Actual มาใช้ — กรอกอุณหภูมิและความชื้นของอากาศดูดเข้าจริง": "⚠ The Actual condition of the Flow conversion tab is not the intake condition (its pressure differs from this tab's atmospheric pressure by more than 5 kPa — tool guideline value), so the Actual temperature and humidity are not used — enter the real intake air temperature and humidity", "ค่าที่ใช้ร่วมกับแท็บความชื้น/จุดน้ำค้าง:": "Values shared with the Humidity / dew point tab:", "อนุสัญญาใต้ 0 °C และ enhancement factor ตามที่เลือกในแท็บนั้น · ความดันบรรยากาศใช้ช่องของแท็บนี้เอง ไม่เปลี่ยนค่าของแท็บอื่น": "the sub-zero convention and the enhancement factor follow the choices in that tab · atmospheric pressure uses this tab's own field and does not change other tabs", "ใช้ร่วมกับแท็บคอนเดนเสท และหัวข้อ Specific power / ลดความดัน · แท็บติดตามน้ำมีช่องความดันบรรยากาศของตัวเอง": "Shared with the Condensate tab and the Specific power / Pressure reduction sections · the Water tracker tab has its own atmospheric pressure field", "ใช้เฉพาะแท็บนี้ ไม่เปลี่ยนค่าของแท็บอื่น": "Used by this tab only; it does not change other tabs", "Rev.03 → Rev.04 (31 ธ.ค. 2569): การรั่วและการลดความดันคิดใหม่ทุกครั้งที่แก้กำลังไฟฟ้า FAD ชั่วโมงทำงาน ค่าไฟ หรือความดันบรรยากาศ · แท็บติดตามน้ำแปลง Actual ในท่อความดันเป็นปริมาตรที่สภาวะดูดเข้า และใช้ความดันบรรยากาศของแท็บเอง": "Rev.03 → Rev.04 (31 Dec 2026): leakage and pressure reduction recalculate whenever power, FAD, operating hours, electricity price or atmospheric pressure change · the Water tracker tab converts an Actual flow in a pressurised line to the intake-condition volume and uses its own atmospheric pressure"});</script>
+<script>/* [fix-T ข้อ 13] EN */if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({"kg/h (– ตัน/ปี)":"kg/h (– t/yr)","kg/h ≈ – L/วัน":"kg/h ≈ – L/day"},[[/^(\s*)ที่มา: สมดุลมวลน้ำบนฐานอากาศแห้ง W = 0\.622·e\/\(p − e\) \(หลักวิทยาศาสตร์\) \| ประสิทธิภาพ water separator (\S+) % \(ค่าที่กรอก\) \| Triple E(\s*)$/,"$1Source: water mass balance on a dry-air basis, W = 0.622·e/(p − e) (physical principle) | Water separator efficiency $2 % (entered value) | Triple E$3"]]);</script>
 </body>
 </html>
