@@ -1075,7 +1075,16 @@ hr.divider{border:none;border-top:1px solid var(--border);margin:18px 0;}
           <div class="form-group">
             <label>Electricity Rate</label>
             <input type="number" id="vfd_rate" value="4.20" step="0.01">
-            <div class="unit">บาท/kWh (MEA/PEA)</div><div class="hint te">ค่าไฟเฉลี่ยรวม demand (บาท/kWh) · โรงงานไทย 3.8–4.5</div>
+            <div class="unit">บาท/kWh (MEA/PEA)</div><div class="hint te">ค่าไฟต่อหน่วยที่ใช้คิดเงินประหยัด (บาท/kWh) · ค่าเฉลี่ยรวม demand ของโรงงานไทย 3.8–4.5 · ระบุในช่องถัดไปว่าค่านี้รวมค่า demand หรือไม่</div>
+          </div>
+          <!-- [fix-F ข้อ 2 · 1 ม.ค. 2570] ค่าไฟที่กรอกรวมค่า demand หรือไม่ — กันนับผลลด demand ซ้ำ -->
+          <div class="form-group">
+            <label>ค่าไฟที่กรอกรวมค่า demand หรือไม่</label>
+            <select id="vfd_rate_basis">
+              <option value="avg" selected>รวมแล้ว (ค่าไฟเฉลี่ยทั้งบิล) — ไม่คิดผลลด demand แยก</option>
+              <option value="energy">ไม่รวม (เฉพาะค่าพลังงานไฟฟ้า) — คิดผลลด demand แยก</option>
+            </select>
+            <div class="hint te">ค่าไฟเฉลี่ยทั้งบิล = ค่าไฟฟ้ารวม ÷ kWh ซึ่งมีค่า demand อยู่แล้ว คิดผลลด demand เพิ่มอีกจะนับซ้ำ · เลือก "ไม่รวม" เมื่อกรอกเฉพาะค่าพลังงานไฟฟ้าต่อหน่วย แล้วกรอกค่า demand และสัดส่วนที่ลดได้จริงในแผง Peak Demand Reduction</div>
           </div>
           <div class="form-group">
             <label>VFD Investment Cost</label>
@@ -2263,10 +2272,12 @@ function recalcAll(){ // ensureAllCalc: เรียกทุกฟังก์�
 function teSaveJSON(){ TE_JSON.save('Tool_Motor_VFD_Audit', teUIState()); }
 function vis0(id){var e=document.getElementById(id);return !!e&&e.style.display!=='none'&&e.innerHTML!=='';}
 function teLoadJSON(file){ if(!file) return; /* [แก้ไข 19 ธ.ค. 2569 FREEFIX1] ไฟล์งานรุ่นก่อนไม่มีช่อง vfd_dem_share → ตั้ง 100 % (ผลเท่ารุ่นเดิม) · หัวสถิตตั้ง "ไม่มี" */
-  var fr=new FileReader(); fr.onload=function(){ try{ var d=JSON.parse(fr.result), i=d&&(d.inputs||d); if(i&&typeof i==='object'){ if(!('vfd_dem_share' in i)){ var e=document.getElementById('vfd_dem_share'); if(e) e.value='100'; } if(!('vfd_static' in i)){ var s2=document.getElementById('vfd_static'); if(s2) s2.value='none'; } } }catch(_){}
+  var fr=new FileReader(); fr.onload=function(){ try{ var d=JSON.parse(fr.result), i=d&&(d.inputs||d); if(i&&typeof i==='object'){ if(!('vfd_dem_share' in i)){ var e=document.getElementById('vfd_dem_share'); if(e) e.value='100'; }
+      /* [fix-F ข้อ 2] ไฟล์งานเดิมไม่มีตัวเลือกฐานค่าไฟ: เคยคิดผลลด demand (สัดส่วน > 0 หรือไม่มีช่อง) = ไม่รวม (ผลเท่าเดิม) · สัดส่วน 0 = รวมแล้ว */
+      if(!('vfd_rate_basis' in i)){ var rb=document.getElementById('vfd_rate_basis'), sv=('vfd_dem_share' in i)?parseFloat(i.vfd_dem_share):100; if(rb){ rb.value=(sv===0)?'avg':'energy'; } } if(!('vfd_static' in i)){ var s2=document.getElementById('vfd_static'); if(s2) s2.value='none'; } } }catch(_){}
     /* [ชุด 34] ไฟล์งานเดิมไม่มีอัตราคิดลด → ค่าเริ่มต้น 8 % และแจ้งใต้ช่อง */
     var h8=!(i&&typeof i==='object')||('dca_disc' in i), e8=document.getElementById('dca_disc'), n8=document.getElementById('dca_discNote'); if(!h8&&e8) e8.value='8'; if(n8) n8.hidden=h8;
-    TE_JSON.load(file, recalcAll, teRestoreExtra); }; fr.readAsText(file); }
+    TE_JSON.load(file, function(){ try{ if(window.vfdBasisUI) vfdBasisUI(false); }catch(_){} return recalcAll.apply(this,arguments); }, teRestoreExtra); }; fr.readAsText(file); }
 
 // ═══════════════════════════════════════════════
 //  INIT
@@ -2316,7 +2327,7 @@ function teBuildECM(){
     if(!N1||!N2||!P1||!hrs) return;
     const ratio=N2/N1; const P2=lt==='centrifugal'?P1*Math.pow(ratio,3):P1*ratio; /* [ชุด 36] แรงบิดคงที่ P∝N ตรงกับหน้าจอ */
     const P2a=P2*1.035; const dkW=P1-P2a; const kWh=dkW*hrs; if(!(kWh>0)) return;
-    const shEl=document.getElementById('vfd_dem_share'); const shV=shEl?parseFloat(shEl.value):NaN; const dsh=isFinite(shV)?Math.min(Math.max(shV,0),100)/100:1; /* [แก้ไข 19 ธ.ค. 2569 FREEFIX1] สัดส่วน demand ที่ลดได้จริง (ไม่มีช่อง/ว่าง = 100 % เหมือนเดิม) */
+    const shEl=document.getElementById('vfd_dem_share'); const shV=shEl?parseFloat(shEl.value):NaN; const dsh=((document.getElementById('vfd_rate_basis')||{}).value==='avg')?0:(isFinite(shV)?Math.min(Math.max(shV,0),100)/100:1); /* [fix-F ข้อ 2] ค่าไฟรวม demand แล้ว = ไม่คิดแยก */ /* [แก้ไข 19 ธ.ค. 2569 FREEFIX1] สัดส่วน demand ที่ลดได้จริง (ไม่มีช่อง/ว่าง = 100 % เหมือนเดิม) */
     const thb=kWh*rate+dkW*dem*12*dsh;
     ms.push({id:'motor-vfd',name:'ติดตั้ง VFD ปรับรอบมอเตอร์'+(eqName?' ('+eqName+')':''),system:'motor',effect:'direct',carrier:'electricity',unit:'kWh',
       savingQty:r2(kWh),baselineQty:r2(P1*hrs),primary:{electricity_kWh:r2(kWh)},savingTHB:rate>0?r2(thb):undefined,capex:cost>0?cost:undefined,
@@ -2944,20 +2955,27 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
 (function(){
   var C0=calcVFD;
   function L(th,en){ return (window.TE_I18N&&TE_I18N.lang==='en')?en:th; }
-  function share(){ var e=document.getElementById('vfd_dem_share'); if(!e) return 1; var v=parseFloat(e.value); return isFinite(v)?Math.min(Math.max(v,0),100)/100:1; }
+  /* [fix-F ข้อ 2 · 1 ม.ค. 2570] ค่าไฟที่กรอกรวมค่า demand แล้ว (ค่าตั้งต้น) = ไม่คิดผลลด demand แยก — เดิมบวก ΔkW × ค่า demand × 12 × สัดส่วน ทับค่าไฟ "เฉลี่ยรวม demand" ได้ = นับซ้ำ */
+  function avg(){ var e=document.getElementById('vfd_rate_basis'); return !!e&&e.value!=='energy'; }
+  function basisUI(run){ var a=avg(); ['vfd_demand','vfd_dem_share'].forEach(function(k){ var e=document.getElementById(k); if(e){ e.disabled=a; e.style.opacity=a?'.55':''; } }); if(run){ var v=document.getElementById('vfdResult'); if(v&&v.style.display==='block'){ var al=window.alert; window.alert=function(){}; try{ calcVFD(); }catch(_){} window.alert=al; } } }
+  window.vfdBasisUI=basisUI;
+  (function(){ var e=document.getElementById('vfd_rate_basis'); if(e) e.addEventListener('change',function(){ basisUI(true); }); basisUI(false); })();
+  function share(){ if(avg()) return 0; var e=document.getElementById('vfd_dem_share'); if(!e) return 1; var v=parseFloat(e.value); return isFinite(v)?Math.min(Math.max(v,0),100)/100:1; }
   calcVFD=function(){
     var de=document.getElementById('vfd_demand'), raw=de?de.value:'', d=parseFloat(raw)||0, sh=share(), r;
     try{ if(de) de.value=String(d*sh); r=C0.apply(this,arguments); } finally { if(de) de.value=raw; }
     try{
       var det=document.getElementById('vfdDetail');
       if(r&&r.ok&&det){
-        det.innerHTML=det.innerHTML.replace(/(<strong>Demand saving:<\/strong>)[^<]*(<strong>)/, function(m,a,b){ return a+' '+r.saving_kW.toFixed(2)+' kW × ฿'+d+'×12 × '+(sh*100).toFixed(0)+' % '+L('(สัดส่วน demand ที่ลดได้จริง)','(share of demand actually reduced)')+' = '+b; });
+        if(avg()) det.innerHTML=det.innerHTML.replace(/(<strong>Demand saving:<\/strong>)[^]*?<br>/, function(m,a){ return a+' — '+L('(ไม่คิดแยก — ค่าไฟที่กรอกรวมค่า demand แล้ว)','(not counted separately — the price entered already includes the demand charge)')+'<br>'; });
+        else det.innerHTML=det.innerHTML.replace(/(<strong>Demand saving:<\/strong>)[^<]*(<strong>)/, function(m,a,b){ return a+' '+r.saving_kW.toFixed(2)+' kW × ฿'+d+'×12 × '+(sh*100).toFixed(0)+' % '+L('(สัดส่วน demand ที่ลดได้จริง)','(share of demand actually reduced)')+' = '+b; });
         var lt=(document.getElementById('vfd_loadtype')||{}).value, st=(document.getElementById('vfd_static')||{}).value, box=document.getElementById('vfd_fx_warn');
         if(box) box.remove();
         var msg=[];
         if(lt==='centrifugal'&&(st==='has'||st==='unknown')) msg.push(st==='has'?L('ระบบมีหัวสถิต/ความดันคงที่ — กฎกำลังสาม (P∝N³) ให้ผลประหยัดสูงเกินจริง เพราะกำลังส่วนที่ใช้เอาชนะหัวสถิตไม่ลดตามรอบ · ตัวเลขด้านบนยังคิดด้วยกฎกำลังสาม (ไม่ปรับสูตร) ให้ถือเป็นค่าสูงสุด และประเมินละเอียดด้วยเส้นโค้งระบบ','The system has static head / constant pressure — the cube law (P∝N³) overstates savings because the power needed to overcome static head does not fall with speed · the figures above still use the cube law (formula not adjusted): treat them as an upper bound and assess with the system curve'):L('ไม่ทราบว่าระบบมีหัวสถิตหรือไม่ — ถ้ามี กฎกำลังสามจะให้ผลประหยัดสูงเกินจริง ให้ถือตัวเลขด้านบนเป็นค่าสูงสุด','Static head unknown — if present, the cube law overstates savings: treat the figures above as an upper bound'));
         if(lt!=='centrifugal') msg.push(L('ภาระไม่ใช่แบบแปรผันกำลังสาม — ห้ามใช้กฎกำลังสามกับภาระชนิดนี้ (การ์ดใช้ P∝N หรือกำลังคงที่ตามชนิดภาระที่เลือก) · ถ้าอุปกรณ์จริงเป็นปั๊ม/พัดลมที่มีหัวสถิต กฎกำลังสามจะให้ผลเกินจริง','Load is not cube-law variable — do not apply the cube law to this load (the card uses P∝N or constant power per the selected load type) · for a pump/fan with static head the cube law would overstate savings'));
-        if(sh<1) msg.push(L('Demand saving คิด '+(sh*100).toFixed(0)+' % ของ ΔkW × ค่า demand × 12 เดือน (ค่าแนวทางของเครื่องมือ 0 % = ไม่นับผลลด demand จนกว่าจะยืนยันจากข้อมูลมิเตอร์)','Demand saving counts '+(sh*100).toFixed(0)+' % of ΔkW × demand charge × 12 months (tool guidance value 0 % = demand reduction not counted until confirmed by meter data)'));
+        if(!avg()&&sh>0) msg.push(L('คิดผลลด demand แยก — ค่าไฟต่อหน่วยที่กรอกต้องเป็นค่าพลังงานไฟฟ้าที่ไม่รวมค่า demand','Demand reduction is counted separately — the unit price entered must be the energy charge excluding the demand charge'));
+        if(!avg()&&sh<1) msg.push(L('Demand saving คิด '+(sh*100).toFixed(0)+' % ของ ΔkW × ค่า demand × 12 เดือน (ค่าแนวทางของเครื่องมือ 0 % = ไม่นับผลลด demand จนกว่าจะยืนยันจากข้อมูลมิเตอร์)','Demand saving counts '+(sh*100).toFixed(0)+' % of ΔkW × demand charge × 12 months (tool guidance value 0 % = demand reduction not counted until confirmed by meter data)'));
         if(msg.length){ var w=document.createElement('div'); w.id='vfd_fx_warn'; w.style.cssText='margin-top:10px;background:#fff6e5;border:1px solid #f2c88a;border-radius:8px;padding:8px 12px;color:#7a4a00;font-size:12px;line-height:1.6';
           w.innerHTML=msg.map(function(x){return '⚠️ '+x;}).join('<br>'); det.appendChild(w); }
       }
@@ -2967,6 +2985,11 @@ if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
   document.addEventListener('te-lang',function(){ var v=document.getElementById('vfdResult'); if(v&&v.style.display==='block'){ var a=window.alert; window.alert=function(){}; try{ calcVFD(); }catch(_){} window.alert=a; } });
 })();
 if(window.TE_I18N&&TE_I18N.set)TE_I18N.set({
+"ค่าไฟต่อหน่วยที่ใช้คิดเงินประหยัด (บาท/kWh) · ค่าเฉลี่ยรวม demand ของโรงงานไทย 3.8–4.5 · ระบุในช่องถัดไปว่าค่านี้รวมค่า demand หรือไม่":"Unit price used for the cost saving (THB/kWh) · average incl. demand for Thai plants 3.8–4.5 · state in the next field whether it includes the demand charge",
+"ค่าไฟที่กรอกรวมค่า demand หรือไม่":"Does the price entered include the demand charge?",
+"รวมแล้ว (ค่าไฟเฉลี่ยทั้งบิล) — ไม่คิดผลลด demand แยก":"Included (whole-bill average price) — demand reduction not counted separately",
+"ไม่รวม (เฉพาะค่าพลังงานไฟฟ้า) — คิดผลลด demand แยก":"Not included (energy charge only) — demand reduction counted separately",
+"ค่าไฟเฉลี่ยทั้งบิล = ค่าไฟฟ้ารวม ÷ kWh ซึ่งมีค่า demand อยู่แล้ว คิดผลลด demand เพิ่มอีกจะนับซ้ำ · เลือก \"ไม่รวม\" เมื่อกรอกเฉพาะค่าพลังงานไฟฟ้าต่อหน่วย แล้วกรอกค่า demand และสัดส่วนที่ลดได้จริงในแผง Peak Demand Reduction":"Whole-bill average price = total bill ÷ kWh, which already contains the demand charge; adding a demand reduction on top counts it twice · choose \"Not included\" when you enter the energy charge per unit only, then enter the demand charge and the share actually reduced in the Peak Demand Reduction panel",
 "สัดส่วน demand ที่ลดได้จริง":"Share of demand actually reduced",
 "% ของ ΔkW × 12 เดือน":"% of ΔkW × 12 months",
 "ค่าแนวทางของเครื่องมือ 0 % (อนุรักษ์) — ค่า demand คิดจากความต้องการพลังไฟฟ้าสูงสุด 15 นาทีของทั้งโรงงานในแต่ละเดือน มอเตอร์ที่ลดรอบได้แค่บางช่วงอาจไม่ลดค่าสูงสุดนั้น · กรอก 100 % เฉพาะเมื่อยืนยันได้ว่ามอเตอร์เดินรอบต่ำในช่วงความต้องการสูงสุดทุกเดือน (เช่น จากข้อมูลมิเตอร์ 15 นาที) · ไม่กระทบ kWh/ปี":"Tool guidance value 0 % (conservative) — the demand charge is based on the plant's highest 15-minute demand each month; a motor slowed only part of the time may not lower that peak · enter 100 % only when the motor is confirmed to run at reduced speed during the peak every month (e.g. from 15-minute meter data) · does not affect kWh/yr",
