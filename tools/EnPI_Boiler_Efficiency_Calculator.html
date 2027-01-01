@@ -1881,20 +1881,23 @@ function teBuildECM(opt){
     if (!(etaB > 0) || !(dEta > 0)) return;
     var eta1 = etaB + dEta, pct = (1 - etaB / eta1) * 100;
     if (!(pct > 0)) return;
+    /* [fix-F ข้อ 3 · 1 ม.ค. 2570] คิดต่อเนื่องจริง: เชื้อเพลิงฐานของมาตรการที่ทำต่อจากมาตรการก่อนหน้า = เชื้อเพลิงที่เหลือหลังมาตรการก่อนหน้า = ฐานเดิม × η₀/η เดิมของมาตรการนี้
+       → ผลรวมทุกแถว = ฐานเดิม × (1 − η₀/η สุดท้าย) พอดี (เดิมทุกแถวคูณฐานเดิม ผลรวมเกินจริง) · มาตรการแรก (η เดิม = η₀) ได้ค่าเดิมทุกหลัก */
+    var kF = (eta0 > 0 && etaB > eta0) ? eta0 / etaB : 1;
     m.system = 'boiler'; m.effect = 'conversion'; m.carrier = carrier; m.unit = unit; m.group = 'measured'; m.hvBasis = 'LHV'; /* [แก้ไข 18 พ.ย. 2569] #345 ฐาน GJ ของ primary.fuel_GJ (เหมือน pool) */
     m.savingPct = r(pct, 3);
     if (isFinite(baseSec)) m.baselineQty = r(baseSec, 1);
     if (fuelName) m.fuelName = fuelName;
     if (fuelGJh > 0 && hours > 0) {
-      m.primary = { fuel_GJ: r(fuelGJh * hours * pct / 100, 1) };
-      if (fuelKgh > 0 && price > 0) m.savingTHB = Math.round(fuelKgh * hours * pct / 100 / 1000 * price);
-      if (fuelKgh > 0) display[m.id] = { fuel_t: fuelKgh * hours * pct / 100 / 1000 }; /* [แก้ไข 19 ธ.ค. 2569 FREEFIX1] ปริมาณเชื้อเพลิงที่ประหยัด (ตัน/ปี) สำหรับกล่องบนจอ — นิพจน์เดียวกับ savingTHB ก่อนคูณราคา · ไม่ส่งออก */
+      m.primary = { fuel_GJ: r(fuelGJh * kF * hours * pct / 100, 1) };
+      if (fuelKgh > 0 && price > 0) m.savingTHB = Math.round(fuelKgh * kF * hours * pct / 100 / 1000 * price);
+      if (fuelKgh > 0) display[m.id] = { fuel_t: fuelKgh * kF * hours * pct / 100 / 1000 }; /* [แก้ไข 19 ธ.ค. 2569 FREEFIX1] ปริมาณเชื้อเพลิงที่ประหยัด (ตัน/ปี) สำหรับกล่องบนจอ — นิพจน์เดียวกับ savingTHB ก่อนคูณราคา · ไม่ส่งออก */
     }
     if (!display[m.id]) display[m.id] = {};
     display[m.id].etaB = etaB; display[m.id].eta1 = eta1;
     m.basis = m.basis + ' · η เดิม ' + etaB.toFixed(2) + '% → η ใหม่ ' + eta1.toFixed(2) + '% (GCV, BS 845-1) · savingPct = (1 − η เดิม/η ใหม่)×100'
       + (R.aph ? ' · โหมดอุ่นอากาศ: η รวมเครดิตอุ่นอากาศ ' + R.aph.pG.toFixed(2) + '% (คงที่) · Tg = ไอเสียก่อนเข้า air preheater' : '') /* [แก้ไข 18 พ.ย. 2569] #340 */
-      + (fuelGJh > 0 ? ' · เชื้อเพลิงฐาน ' + fuelGJh.toFixed(3) + ' GJ/h ฐาน NCV (' + fuelSrc + ')' + (fuelKgh > 0 ? ' ≈ ' + fuelKgh.toFixed(1) + ' kg/h' : '') : '')
+      + (fuelGJh > 0 ? ' · เชื้อเพลิงฐาน ' + (fuelGJh * kF).toFixed(3) + ' GJ/h ฐาน NCV (' + fuelSrc + (kF < 1 ? ' × η₀/η เดิม = เชื้อเพลิงที่เหลือหลังมาตรการก่อนหน้า' : '') + ')' + (fuelKgh > 0 ? ' ≈ ' + (fuelKgh * kF).toFixed(1) + ' kg/h' : '') : '')
       + (hours > 0 ? ' × ' + hours + ' ชม./ปี' : ' · ไม่ระบุชั่วโมงเดินเครื่อง จึงไม่คิดปริมาณรายปี');
     measures.push(m);
   }
@@ -1907,8 +1910,9 @@ function teBuildECM(opt){
   // M2 ปรับอากาศส่วนเกินให้ได้ O₂ เป้าหมาย (กรอกเอง)
   // [แก้ไข 3 ต.ค. 2569 audit] มาตรการอุดอากาศรั่วกับปรับ O₂ ลด O₂ ตัวเดียวกัน — ปรับ O₂ เริ่มจาก O₂ หลังอุดรั่ว (o2Fan) และ η หลังอุดรั่ว เพื่อไม่นับซ้ำ
   var o2Start = trampOn ? T.o2Fan : R.O2, etaStart = trampOn ? eta0 + T.penLeak : eta0;
+  var d2 = NaN, m2on = false; /* [fix-F ข้อ 3] ใช้ต่อในมาตรการลด Tg */
   if (o2t >= 0 && o2t < o2Start) {
-    var d2 = siegertL1(o2Start, R.Tg) - siegertL1(o2t, R.Tg);
+    d2 = siegertL1(o2Start, R.Tg) - siegertL1(o2t, R.Tg); m2on = d2 > 0 && etaStart > 0;
     add({ id: 'boiler-o2-tuning', name: 'ปรับแต่งการเผาไหม้ ลดอากาศส่วนเกิน (O₂ ' + o2Start.toFixed(1) + '→' + o2t.toFixed(1) + '%)',
       mvOption: 'B', keyParams: ['O₂ ไอเสีย (%)', 'CO (ppm)', 'T_g ไอเสีย (°C)', 'อัตราเชื้อเพลิง (kg/h)', 'ปริมาณไอน้ำ (t/h)'],
       basis: 'ΔL1 = k(Tg−Ta)/CO₂ ที่ O₂ เริ่ม − ที่ O₂ เป้าหมาย = ' + (d2 > 0 ? d2.toFixed(2) : '0') + '% (Siegert, Tg คงที่)'
@@ -1916,10 +1920,14 @@ function teBuildECM(opt){
   }
   // M3 ลดอุณหภูมิไอเสีย (economizer / ทำความสะอาดผิวถ่ายเทความร้อน) — Tg เป้าหมาย (กรอกเอง)
   if (tgt > R.Ta && tgt < R.Tg) {
-    var d3 = (siegertL1(R.O2, R.Tg) + siegertL2(R.Tg)) - (siegertL1(R.O2, tgt) + siegertL2(tgt));
+    /* [fix-F ข้อ 3 · 1 ม.ค. 2570] เดิมคิดที่ O₂ เดิมและ η เดิม (η₀) แม้มีมาตรการอุดอากาศรั่ว/ปรับ O₂ อยู่ก่อน ขณะที่แถวรวมระบุ "ต่อเนื่องกัน ไม่นับซ้ำ"
+       → คิดที่ O₂ หลังมาตรการก่อนหน้า (O₂ เป้าหมาย หรือ O₂ หลังอุดรั่ว) และเริ่มจาก η หลังมาตรการก่อนหน้า · ไม่มีมาตรการก่อนหน้า = ค่าเดิมทุกหลัก */
+    var o2Prev = m2on ? o2t : o2Start, etaPrev = m2on ? etaStart + d2 : etaStart;
+    var d3 = (siegertL1(o2Prev, R.Tg) + siegertL2(R.Tg)) - (siegertL1(o2Prev, tgt) + siegertL2(tgt));
     add({ id: 'boiler-flue-temp', name: 'ลดอุณหภูมิไอเสีย (Economizer/ทำความสะอาดผิวถ่ายเทความร้อน) Tg ' + R.Tg.toFixed(0) + '→' + tgt.toFixed(0) + ' °C',
       mvOption: 'B', keyParams: ['T_g ไอเสีย (°C)', 'O₂ ไอเสีย (%)', 'อุณหภูมิน้ำป้อน (°C)', 'อัตราเชื้อเพลิง (kg/h)', 'ปริมาณไอน้ำ (t/h)'],
-      basis: 'ΔL = (L1+L2 ที่ Tg เดิม) − (L1+L2 ที่ Tg เป้าหมาย) = ' + (d3 > 0 ? d3.toFixed(2) : '0') + '% (Siegert)' }, d3);
+      basis: 'ΔL = (L1+L2 ที่ Tg เดิม) − (L1+L2 ที่ Tg เป้าหมาย) = ' + (d3 > 0 ? d3.toFixed(2) : '0') + '% (Siegert)'
+        + ((m2on || trampOn) ? ' · ต่อจากมาตรการก่อนหน้า: คิดที่ O₂ ' + o2Prev.toFixed(2) + '% (หลังมาตรการก่อนหน้า) ไม่ใช่ ' + R.O2.toFixed(2) + '% และเริ่มจาก η หลังมาตรการก่อนหน้า เพื่อไม่นับซ้ำ' : '') }, d3, etaPrev);
   }
   return { measures: measures, pools: pools, site: site, display: display };
 }
@@ -1941,7 +1949,7 @@ function teRenderECMBox(){
     if (isFinite(gj)) { sGJ += gj; nGJ++; } if (isFinite(d.fuel_t)) { sT += d.fuel_t; nT++; } if (isFinite(m.savingTHB)) { sB += m.savingTHB; nB++; }
     h += '<tr><td ' + td.replace('right', 'left').replace('white-space:nowrap', 'min-width:180px') + '>' + m.name + '</td><td ' + td + '>' + f(d.etaB, 2) + ' → ' + f(d.eta1, 2) + '</td><td ' + td + '>' + f(m.savingPct, 2) + '</td><td ' + td + '>' + f(gj, 1) + '</td><td ' + td + '>' + f(d.fuel_t, 1) + '</td><td ' + td + '>' + f(m.savingTHB, 0) + '</td><td ' + td + '>—</td></tr>'; });
   if (ms.length > 1) h += '<tr style="font-weight:700"><td ' + td.replace('right', 'left') + '>' + L('รวม (ต่อเนื่องกัน ไม่นับซ้ำ)', 'Total (sequential, no double count)') + '</td><td ' + td + '></td><td ' + td + '></td><td ' + td + '>' + (nGJ ? f(sGJ, 1) : '—') + '</td><td ' + td + '>' + (nT ? f(sT, 1) : '—') + '</td><td ' + td + '>' + (nB ? f(sB, 0) : '—') + '</td><td ' + td + '>—</td></tr>';
-  h += '</table><div class="hint" style="margin-top:4px">' + L('GJ/ปี ต้องกรอกชั่วโมงเดินเครื่อง · ฿/ปี ต้องกรอกราคาเชื้อเพลิงและมีอัตราเชื้อเพลิง (กรอก F หรือคิดจาก Q_out/η) · tCO₂e: การ์ดนี้ไม่คิด GHG (ดูหมายเหตุด้านล่าง) · มาตรการที่ทำต่อกันคิดจาก η หลังมาตรการก่อนหน้า จึงรวมกันได้โดยไม่นับซ้ำ · ผลลด Tg คิดที่ O₂ เดิม', 'GJ/yr needs operating hours · ฿/yr needs the fuel price and a fuel rate (F entered or derived from Q_out/η) · tCO₂e: this card does not compute GHG (see note below) · chained measures start from the η after the previous measure, so they add up without double counting · the Tg measure is computed at the original O₂') + '</div>';
+  h += '</table><div class="hint" style="margin-top:4px">' + L('GJ/ปี ต้องกรอกชั่วโมงเดินเครื่อง · ฿/ปี ต้องกรอกราคาเชื้อเพลิงและมีอัตราเชื้อเพลิง (กรอก F หรือคิดจาก Q_out/η) · tCO₂e: การ์ดนี้ไม่คิด GHG (ดูหมายเหตุด้านล่าง) · มาตรการที่ทำต่อกันคิดจาก η หลังมาตรการก่อนหน้า และเชื้อเพลิงที่เหลือหลังมาตรการก่อนหน้า จึงรวมกันได้โดยไม่นับซ้ำ · ผลลด Tg คิดที่ O₂ หลังมาตรการก่อนหน้า (ลำดับ: อุดอากาศรั่ว → ปรับ O₂ → ลด Tg)', 'GJ/yr needs operating hours · ฿/yr needs the fuel price and a fuel rate (F entered or derived from Q_out/η) · tCO₂e: this card does not compute GHG (see note below) · chained measures start from the η after the previous measure, and the fuel remaining after it, so they add up without double counting · the Tg measure is computed at the O₂ after the previous measure (order: seal air leaks → tune O₂ → lower Tg)') + '</div>';
   box.innerHTML = h;
 }
 window.teRenderECMBox = teRenderECMBox;
